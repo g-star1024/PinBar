@@ -1,0 +1,65 @@
+import Cocoa
+
+/// 状态栏图标生成器（对标 MenubarX IconGenerator + FaviconFinder）：
+/// 命中缓存用真实 favicon（圆角裁切），否则字母徽章兜底并触发后台抓取。
+enum IconGenerator {
+
+    static func statusIcon(for bookmark: Bookmark) -> NSImage {
+        if let favicon = FaviconCache.shared.cached(for: bookmark.url) {
+            return roundedIcon(from: favicon, size: NSSize(width: 18, height: 18))
+        }
+        // 未命中：预热缓存，抓取完成后由 PanelManager 监听通知刷新图标
+        FaviconCache.shared.warm(bookmark.url)
+        return letterIcon(for: bookmark)
+    }
+
+    /// 真实 favicon → 18×18 圆角图标（等比居中，超出部分裁切）
+    private static func roundedIcon(from favicon: NSImage, size: NSSize) -> NSImage {
+        let image = NSImage(size: size, flipped: false) { rect in
+            let clip = NSBezierPath(roundedRect: rect, xRadius: 4.5, yRadius: 4.5)
+            clip.addClip()
+
+            let aspect = favicon.size.width / max(favicon.size.height, 1)
+            var drawRect = rect
+            if aspect > 1 {
+                drawRect.size.height = rect.height / aspect
+                drawRect.origin.y = (rect.height - drawRect.height) / 2
+            } else if aspect < 1 {
+                drawRect.size.width = rect.width * aspect
+                drawRect.origin.x = (rect.width - drawRect.width) / 2
+            }
+            favicon.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    /// 字母徽章兜底
+    private static func letterIcon(for bookmark: Bookmark) -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { rect in
+            SiteMonogram.color(for: bookmark.url).setFill()
+            NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1),
+                         xRadius: 4.5, yRadius: 4.5).fill()
+
+            let letter = SiteMonogram.letter(for: bookmark.title)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+                .foregroundColor: NSColor.white,
+                .paragraphStyle: paragraph
+            ]
+            let text = NSAttributedString(string: letter, attributes: attributes)
+            let textSize = text.size()
+            text.draw(in: NSRect(x: 0,
+                                 y: (rect.height - textSize.height) / 2 - 0.5,
+                                 width: rect.width,
+                                 height: textSize.height))
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+}

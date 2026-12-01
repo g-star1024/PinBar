@@ -1,0 +1,198 @@
+/* Menu */
+"menu.open_home" = "Open Home";
+"menu.quit" = "Quit PinBar";
+
+/* Toolbar tooltips */
+"toolbar.back" = "Back";
+"toolbar.forward" = "Forward";
+"toolbar.reload" = "Reload";
+"toolbar.home" = "Home";
+"toolbar.pin" = "Pin Window";
+"toolbar.close" = "Close";
+"toolbar.device" = "Device Mode";
+"toolbar.detach.tip" = "Detach Window";
+"toolbar.reattach.tip" = "Back to Menu Bar Panel";
+"toolbar.resize.tip" = "Drag to resize";
+
+/* Context menu */
+"menu.reload_hard" = "Reload with Cleared Cache";
+"menu.zoom_in" = "Zoom In";
+"menu.zoom_out" = "Zoom Out";
+"menu.zoom_reset" = "Actual Size";
+"menu.opacity" = "Page Opacity";
+"menu.home_grid" = "Home Sites";
+"menu.bookmark_delete" = "Delete Bookmark";
+"menu.bookmark_open" = "Open";
+"menu.pin_menubar" = "Pin to Menu Bar";
+"menu.unpin" = "Unpin from Menu Bar";
+"menu.adblock" = "AdBlock";
+"menu.location_override" = "Simulate Location";
+"menu.open_scripts" = "Custom Scripts Folder";
+"menu.media" = "Media";
+"menu.pip" = "Picture in Picture";
+"menu.mute_media" = "Mute Page Media";
+"menu.auto_refresh" = "Auto Refresh";
+"menu.auto_refresh.off" = "Off";
+"menu.settings" = "Settings…";
+"menu.open_local_file" = "Open Local File…";
+"menu.launch_at_login" = "Launch at Login";
+
+/* Tabs & menu tree (1:1 MenubarX alignment) */
+"menu.new_tab" = "New Tab";
+"menu.close_tab" = "Close Tab";
+"menu.bookmarks" = "Bookmarks";
+"menu.support" = "Support";
+"menu.about" = "About";
+"menu.user_agent" = "User Agent";
+"menu.window_size" = "Window Size";
+"menu.size.small" = "Small";
+"menu.size.medium" = "Medium";
+"menu.size.large" = "Large";
+"menu.size.wide" = "Wide";
+"menu.size.phone" = "Phone";
+"menu.size.tablet" = "Tablet";
+"menu.size.desktop" = "Desktop";
+"menu.reload_release" = "Reload / Release Memory";
+"menu.hide_urlbar" = "Hide Address Bar";
+"menu.detach_window" = "Detach Window";
+"menu.permissions" = "Permissions";
+"menu.perm_camera" = "Camera";
+"menu.perm_mic" = "Microphone";
+"menu.custom" = "Customize";
+"menu.adblock_enable" = "Enable AdBlock";
+"menu.clear_site_data" = "Delete Website Data";
+"menu.open_in_browser" = "Open in Browser";
+"support.website" = "Website";
+"support.feedback" = "Send Feedback";
+"mode.desktop" = "Desktop";
+"mode.mobile" = "Mobile";
+"toolbar.menu" = "Menu";
+"menu.window_options" = "Window Options";
+"menu.reorder_hint" = "Reorder icons?";
+"pane.features" = "Features";
+"pane.pro" = "Pro";
+"pane.news" = "What's New";
+"settings.show_hide" = "Show / Hide PinBar:";
+"settings.hotkey_hint" = "System-wide shortcut (fixed)";
+"settings.coming_soon" = "Coming soon";
+"settings.icon_style" = "Icon Style:";
+"settings.home_toggle" = "Home:";
+"settings.search" = "Quick Search:";
+"settings.window_size" = "Default Window Size:";
+"settings.browser" = "Browser:";
+"settings.newtab_hint" = "Hold ⌘ to temporarily switch this behavior.";
+"settings.update" = "Update:";
+"settings.check_update" = "Check for Updates";
+"settings.up_to_date" = "You're up to date!";
+"settings.clear_cache" = "Clear Cache";
+"settings.icloud" = "iCloud:";
+"settings.inspector_hint" = "Takes effect in development builds";
+"settings.newtab_external" = "Open new-tab requests in browser";
+"settings.newtab_bookmark" = "Open bookmarks in a new tab";
+"settings.sec.launch" = "Startup";
+"settings.sec.home_search" = "Home & Search";
+"settings.sec.icon_window" = "Icons & Window";
+"settings.sec.browser" = "Browser";
+"settings.sec.update" = "Update";
+"settings.sec.sync" = "Sync";
+"settings.sec.adblock" = "Ad Blocking";
+"settings.sec.appearance" = "Appearance & Location";
+"settings.sec.debug_compat" = "Debug & Compatibility";
+"settings.compat" = "Compatibility:";
+"settings.compat_hint" = "Recommended menu bar manager apps if your menu bar is crowded.";
+"pro.title" = "PinBar Pro";
+"pro.free_badge" = "All features are FREE and unlocked:";
+"pro.list" = "Unlimited tabs
+Unlimited bookmarks
+Smart AdBlock
+Custom window shortcuts
+Custom homepage
+Custom site icons
+Dark mode for web pages
+Free lifetime updates";
+"about.slogan" = "Pin the web to your menu bar.";
+"news.log" = "v0.1.0
+· Full menu-bar browser with tabs (⌘N / ⇧⌘W)
+· Pin sites as individual menu bar icons
+· Detach window with position memory
+· AdBlock (EasyList + EasyListChina)
+· Custom JS/CSS scripts · User-Agent presets
+· Location simulation · PiP · Auto refresh
+· Web dark mode · Permissions · Quick search
+· Resizable panel · Error page · URL scheme: pinbar://open?url=";
+
+/* Settings panes */
+"pane.general" = "General";
+"pane.browser" = "Browser";
+"pane.advanced" = "Advanced";
+"pane.about" = "About";
+"settings.hover_open" = "Show Panel on Icon Hover";
+"settings.darkmode" = "Web Page Dark Mode";
+"settings.ua" = "Default User Agent";
+"settings.zoom_label" = "Default Zoom";
+"settings.autoclear" = "Clear Cache on Launch";
+"settings.autodestroy" = "Auto-destroy Idle Pages";
+
+/* Settings */
+"settings.title" = "PinBar Settings";
+"settings.session" = "Restore Last Session";
+"settings.adblock" = "AdBlock";
+"settings.location" = "Simulate Location";
+"settings.login" = "Launch at Login";
+"settings.home" = "Home Page";
+"settings.scripts_label" = "Custom Scripts";
+"settings.scripts" = "Open Folder";
+"settings.data" = "Browsing Data";
+"settings.clear" = "Clear…";
+"settings.clear.confirm" = "Clear all browsing data (cookies, cache)?";
+"settings.version" = "PinBar for macOS";
+
+/* Error page (HTML-escaped, used inline) */
+"error.title" = "Can't Reach This Page";
+"error.body" = "Check the address, or try again later.";
+"error.retry" = "Retry";
+
+/* Dialogs */
+"dialog.ok" = "OK";
+"dialog.cancel" = "Cancel";
+
+// MARK: 脚本编辑器 / 本站设置 / 下载 / 配置
+"menu.site" = "This Site";
+"menu.site_ua" = "Site User Agent";
+"menu.site_ads" = "Ad Blocking";
+"menu.site_follow" = "Follow Global";
+"menu.adblock_on" = "Block";
+"menu.adblock_off" = "Allow";
+"menu.adblock_whitelist" = "Whitelist This Site";
+"menu.scripts" = "User Scripts…";
+"script.title" = "User Scripts";
+"script.new" = "New";
+"script.install" = "Install";
+"script.delete" = "Delete";
+"script.update_all" = "Update All";
+"script.url.placeholder" = "Paste greasyfork / openuserjs script URL";
+"script.name" = "Name";
+"script.source" = "Source URL";
+"script.enabled" = "Enabled";
+"script.runat.end" = "After page load";
+"script.runat.start" = "Before page load";
+"script.match" = "Site Match";
+"script.match.hint" = "Comma separated patterns, empty = all sites";
+"script.js" = "JavaScript";
+"script.css" = "CSS";
+"script.save" = "Save";
+"script.saved" = "Saved ✓";
+"script.deleted" = "Deleted";
+"script.installing" = "Installing…";
+"script.installed_ok" = "Installed ✓";
+"script.updating" = "Updating…";
+"script.updated_ok" = "%d script(s) updated";
+"script.empty" = "No scripts yet";
+"download.done" = "Download finished ✓";
+"download.failed" = "Download failed:";
+"settings.scripts" = "User Scripts";
+"settings.scripts.open" = "Open Editor…";
+"settings.scripts.hint" = "Install from greasyfork / openuserjs URLs";
+"settings.config" = "Config Transfer";
+"settings.export" = "Export";
+"settings.import" = "Import";

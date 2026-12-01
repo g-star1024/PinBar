@@ -1,0 +1,18 @@
+# XcodeGen 生成，不入库（铁律 6）
+*.xcodeproj
+
+# 构建产物
+build/
+DerivedData/
+*.xcarchive
+
+# 系统噪音
+.DS_Store
+*.swp
+
+# 分析切片（逆向产物禁止入库，铁律 0）
+MenubarX_arm64
+*.ips
+
+# 发布产物（走 GitHub Releases）
+*.zip

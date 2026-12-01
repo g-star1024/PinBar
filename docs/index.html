@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PinBar · 钉栏 — 常驻菜单栏的 macOS 浏览器</title>
+<meta name="description" content="PinBar：把任何网页钉进 macOS 菜单栏。设备模拟、用户脚本、广告拦截、按站点设置，Universal 双架构。">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #0e1020;
+    --bg-soft: #161936;
+    --ink: #eef0ff;
+    --ink-dim: #a6abd4;
+    --ink-faint: #6b70a0;
+    --line: rgba(255,255,255,.08);
+    --accent: #6f8bff;
+    --accent-2: #37d5e8;
+    --card: rgba(255,255,255,.04);
+    --radius: 14px;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* 顶部菜单栏装饰 */
+  .menubar {
+    position: fixed; top: 0; left: 0; right: 0; height: 26px; z-index: 10;
+    background: rgba(10, 12, 26, .85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: flex-end;
+    padding: 0 16px; gap: 14px;
+    font-size: 11px; color: var(--ink-faint);
+  }
+  .menubar .pin-dot {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--ink);
+  }
+  .menubar .pin-dot::before {
+    content: ""; width: 14px; height: 14px; border-radius: 4px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: inline-block;
+  }
+  header {
+    max-width: 880px; margin: 0 auto; padding: 120px 24px 64px;
+    display: grid; grid-template-columns: auto 1fr; gap: 40px; align-items: center;
+  }
+  header img.icon {
+    width: 132px; height: 132px; border-radius: 28px;
+    box-shadow: 0 24px 60px rgba(89, 110, 255, .28), 0 0 0 1px var(--line);
+  }
+  h1 { font-size: 44px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+  h1 .zh { color: var(--ink-dim); font-weight: 500; font-size: 28px; margin-left: 10px; }
+  .tagline { margin-top: 14px; font-size: 17px; color: var(--ink-dim); max-width: 46ch; }
+  .cta { margin-top: 26px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 10px 22px; border-radius: 10px;
+    font-size: 14px; font-weight: 600; text-decoration: none;
+    border: 1px solid var(--line); color: var(--ink);
+    transition: transform .15s ease, background .15s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #0b0d1e; border: none;
+  }
+  .btn.ghost:hover { background: var(--card); }
+  .meta-row { margin-top: 18px; font-family: var(--mono); font-size: 12px; color: var(--ink-faint); }
+  .meta-row span { margin-right: 14px; }
+
+  section { max-width: 880px; margin: 0 auto; padding: 48px 24px; }
+  h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 6px; }
+  .section-sub { color: var(--ink-faint); font-size: 14px; margin-bottom: 28px; }
+
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 18px 16px;
+  }
+  .card h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .card h3 .em {
+    display: inline-block; width: 8px; height: 8px; border-radius: 3px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    margin-right: 8px; vertical-align: 1px;
+  }
+  .card p { font-size: 13px; color: var(--ink-dim); }
+
+  pre {
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px 20px; font-family: var(--mono); font-size: 12.5px; color: var(--ink-dim);
+    overflow-x: auto; line-height: 1.7;
+  }
+  pre b { color: var(--ink); font-weight: 600; }
+
+  footer {
+    max-width: 880px; margin: 0 auto; padding: 40px 24px 64px;
+    border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    font-size: 13px; color: var(--ink-faint);
+  }
+  footer a { color: var(--ink-dim); text-decoration: none; }
+  footer a:hover { color: var(--ink); }
+
+  @media (max-width: 640px) {
+    header { grid-template-columns: 1fr; padding-top: 90px; gap: 24px; }
+    h1 { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="menubar">
+  <span>Wi-Fi</span><span>􀙇</span><span>98%</span>
+  <span class="pin-dot">PinBar</span>
+</div>
+
+<header>
+  <img class="icon" src="icon.png" alt="PinBar 应用图标">
+  <div>
+    <h1>PinBar<span class="zh">钉栏</span></h1>
+    <p class="tagline">把任何网页钉进 macOS 菜单栏：一个图标、一个常驻窗口，随手可见、随手可关。设备模拟、用户脚本、广告拦截、按站点设置，一个都不少。</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/g-star1024/PinBar/releases/latest">下载最新版</a>
+      <a class="btn ghost" href="https://github.com/g-star1024/PinBar">GitHub 仓库</a>
+    </div>
+    <div class="meta-row">
+      <span>Universal · arm64 + Intel</span>
+      <span>macOS 11+</span>
+      <span>中英双语</span>
+      <span>MIT</span>
+    </div>
+  </div>
+</header>
+
+<section>
+  <h2>它解决什么</h2>
+  <p class="section-sub">监控告警页、AI 对话框、在线文档、直播画面、行情看板 —— 不想为它们开一堆浏览器标签，也不想频繁切换应用。</p>
+  <div class="grid">
+    <div class="card"><h3><span class="em"></span>常驻而不打扰</h3><p>菜单栏一个图标，点开即面板，点走即收起。⌃X 全局显隐，支持悬停展开与刘海避让。</p></div>
+    <div class="card"><h3><span class="em"></span>设备模拟矩阵</h3><p>iPhone 14 Pro Max / SE、Android、iPad mini、Kindle，以及 macOS·Windows·Linux·Edge 桌面档 —— UA 与窗口尺寸一键切换。</p></div>
+    <div class="card"><h3><span class="em"></span>用户脚本</h3><p>greasyfork / openuserjs 链接直接安装，解析 @match / @run-at，应用内编辑器，按站点生效，一键全部更新。</p></div>
+    <div class="card"><h3><span class="em"></span>广告拦截</h3><p>EasyList + EasyListChina，编译缓存优先启动零等待，7 天自动更新，支持站点白名单通配。</p></div>
+    <div class="card"><h3><span class="em"></span>按站点设置</h3><p>为单个站点覆盖 UA 与广告策略，导航自动应用；配置可导出为 JSON 随身携带。</p></div>
+    <div class="card"><h3><span class="em"></span>窗口即工具</h3><p>边缘拖拽改尺寸、Detach 独立窗口、钉住、透明度、缩放、多标签拖拽排序、下载自动转存。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>从源码构建</h2>
+  <p class="section-sub">纯代码 AppKit，无 Storyboard；工程由 XcodeGen 管理。</p>
+<pre><b>xcodegen generate</b>
+xcodebuild -project PinBar.xcodeproj -scheme PinBar \
+  -configuration Release -derivedDataPath build \
+  -destination <b>'generic/platform=macOS'</b> build
+# 产物 build/Build/Products/Release/PinBar.app
+# Universal 校验：lipo -info …/MacOS/PinBar → x86_64 arm64</pre>
+</section>
+
+<footer>
+  <div>© 2026 PinBar · MIT License</div>
+  <div>Clean-room 复刻自 MenubarX 的交互模型 · 与 MenubarX 无关</div>
+  <div><a href="https://github.com/g-star1024/PinBar">GitHub</a> · <a href="https://github.com/g-star1024/PinBar/releases">Releases</a></div>
+</footer>
+
+</body>
+</html>

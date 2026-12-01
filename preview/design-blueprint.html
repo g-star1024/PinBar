@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PinBar · 设计与交互重规划蓝图 v2.1</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;600&display=swap');
+:root{
+  --paper:#f5f2ec; --paper2:#efebE2; --ink:#1b1b22; --mut:#6b6a75; --faint:#a3a19b;
+  --rule:rgba(27,27,34,.13); --rule2:rgba(27,27,34,.06);
+  --brand1:#4f46e5; --brand2:#06b6d4;
+  --ok:#1a9a5c; --warn:#c28a1d; --bad:#c9483f;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Bricolage Grotesque',sans-serif;
+  --sys:-apple-system,'SF Pro Text','PingFang SC',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--sys);font-size:15px;
+  line-height:1.75;padding:0 0 6rem;-webkit-font-smoothing:antialiased;position:relative}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='0.05'/></svg>")}
+.wrap{max-width:1060px;margin:0 auto;padding:0 2rem;position:relative}
+
+header{padding:5.5rem 0 3.5rem;border-bottom:1px solid var(--rule)}
+.kicker{font-family:var(--mono);font-size:.72rem;letter-spacing:.26em;color:var(--brand1);
+  text-transform:uppercase;margin-bottom:1.4rem}
+h1{font-family:var(--disp);font-weight:800;font-size:clamp(2.6rem,5.4vw,3.9rem);
+  letter-spacing:-.025em;line-height:1.06}
+h1 em{font-style:normal;color:var(--brand1)}
+.lede{color:var(--mut);max-width:620px;margin-top:1.4rem;font-size:1.05rem}
+.meta{display:flex;gap:2.2rem;margin-top:2.2rem;flex-wrap:wrap;
+  font-family:var(--mono);font-size:.76rem;color:var(--faint)}
+.meta b{color:var(--ink);font-weight:600;display:block;letter-spacing:.06em;font-size:.68rem;
+  text-transform:uppercase;margin-bottom:.2rem}
+
+section{margin-top:5rem}
+.chap{display:grid;grid-template-columns:120px 1fr;gap:2rem}
+@media(max-width:800px){.chap{grid-template-columns:1fr}}
+.chap-no{font-family:var(--disp);font-weight:300;font-size:4.4rem;line-height:.9;
+  color:transparent;-webkit-text-stroke:1.2px var(--ink);opacity:.32}
+h2{font-family:var(--disp);font-weight:600;font-size:1.85rem;letter-spacing:-.015em;margin-bottom:.7rem}
+.sec-sub{color:var(--mut);margin-bottom:1.8rem;max-width:640px}
+.chap-body{min-width:0}
+
+.card{background:#fff;border:1px solid var(--rule);border-radius:14px;
+  padding:1.3rem 1.5rem;margin-bottom:.9rem;box-shadow:0 1px 3px rgba(20,20,30,.04)}
+.card h3{font-size:.98rem;font-weight:700;margin-bottom:.45rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:.9rem}
+@media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}}
+
+.pill{font-family:var(--mono);font-size:.68rem;font-weight:600;border-radius:6px;
+  padding:.22rem .55rem;display:inline-block;margin-bottom:.55rem}
+.pill.ok{color:var(--ok);background:rgba(26,154,92,.09);border:1px solid rgba(26,154,92,.3)}
+.pill.warn{color:var(--warn);background:rgba(194,138,29,.09);border:1px solid rgba(194,138,29,.32)}
+.pill.bad{color:var(--bad);background:rgba(201,72,63,.08);border:1px solid rgba(201,72,63,.3)}
+.check{display:grid;grid-template-columns:64px 1fr;gap:1rem;align-items:start}
+.check p{color:var(--mut);font-size:.89rem}
+code{font-family:var(--mono);font-size:.8em;color:var(--brand1);
+  background:rgba(79,70,229,.07);border-radius:4px;padding:.08em .4em;white-space:nowrap}
+
+table{width:100%;border-collapse:collapse;font-size:.87rem}
+th{text-align:left;font-family:var(--mono);font-size:.66rem;text-transform:uppercase;
+  letter-spacing:.14em;color:var(--faint);padding:.5rem .7rem;border-bottom:1px solid var(--rule)}
+td{padding:.5rem .7rem;border-bottom:1px solid var(--rule2);vertical-align:middle}
+td:first-child{font-family:var(--mono);font-size:.76rem;color:var(--mut);white-space:nowrap}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;
+  margin-right:.45rem;border:1px solid rgba(0,0,0,.12)}
+
+.motion-row{display:grid;grid-template-columns:repeat(4,1fr);gap:.9rem}
+@media(max-width:760px){.motion-row{grid-template-columns:repeat(2,1fr)}}
+.mo{background:#fff;border:1px solid var(--rule);border-radius:13px;padding:1rem;text-align:center}
+.dot{width:32px;height:32px;border-radius:9px;margin:.5rem auto .7rem;
+  background:linear-gradient(135deg,var(--brand1),var(--brand2))}
+.mo:hover .dot.f{animation:go .15s ease-out}
+.mo:hover .dot.b{animation:go .18s ease-out}
+.mo:hover .dot.s{animation:go .35s ease-out}
+.mo:hover .dot.sp{animation:gos .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes go{from{transform:translateX(-46px)}to{transform:none}}
+@keyframes gos{from{transform:translateX(-46px) scale(.82)}to{transform:none}}
+.mn{font-family:var(--mono);font-size:.7rem;color:var(--brand1);font-weight:600}
+.md{font-size:.76rem;color:var(--mut)}
+
+.anatomy{background:#fff;border:1px solid var(--rule);border-radius:16px;
+  padding:1.8rem;display:grid;grid-template-columns:400px 1fr;gap:2rem;align-items:center}
+@media(max-width:880px){.anatomy{grid-template-columns:1fr}}
+.mac{width:100%;max-width:400px;height:308px;border-radius:14px;overflow:hidden;position:relative;
+  background:#fbfbfe;box-shadow:0 0 0 1px rgba(0,0,0,.07),0 3px 8px rgba(0,0,0,.06),0 24px 60px rgba(20,20,40,.16);
+  font-size:10px}
+.m-tabs{height:26px;background:#eeeef4;display:flex;align-items:center;gap:5px;padding:0 9px}
+.m-tc{height:17px;border-radius:5px;padding:0 8px;display:flex;align-items:center;gap:5px;color:#62636f}
+.m-tc.on{background:rgba(79,70,229,.13);color:#4f46e5;font-weight:600}
+.m-prog{position:absolute;top:26px;left:0;height:2px;width:55%;
+  background:linear-gradient(90deg,var(--brand1),var(--brand2))}
+.m-page{position:absolute;inset:26px 0 34px;padding:12px;background:#fff}
+.sk{height:7px;border-radius:3.5px;background:#e9e9f1;margin:5px 0}
+.m-tb{position:absolute;bottom:0;left:0;right:0;height:33px;background:#f2f2f7;
+  border-top:1px solid #e3e3ec;display:flex;align-items:center;padding:0 8px;gap:3px;color:#62636f}
+.m-url{flex:1;height:17px;background:#fff;border:1px solid #e3e3ec;border-radius:6px;
+  display:flex;align-items:center;padding:0 7px;color:#8b8ba0;font-size:9px;margin:0 4px}
+.m-b{width:20px;text-align:center}
+.m-b.on{background:rgba(79,70,229,.13);color:#4f46e5;border-radius:5px}
+.m-hd{position:absolute;right:6px;bottom:39px;width:14px;height:14px;background:#d8d8e2;
+  border-radius:4px;color:#8b8ba0;font-size:8px;display:flex;align-items:center;justify-content:center}
+.anno{list-style:none}
+.anno li{padding:.55rem 0;border-bottom:1px dashed var(--rule);
+  display:grid;grid-template-columns:30px 1fr;gap:.9rem;font-size:.88rem}
+.anno li:last-child{border-bottom:none}
+.anno .no{font-family:var(--mono);color:var(--brand1);font-size:.72rem;
+  border:1px solid var(--rule);border-radius:5px;text-align:center;height:22px;line-height:21px}
+.anno b{font-weight:650}
+.anno .d{color:var(--mut);font-size:.8rem;display:block;margin-top:.1rem}
+
+.arch{border-radius:16px;padding:1.4rem 1.6rem;border:1px solid var(--rule);background:#fff}
+.arch .tag{font-family:var(--mono);font-size:.7rem;font-weight:600;color:var(--brand1);
+  border:1px solid rgba(79,70,229,.35);border-radius:6px;padding:.18rem .55rem;display:inline-block;margin-bottom:.9rem}
+.arch ul{list-style:none}
+.arch li{padding:.32rem 0;font-size:.88rem;color:var(--mut);display:flex;gap:.65rem}
+.arch li::before{content:"›";color:var(--brand1);font-family:var(--mono)}
+
+.task{display:grid;grid-template-columns:118px 1fr auto;gap:1.1rem;align-items:baseline;
+  padding:.85rem 1.2rem;border-bottom:1px solid var(--rule2);font-size:.9rem}
+.task:hover{background:rgba(79,70,229,.035)}
+.task .file{font-family:var(--mono);font-size:.74rem;color:var(--brand1)}
+.task .what b{font-weight:650}
+.task .what span{color:var(--mut);display:block;font-size:.8rem}
+.task .ph{font-family:var(--mono);font-size:.7rem;color:var(--faint);
+  border:1px solid var(--rule);border-radius:6px;padding:.12rem .5rem;white-space:nowrap}
+.tasks{background:#fff;border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+
+footer{margin-top:5.5rem;padding-top:2rem;border-top:1px solid var(--rule);
+  color:var(--faint);font-family:var(--mono);font-size:.74rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+footer a{color:var(--brand1);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="kicker">PinBar · Design &amp; Interaction Blueprint</p>
+  <h1>玻璃、排印与<br><em>两颗芯片</em>的一致性。</h1>
+  <p class="lede">v2.1 重规划。功能已对齐基准，本版解决表面质量：一套收敛的 Design Token、一组自绘描边图标、四档动效常量，以及 Intel / Apple Silicon 各自最优的渲染路径。每个决策落到具体源码文件。</p>
+  <div class="meta">
+    <div><b>Version</b>v2.1 · 交互原型 v3 已同步</div>
+    <div><b>Target</b>macOS 11+ · Universal</div>
+    <div><b>Stack</b>Swift 5.9 · AppKit · WebKit</div>
+    <div><b>Benchmark</b>MenubarX v1.7.5</div>
+  </div>
+</header>
+
+<!-- 01 -->
+<section><div class="chap"><div class="chap-no">01</div><div class="chap-body">
+  <h2>现状体检</h2>
+  <p class="sec-sub">八个核心界面逐一体检。骨架健康；失分集中在表面质量与一致性。</p>
+  <div class="grid2">
+    <div class="card"><div class="check"><span class="pill ok">达标</span><div><h3>信息架构与功能覆盖</h3><p>菜单树、多标签、多站点图标、Detach、五栏设置与快捷键体系全部对齐基准。<code>BookmarkManager</code> / <code>Preferences</code> 边界清晰，是重构的安全承重墙。</p></div></div></div>
+    <div class="card"><div class="check"><span class="pill bad">失分</span><div><h3>动效不成体系</h3><p>0.15 / 0.18 / 0.3 / 0.4 / 0.6s 裸数字混用，无曲线常量、无 spring。收敛为四档 <code>Motion</code> Token。</p></div></div></div>
+    <div class="card"><div class="check"><span class="pill bad">失分</span><div><h3>图标语言缺失</h3><p>菜单与工具栏混用 emoji 与系统 bezel 残留。统一为 15pt / 1.7 stroke 的自绘 SVG 描边图标，已在交互原型 v3 落地。</p></div></div></div>
+    <div class="card"><div class="check"><span class="pill warn">待改</span><div><h3>材质层次单一</h3><p>面板、菜单、弹层同为不透明灰底。真实 macOS 质感来自分层振动玻璃 + 内侧高光 + 三段阴影，原型 v3 已示范。</p></div></div></div>
+    <div class="card"><div class="check"><span class="pill warn">风险</span><div><h3>Intel 集显模糊层数</h3><p>同屏三层 <code>withinWindow</code> 混合有掉帧风险。编译期 <code>#if arch(arm64)</code> 分级：Intel 去遮罩模糊 + 拖拽节流。</p></div></div></div>
+    <div class="card"><div class="check"><span class="pill bad">缺口</span><div><h3>非 Universal 构建</h3><p>未锁 <code>ARCHS</code>，Intel 机器构建仅产出 x86_64 slice，M 芯走 Rosetta。</p></div></div></div>
+  </div>
+</div></div></section>
+
+<!-- 02 -->
+<section><div class="chap"><div class="chap-no">02</div><div class="chap-body">
+  <h2>设计语言 · Tokens</h2>
+  <p class="sec-sub">语义色优先；品牌渐变仅存三处焦点；数值全部收敛到 <code>DesignTokens.swift</code> 单一事实源。</p>
+  <div class="card">
+    <h3>色彩</h3>
+    <table>
+      <tr><th>Token</th><th>值</th><th>用途</th></tr>
+      <tr><td>brand.gradient</td><td><span class="sw" style="background:linear-gradient(135deg,#4f46e5,#06b6d4)"></span>#4F46E5 → #06B6D4</td><td>仅图标、进度线、起始页选中描边</td></tr>
+      <tr><td>accent</td><td><span class="sw" style="background:#4f46e5"></span>controlAccentColor</td><td>选中 / 钉住 / 开关 / 链接</td></tr>
+      <tr><td>text.*</td><td>label / secondaryLabel / tertiaryLabel</td><td>禁止硬编码文字色</td></tr>
+      <tr><td>surface.toolbar</td><td><span class="sw" style="background:linear-gradient(180deg,#f2f2f7,#e9e9f0)"></span>.contentBackground</td><td>底部工具栏</td></tr>
+      <tr><td>surface.hud</td><td><span class="sw" style="background:linear-gradient(180deg,#2e2f44,#23243a)"></span>.hudWindow</td><td>悬浮弹层（滑块等）</td></tr>
+      <tr><td>surface.overlay</td><td><span class="sw" style="background:linear-gradient(180deg,#ececf2,#e2e2ea)"></span>.underWindowBackground</td><td>起始页遮罩（唯一一层）</td></tr>
+      <tr><td>site.badge.*</td><td>10 色识别色板 + 内侧高光</td><td>站点身份徽章（数据色）</td></tr>
+    </table>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>字体 · 零外部依赖</h3><p>UI = <code>systemFont 13/11</code>；展示位（关于、新鲜事）= <code>design:.rounded</code> —— SF Rounded 是 macOS 原生个性字；数据位（URL、尺寸 Toast）= <code>monospacedDigitSystemFont</code>；图标 = SF Symbols 13pt medium，统一 <code>makeSymbol(fallback:)</code> 兜底 macOS 11。</p></div>
+    <div class="card"><h3>形状与间距 · 4pt 栅格</h3><table>
+      <tr><td>radius</td><td>window 10 · card 12 · control 7 · badge full</td></tr>
+      <tr><td>space</td><td>4 / 8 / 12 / 16 / 24</td></tr>
+      <tr><td>heights</td><td>toolbar 38 · tabbar 28 · progress 2</td></tr>
+      <tr><td>panel</td><td>min 320×400 · max 800×1000</td></tr>
+    </table></div>
+  </div>
+</div></div></section>
+
+<!-- 03 -->
+<section><div class="chap"><div class="chap-no">03</div><div class="chap-body">
+  <h2>面板解剖与组件规范</h2>
+  <p class="sec-sub">七层结构，每层一条规范、一个源码落点。左图为交互原型 v3 的同款视觉。</p>
+  <div class="anatomy">
+    <div class="mac">
+      <div class="m-tabs">
+        <div class="m-tc on">G · GitHub ✕</div>
+        <div class="m-tc">C · ChatGPT ✕</div>
+        <div class="m-tc" style="border:1px dashed #c9c9d6;background:none;color:#9a9ab0">＋</div>
+      </div>
+      <div class="m-prog"></div>
+      <div class="m-page">
+        <div class="sk" style="width:82%"></div><div class="sk" style="width:64%"></div>
+        <div style="height:52px;border-radius:9px;margin:8px 0;background:linear-gradient(120deg,#dfe3ff,#d4f4f8)"></div>
+        <div class="sk" style="width:90%"></div><div class="sk" style="width:70%"></div><div class="sk" style="width:46%"></div>
+      </div>
+      <div class="m-hd">⇱</div>
+      <div class="m-tb">
+        <div class="m-b">⌂</div>
+        <div class="m-url">🔒 x.com/home</div>
+        <div class="m-b">‹</div><div class="m-b">›</div><div class="m-b">⟳</div>
+        <div class="m-b">⧉</div><div class="m-b">📱</div><div class="m-b">📌</div>
+        <div class="m-b on">⋯</div>
+      </div>
+    </div>
+    <ul class="anno">
+      <li><span class="no">T1</span><div><b>标签条</b>：≥2 标签出现，高度 0↔28 过渡；活动标签品牌 16% 底 + 600 字重。<span class="d">TabBar.swift · cell 按压缩放 0.97</span></div></li>
+      <li><span class="no">T2</span><div><b>进度线</b>：2px 渐变贴标签条底边，完成 0.4s 淡出。<span class="d">BrowserViewController.updateProgress</span></div></li>
+      <li><span class="no">T3</span><div><b>工具栏按钮</b>：SVG 描边图标；hover 圆角底淡入 0.12s；按压 0.92 缩放。<span class="d">BrowserToolbar.ChromeButton 自绘</span></div></li>
+      <li><span class="no">T4</span><div><b>菜单按钮</b>：最右 <code>ellipsis</code>，菜单开启期间保持 accent 高亮。<span class="d">handle(.menu)</span></div></li>
+      <li><span class="no">T5</span><div><b>拖拽把手</b>：hover 提亮为品牌色；拖拽中等宽数字 Toast，spring 出场。<span class="d">PopoverResize.swift</span></div></li>
+      <li><span class="no">T6</span><div><b>起始页 tile</b>：hover 上浮 1px + 徽章 1.08 放大；favicon 优先、字母兜底并缓存。<span class="d">HomeGridView + FaviconCache</span></div></li>
+      <li><span class="no">T7</span><div><b>菜单</b>：振动玻璃材质；分区 8px；图标 tint secondary；hover 品牌填充白字。<span class="d">BrowserMenus.makeChromeMenu</span></div></li>
+    </ul>
+  </div>
+  <div class="grid2" style="margin-top:.9rem">
+    <div class="card"><h3>设置中心 · 分组卡片化</h3><p>保留五栏顶部图标工具栏；内容改为「分区标题（11pt 大写灰）+ 圆角卡片组」，行高 40，行分隔 inset hairline；规则数、上次同步用等宽小字。</p></div>
+    <div class="card"><h3>状态栏图标 · 两态</h3><p>主图标 = <code>globe.desk.fill</code> template；站点图标 = 字母徽章位图缓存。悬停展开开启时倒计时期间加品牌描边，可视化「即将弹出」。</p></div>
+  </div>
+</div></div></section>
+
+<!-- 04 -->
+<section><div class="chap"><div class="chap-no">04</div><div class="chap-body">
+  <h2>动效体系</h2>
+  <p class="sec-sub">四档常量收敛为 <code>Motion</code> 表。悬停卡片预览速度。</p>
+  <div class="motion-row">
+    <div class="mo"><div class="dot f"></div><div class="mn">fast · .15s</div><div class="md">hover / tile / 按钮</div></div>
+    <div class="mo"><div class="dot b"></div><div class="mn">base · .18s</div><div class="md">工具栏 / 标签条 / 弹层</div></div>
+    <div class="mo"><div class="dot s"></div><div class="mn">slow · .35s</div><div class="md">起始页 / Detach 互转</div></div>
+    <div class="mo"><div class="dot sp"></div><div class="mn">spring · .45s</div><div class="md">Toast / 钉住徽标脉冲</div></div>
+  </div>
+  <div class="card" style="margin-top:.9rem"><h3>铁律增补 → DEV_RULES.md</h3><p>新动画必须引用 <code>Motion.*</code>；同屏活动动画 ≤ 2；Intel 档 spring 降级 slow、模糊层减一。</p></div>
+</div></div></section>
+
+<!-- 05 -->
+<section><div class="chap"><div class="chap-no">05</div><div class="chap-body">
+  <h2>Intel × Apple Silicon</h2>
+  <p class="sec-sub">一套代码，编译期分层：<code>#if arch(arm64)</code> 让两颗芯片各跑各的 slice。</p>
+  <div class="grid2">
+    <div class="arch"><span class="tag">arm64 · 高性能档</span>
+      <ul><li>三层振动玻璃全保留</li><li>spring 完整启用</li><li>favicon NSCache 64MB</li><li>闲置销毁阈值 10 分钟</li></ul>
+    </div>
+    <div class="arch"><span class="tag">x86_64 · 稳定档</span>
+      <ul><li>起始页遮罩降级纯色 <code>.windowBackground</code></li><li>spring → slow easeOut</li><li>favicon 缓存减半</li><li>面板拖拽每 2 帧节流</li></ul>
+    </div>
+  </div>
+  <div class="card" style="margin-top:.9rem"><h3>构建与运行保障</h3><p><code>project.yml</code> 锁定 <code>ARCHS:[arm64,x86_64]</code> + Release <code>ONLY_ACTIVE_ARCH:NO</code>，交付前 <code>lipo -info</code> 验证；SF3 符号（crown 等）全部走 fallback；最低 macOS 11，权限与新 API 均有 <code>#available</code> 分支；双架构各跑冒烟清单。</p></div>
+</div></div></section>
+
+<!-- 06 -->
+<section><div class="chap"><div class="chap-no">06</div><div class="chap-body">
+  <h2>落地清单</h2>
+  <p class="sec-sub">按周交付，验收 = 截图对比基准 App。</p>
+  <div class="tasks">
+    <div class="task"><span class="file">DesignTokens.swift</span><div class="what"><b>Token 单一事实源</b><span>Motion / Radius / Spacing / Material，全工程引用</span></div><span class="ph">W1</span></div>
+    <div class="task"><span class="file">project.yml</span><div class="what"><b>Universal Binary</b><span>双架构锁定 + lipo 验证 + 双架构冒烟</span></div><span class="ph">W1</span></div>
+    <div class="task"><span class="file">BrowserToolbar.swift</span><div class="what"><b>按钮质感重做</b><span>SVG 描边图标、自绘 hover/press、菜单按钮联动高亮</span></div><span class="ph">W1</span></div>
+    <div class="task"><span class="file">TabBar.swift</span><div class="what"><b>标签条动效</b><span>高度过渡、活动标签样式、cell 按压缩放</span></div><span class="ph">W2</span></div>
+    <div class="task"><span class="file">HomeGridView.swift</span><div class="what"><b>起始页微交互</b><span>tile hover/press、favicon 缓存、遮罩材质分级</span></div><span class="ph">W2</span></div>
+    <div class="task"><span class="file">SettingsPanes.swift</span><div class="what"><b>设置分组卡片化</b><span>分区标题 + 行高 40 + 元信息等宽右对齐</span></div><span class="ph">W3</span></div>
+    <div class="task"><span class="file">PopoverResize.swift</span><div class="what"><b>Intel 节流 + Toast spring</b><span>拖拽按性能档节流，Toast spring 出场</span></div><span class="ph">W3</span></div>
+    <div class="task"><span class="file">FaviconCache.swift</span><div class="what"><b>真实 favicon</b><span>FaviconFinder + NSCache，字母徽章兜底</span></div><span class="ph">W4</span></div>
+    <div class="task"><span class="file">DEV_RULES.md</span><div class="what"><b>设计铁律并入</b><span>Motion 强制、动效并发上限、语义色禁令</span></div><span class="ph">W1</span></div>
+  </div>
+</div></div></section>
+
+<footer>
+  <span>PINBAR DESIGN BLUEPRINT v2.1 · paper edition</span>
+  <span>interactive prototype v3 → <a href="interactive-prototype.html">interactive-prototype.html</a></span>
+</footer>
+
+</div>
+</body>
+</html>

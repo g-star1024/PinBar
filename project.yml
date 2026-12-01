@@ -1,0 +1,36 @@
+name: PinBar
+options:
+  bundleIdPrefix: com.pinbar
+  deploymentTarget:
+    macOS: "11.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    COMBINE_HIDPI_IMAGES: YES
+    ARCHS: [arm64, x86_64]
+  configs:
+    debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      ONLY_ACTIVE_ARCH: YES
+    release:
+      ONLY_ACTIVE_ARCH: NO
+targets:
+  PinBar:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pinbar.app
+        PRODUCT_NAME: PinBar
+        INFOPLIST_FILE: Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 PinBar. All rights reserved."

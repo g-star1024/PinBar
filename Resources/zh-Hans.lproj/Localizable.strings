@@ -1,0 +1,199 @@
+/* 菜单 */
+"menu.open_home" = "打开主页";
+"menu.quit" = "退出 PinBar";
+
+/* 工具栏提示 */
+"toolbar.back" = "后退";
+"toolbar.forward" = "前进";
+"toolbar.reload" = "刷新";
+"toolbar.home" = "首页站点";
+"toolbar.pin" = "钉住窗口";
+"toolbar.close" = "关闭";
+"toolbar.device" = "设备模拟";
+"toolbar.detach.tip" = "分离为独立窗口";
+"toolbar.reattach.tip" = "收回菜单栏面板";
+"toolbar.resize.tip" = "拖拽调整大小";
+
+/* 右键菜单 */
+"menu.reload_hard" = "清缓存刷新";
+"menu.zoom_in" = "放大";
+"menu.zoom_out" = "缩小";
+"menu.zoom_reset" = "实际大小";
+"menu.opacity" = "页面透明度";
+"menu.home_grid" = "首页站点";
+"menu.bookmark_delete" = "删除书签";
+"menu.bookmark_open" = "打开";
+"menu.pin_menubar" = "钉到菜单栏";
+"menu.unpin" = "从菜单栏移除";
+"menu.adblock" = "广告拦截";
+"menu.location_override" = "模拟地理位置";
+"menu.open_scripts" = "自定义脚本文件夹";
+"menu.media" = "媒体";
+"menu.pip" = "画中画";
+"menu.mute_media" = "页面媒体静音";
+"menu.auto_refresh" = "自动刷新";
+"menu.auto_refresh.off" = "关闭";
+"menu.settings" = "设置…";
+"menu.open_local_file" = "打开本地文件…";
+"menu.launch_at_login" = "登录时启动";
+
+/* 标签页与菜单树（1:1 对齐 MenubarX） */
+"menu.new_tab" = "新建标签页";
+"menu.close_tab" = "关闭标签页";
+"menu.bookmarks" = "书签";
+"menu.support" = "支持";
+"menu.about" = "关于";
+"menu.user_agent" = "用户代理";
+"menu.window_size" = "窗口尺寸";
+"menu.size.small" = "小";
+"menu.size.medium" = "中";
+"menu.size.large" = "大";
+"menu.size.wide" = "宽屏";
+"menu.size.phone" = "手机";
+"menu.size.tablet" = "平板";
+"menu.size.desktop" = "桌面";
+"menu.reload_release" = "刷新 / 释放内存";
+"menu.hide_urlbar" = "隐藏地址栏";
+"menu.detach_window" = "摘下窗口";
+"menu.permissions" = "权限管理";
+"menu.perm_camera" = "摄像头";
+"menu.perm_mic" = "麦克风";
+"menu.custom" = "自定义";
+"menu.adblock_enable" = "启用广告屏蔽";
+"menu.clear_site_data" = "删除网站数据";
+"menu.open_in_browser" = "在浏览器中打开";
+"support.website" = "官网";
+"support.feedback" = "邮件反馈";
+"mode.desktop" = "桌面";
+"mode.mobile" = "手机";
+"toolbar.menu" = "菜单";
+"menu.window_options" = "窗口选项";
+"menu.reorder_hint" = "调整图标顺序?";
+"pane.features" = "功能";
+"pane.pro" = "Pro";
+"pane.news" = "新鲜事";
+"settings.show_hide" = "显示 / 隐藏 PinBar:";
+"settings.hotkey_hint" = "全局快捷键（固定）";
+"settings.coming_soon" = "即将推出";
+"settings.icon_style" = "圆角图标:";
+"settings.home_toggle" = "主页:";
+"settings.search" = "快捷搜索:";
+"settings.window_size" = "默认窗口尺寸:";
+"settings.browser" = "浏览器:";
+"settings.newtab_hint" = "按住⌘可临时切换此功能。";
+"settings.update" = "更新:";
+"settings.check_update" = "检查更新";
+"settings.up_to_date" = "当前已是最新版本！";
+"settings.clear_cache" = "清除缓存";
+"settings.icloud" = "iCloud:";
+"settings.inspector" = "允许检查元素";
+"settings.inspector_hint" = "开发构建中生效";
+"settings.newtab_external" = "在浏览器中打开新标签页请求";
+"settings.newtab_bookmark" = "在新标签页中打开书签";
+"settings.sec.launch" = "启动";
+"settings.sec.home_search" = "主页与搜索";
+"settings.sec.icon_window" = "图标与窗口";
+"settings.sec.browser" = "浏览器";
+"settings.sec.update" = "更新";
+"settings.sec.sync" = "同步";
+"settings.sec.adblock" = "广告屏蔽";
+"settings.sec.appearance" = "外观与位置";
+"settings.sec.debug_compat" = "调试与兼容";
+"settings.compat" = "兼容性:";
+"settings.compat_hint" = "菜单栏图标过多时，推荐搭配菜单栏管理 App 使用。";
+"pro.title" = "PinBar Pro";
+"pro.free_badge" = "全功能免费，以下能力已解锁：";
+"pro.list" = "无限数量标签页
+无限数量书签
+智能广告屏蔽
+自定义窗口快捷键
+自定义首页
+自定义网站图标
+网页深色模式
+终身免费更新";
+"about.slogan" = "把网页钉进菜单栏";
+"news.log" = "v0.1.0
+· 完整菜单栏浏览器，支持多标签页（⌘N / ⇧⌘W）
+· 站点钉成独立菜单栏图标
+· 摘下窗口，位置记忆
+· 广告屏蔽（EasyList + EasyListChina）
+· 自定义 JS/CSS 脚本 · 用户代理预设
+· 位置模拟 · 画中画 · 自动刷新
+· 网页深色模式 · 权限管理 · 快捷搜索
+· 面板拖拽调尺寸 · 错误页 · URL Scheme: pinbar://open?url=";
+
+/* 设置窗口分栏 */
+"pane.general" = "通用";
+"pane.browser" = "浏览器";
+"pane.advanced" = "高级";
+"pane.about" = "关于";
+"settings.hover_open" = "悬停图标展开面板";
+"settings.darkmode" = "网页深色模式";
+"settings.ua" = "默认 UA";
+"settings.zoom_label" = "默认缩放";
+"settings.autoclear" = "启动时清理缓存";
+"settings.autodestroy" = "闲置页面自动销毁";
+
+/* 设置窗口 */
+"settings.title" = "PinBar 设置";
+"settings.session" = "恢复上次会话";
+"settings.adblock" = "广告拦截";
+"settings.location" = "模拟地理位置";
+"settings.login" = "登录时启动";
+"settings.home" = "默认主页";
+"settings.scripts_label" = "自定义脚本";
+"settings.scripts" = "打开文件夹";
+"settings.data" = "浏览数据";
+"settings.clear" = "清除…";
+"settings.clear.confirm" = "清除全部浏览数据（Cookie、缓存）？";
+"settings.version" = "PinBar for macOS";
+
+/* 错误页（HTML 内联使用） */
+"error.title" = "无法打开该页面";
+"error.body" = "请检查网址是否正确，或稍后重试。";
+"error.retry" = "重试";
+
+/* 对话框 */
+"dialog.ok" = "好";
+"dialog.cancel" = "取消";
+
+// MARK: 脚本编辑器 / 本站设置 / 下载 / 配置
+"menu.site" = "本站设置";
+"menu.site_ua" = "本站 User Agent";
+"menu.site_ads" = "广告拦截";
+"menu.site_follow" = "跟随全局";
+"menu.adblock_on" = "拦截";
+"menu.adblock_off" = "放行";
+"menu.adblock_whitelist" = "本站加入白名单";
+"menu.scripts" = "用户脚本…";
+"script.title" = "用户脚本";
+"script.new" = "新建";
+"script.install" = "URL 安装";
+"script.delete" = "删除";
+"script.update_all" = "全部更新";
+"script.url.placeholder" = "粘贴 greasyfork / openuserjs 脚本链接";
+"script.name" = "名称";
+"script.source" = "来源 URL";
+"script.enabled" = "启用";
+"script.runat.end" = "页面加载完成后";
+"script.runat.start" = "页面开始前";
+"script.match" = "站点匹配";
+"script.match.hint" = "逗号分隔通配模式，留空 = 全部站点";
+"script.js" = "JavaScript";
+"script.css" = "CSS";
+"script.save" = "保存";
+"script.saved" = "已保存 ✓";
+"script.deleted" = "已删除";
+"script.installing" = "安装中…";
+"script.installed_ok" = "安装成功 ✓";
+"script.updating" = "更新中…";
+"script.updated_ok" = "已更新 %d 个脚本";
+"script.empty" = "还没有脚本";
+"download.done" = "下载完成 ✓";
+"download.failed" = "下载失败：";
+"settings.scripts" = "用户脚本";
+"settings.scripts.open" = "打开编辑器…";
+"settings.scripts.hint" = "支持 greasyfork / openuserjs 链接直接安装";
+"settings.config" = "配置传输";
+"settings.export" = "导出";
+"settings.import" = "导入";
