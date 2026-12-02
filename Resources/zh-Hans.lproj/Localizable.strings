@@ -84,6 +84,13 @@
 "settings.update" = "更新:";
 "settings.check_update" = "检查更新";
 "settings.up_to_date" = "当前已是最新版本！";
+"settings.update_available" = "发现新版本 v%@";
+"settings.update_download" = "下载更新";
+"settings.update_failed" = "检查更新失败，请稍后重试";
+"settings.config_exported" = "配置已导出";
+"settings.config_imported" = "配置已导入，相关设置已生效";
+"settings.config_import_failed" = "配置导入失败：文件无效或版本不受支持";
+"settings.config_export_failed" = "配置导出失败，请重试";
 "settings.clear_cache" = "清除缓存";
 "settings.icloud" = "iCloud:";
 "settings.inspector" = "允许检查元素";
@@ -112,7 +119,14 @@
 网页深色模式
 终身免费更新";
 "about.slogan" = "把网页钉进菜单栏";
-"news.log" = "v0.1.0
+"news.log" = "v0.3.0
+· 首页内置网站导航：12 大分类，自定义站点置顶
+· 主题颜色：8 套内置主题即时切换
+· 全新图钉图标 · 广告拦截内置离线规则
+· 隐私保护 + 防跟踪（指纹防护 / 跟踪参数清洗）
+· HTTP / SOCKS5 系统代理（退出自动还原）
+· 移动端显示优化 · 菜单开关后置 · 拖拽热区加宽
+v0.1.0
 · 完整菜单栏浏览器，支持多标签页（⌘N / ⇧⌘W）
 · 站点钉成独立菜单栏图标
 · 摘下窗口，位置记忆
@@ -188,6 +202,8 @@
 "script.installed_ok" = "安装成功 ✓";
 "script.updating" = "更新中…";
 "script.updated_ok" = "已更新 %d 个脚本";
+"script.no_updates" = "所有脚本均已是最新";
+"script.update_partial" = "已更新 %d 个脚本，%f 个下载失败";
 "script.empty" = "还没有脚本";
 "download.done" = "下载完成 ✓";
 "download.failed" = "下载失败：";
@@ -197,3 +213,63 @@
 "settings.config" = "配置传输";
 "settings.export" = "导出";
 "settings.import" = "导入";
+
+// MARK: v0.3.0 首页导航 / 主题 / 隐私 / 代理
+"nav.custom" = "自定义";
+"nav.add" = "添加";
+"nav.add_title" = "添加自定义站点";
+"nav.add_hint" = "常去网站会固定展示在首页顶部";
+"nav.add_to_custom" = "加入自定义";
+"nav.field_title" = "名称（可留空自动取域名）";
+"nav.field_url" = "网址";
+"menu.save" = "保存";
+"menu.cancel" = "取消";
+"menu.add_to_home" = "把当前站点加入首页";
+"nav.common" = "常用";
+"nav.search" = "搜索";
+"nav.ai" = "AI 工具";
+"nav.social" = "社交";
+"nav.video" = "视频";
+"nav.music" = "音乐";
+"nav.shopping" = "购物";
+"nav.news" = "资讯";
+"nav.dev" = "开发者";
+"nav.design" = "设计";
+"nav.tools" = "效率工具";
+"nav.learn" = "学习";
+
+"theme.indigo" = "靛蓝";
+"theme.blue" = "湛蓝";
+"theme.violet" = "紫罗兰";
+"theme.teal" = "青碧";
+"theme.green" = "翠绿";
+"theme.amber" = "琥珀";
+"theme.rose" = "玫红";
+"theme.graphite" = "石墨";
+
+"settings.sec.privacy" = "隐私保护";
+"settings.sec.proxy" = "网络代理";
+"settings.sec.theme" = "外观与显示";
+"pane.appearance" = "外观";
+"pane.privacy" = "隐私与广告";
+"settings.theme" = "主题颜色:";
+"settings.theme.hint" = "即时生效，跟随深浅色外观自适应";
+"settings.mobile_opt" = "移动端显示优化";
+"settings.mobile_opt.hint" = "窄面板 / 移动 UA 下自动修正 viewport，免横向滚动";
+"settings.privacy" = "隐私保护";
+"settings.privacy.hint" = "指纹防护 · 跟踪参数清洗 · Referrer 收敛 · DNT";
+"settings.antitrack" = "防跟踪";
+"settings.antitrack.hint" = "拦截已知跟踪分析域名（内置离线规则）";
+"settings.adblock.meta" = "内置基础规则 + EasyList / EasyListChina";
+"settings.proxy_type" = "代理类型:";
+"settings.proxy_addr" = "服务器:";
+"settings.proxy_apply" = "应用 / 关闭自定义代理";
+"settings.proxy.hint" = "默认自动跟随 macOS 系统代理；自定义代理仅对 PinBar 生效，不修改系统设置";
+"proxy.http" = "HTTP";
+"proxy.socks5" = "SOCKS5";
+"proxy.status_on" = "自定义代理已应用到 PinBar ✓";
+"proxy.status_off" = "已恢复跟随 macOS 系统代理";
+"proxy.err_host" = "请输入有效的代理服务器地址";
+"proxy.err_port" = "端口需在 1–65535 之间";
+"proxy.err_store" = "无法访问系统网络配置";
+"proxy.err_service" = "未找到活动网络服务";

@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 菜单栏应用：不占 Dock，不占 Cmd+Tab
         NSApp.setActivationPolicy(.accessory)
+        ProxySettings.startMonitoring()
         PanelManager.shared.installAll()
         registerURLSchemeHandler()
         NotificationCenter.default.addObserver(
@@ -18,9 +19,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.toggleMainPanel()
         }
         GlobalHotKey.register()
-        #if DEBUG
-        PanelManager.shared.mainPanel.debugShowPopover()
-        #endif
         // 自动清缓存（对标 MenubarX v1.6.6）：启动时清理，保留 Cookie 登录态
         if Preferences.bool(.autoClearCache) {
             WKWebsiteDataStore.default().removeData(

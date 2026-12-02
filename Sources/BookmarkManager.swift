@@ -90,15 +90,26 @@ final class BookmarkManager {
         UserDefaults.standard.set(true, forKey: seededKey)
     }
 
-    func add(title: String, url: String) {
-        guard !url.isEmpty else { return }
-        bookmarks.append(Bookmark(title: title.isEmpty ? url : title, url: url))
+    /// 新增自定义站点：URL 去重，返回该书签（便于后续钉菜单栏）。广播变更。
+    @discardableResult
+    func add(title: String, url: String) -> Bookmark {
+        guard !url.isEmpty else {
+            return Bookmark(title: title, url: url)
+        }
+        if let existing = bookmarks.first(where: { $0.url == url }) { return existing }
+        let bm = Bookmark(title: title.isEmpty ? url : title, url: url)
+        bookmarks.append(bm)
         save()
+        postChange()
+        return bm
     }
 
     func remove(id: UUID) {
+        let before = bookmarks.count
         bookmarks.removeAll { $0.id == id }
+        guard bookmarks.count != before else { return }
         save()
+        postChange()
     }
 
     func move(from: Int, to: Int) {
@@ -106,6 +117,11 @@ final class BookmarkManager {
         let item = bookmarks.remove(at: from)
         bookmarks.insert(item, at: to)
         save()
+        postChange()
+    }
+
+    private func postChange() {
+        NotificationCenter.default.post(name: .pinbarBookmarksChanged, object: nil)
     }
 
     // MARK: - 菜单栏多图标（Batch B）

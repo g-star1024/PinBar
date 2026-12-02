@@ -29,6 +29,17 @@ enum Preferences {
         case iconRounded = "pinbar.iconRounded"
         case allowInspector = "pinbar.allowInspector"
         case devicePreset = "pinbar.devicePreset"
+        // v0.3.0 新增
+        case themeID = "pinbar.themeID"
+        case privacyProtection = "pinbar.privacyProtection"
+        case antiTracking = "pinbar.antiTracking"
+        case mobileOptimize = "pinbar.mobileOptimize"
+        case proxyEnabled = "pinbar.proxyEnabled"
+        case proxyType = "pinbar.proxyType"
+        case proxyHost = "pinbar.proxyHost"
+        case proxyPort = "pinbar.proxyPort"
+        case proxyUser = "pinbar.proxyUser"
+        case proxyPassword = "pinbar.proxyPassword"
     }
 
     static func string(_ key: Key) -> String? {
@@ -90,6 +101,45 @@ enum Preferences {
             return value == 0 ? 560 : min(max(value, 400), 1200)
         }
         set { defaults.set(newValue, forKey: Key.panelHeight.rawValue) }
+    }
+
+    // MARK: - 代理设置（HTTP / SOCKS5，仅作用于 PinBar）
+
+    static var proxyPort: Int {
+        get { Int(defaults.double(forKey: Key.proxyPort.rawValue)) }
+        set { defaults.set(Double(newValue), forKey: Key.proxyPort.rawValue) }
+    }
+
+    static var proxyType: String {
+        get { string(.proxyType) ?? "http" }
+        set { set(newValue, for: .proxyType) }
+    }
+
+    /// 移动端显示优化：窄面板下自动注入 viewport / 禁横向滚动（默认开）
+    static var mobileOptimizeEnabled: Bool {
+        get {
+            guard defaults.object(forKey: Key.mobileOptimize.rawValue) != nil else { return true }
+            return bool(.mobileOptimize)
+        }
+        set { set(newValue, for: .mobileOptimize) }
+    }
+
+    /// 隐私保护默认开启（指纹保护 + 跟踪参数清洗 + referrer 收敛）
+    static var privacyProtectionEnabled: Bool {
+        get {
+            guard defaults.object(forKey: Key.privacyProtection.rawValue) != nil else { return true }
+            return bool(.privacyProtection)
+        }
+        set { set(newValue, for: .privacyProtection) }
+    }
+
+    /// 防跟踪默认开启（拦截已知跟踪器域名）
+    static var antiTrackingEnabled: Bool {
+        get {
+            guard defaults.object(forKey: Key.antiTracking.rawValue) != nil else { return true }
+            return bool(.antiTracking)
+        }
+        set { set(newValue, for: .antiTracking) }
     }
 
     // MARK: - 快捷搜索（对标 MenubarX 快捷搜索下拉）

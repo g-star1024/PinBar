@@ -173,13 +173,21 @@ class ClosureControl: NSControl {
     }
 }
 
-// MARK: - 首页站点网格
+// MARK: - 首页站点网格（v0.3.0 重构：可滚动 + 分区 + 自定义置顶）
 
 final class HomeGridView: NSVisualEffectView {
 
-    var onSelect: ((Bookmark) -> Void)?
-    /// tile 右键菜单提供者（如：删除书签）
+    /// 点击任意站点 tile（自定义 / 内置统一回传 URL）
+    var onSelectURL: ((String) -> Void)?
+    /// 点击「+ 添加」自定义 tile
+    var onAddCustom: (() -> Void)?
+    /// 自定义 tile 右键菜单（打开 / 钉菜单栏 / 编辑 / 删除）
     var tileMenuProvider: ((Bookmark) -> NSMenu?)?
+    /// 内置 tile 右键菜单（打开 / 钉菜单栏 / 加入自定义）
+    var builtinMenuProvider: ((NavSite) -> NSMenu?)?
+
+    private let scroll = NSScrollView()
+    private let column = NSStackView()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -187,68 +195,139 @@ final class HomeGridView: NSVisualEffectView {
         material = Perf.tier == .performance ? .underWindowBackground : .windowBackground
         blendingMode = .withinWindow
         state = .active
+
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.verticalScroller?.controlSize = .small
+        scroll.borderType = .noBorder
+        scroll.autohidesScrollers = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = container
+
+        column.orientation = .vertical
+        column.spacing = 12
+        column.alignment = .leading
+        column.edgeInsets = NSEdgeInsets(top: 16, left: 14, bottom: 28, right: 14)
+        column.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(column)
+
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            column.topAnchor.constraint(equalTo: container.topAnchor),
+            column.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            column.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            column.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
+        ])
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(_ bookmarks: [Bookmark]) {
-        subviews.forEach { $0.removeFromSuperview() }
+    /// 重建首页：自定义书签置顶，随后是各分类内置站点
+    func configure() {
+        column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        addCustomSection()
+        for cat in SiteNav.categories {
+            addSection(cat)
+        }
+    }
 
-        var rows: [[NSView]] = []
+    // MARK: - 分区
+
+    private func addCustomSection() {
+        column.addArrangedSubview(sectionHeader(title: L("nav.custom"), symbol: "star.fill"))
+        var tiles: [NSView] = BookmarkManager.shared.bookmarks.map { tile(for: $0) }
+        tiles.append(addCustomTile())
+        column.addArrangedSubview(grid(with: tiles))
+    }
+
+    private func addSection(_ cat: NavCategory) {
+        column.addArrangedSubview(sectionHeader(title: L(cat.titleKey), symbol: cat.symbol))
+        let tiles = cat.sites.map { tile(for: $0) }
+        column.addArrangedSubview(grid(with: tiles))
+    }
+
+    private func sectionHeader(title: String, symbol: String) -> NSView {
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
+            ?? NSImage(systemSymbolName: "circle", accessibilityDescription: nil)
+        icon.contentTintColor = .secondaryLabelColor
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 14).isActive = true
+
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+
+        let row = NSStackView(views: [icon, label])
+        row.orientation = .horizontal
+        row.spacing = 6
+        row.alignment = .centerY
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 0)
+        return row
+    }
+
+    private func grid(with tiles: [NSView]) -> NSView {
         let columns = 4
-        let tiles = bookmarks.map { tile(for: $0) }
+        var rows: [[NSView]] = []
         stride(from: 0, to: tiles.count, by: columns).forEach { offset in
             let end = min(offset + columns, tiles.count)
             rows.append(Array(tiles[offset..<end]))
         }
-
         let grid = NSGridView(views: rows)
         grid.rowSpacing = 10
         grid.columnSpacing = 8
         grid.xPlacement = .fill
         grid.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.centerYAnchor.constraint(equalTo: centerYAnchor),
-            grid.centerXAnchor.constraint(equalTo: centerXAnchor),
-            grid.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 24),
-            grid.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -24)
-        ])
+        return grid
     }
 
-    private func tile(for bookmark: Bookmark) -> NSControl {
-        let cell = ClosureControl()
-        cell.toolTip = bookmark.url
+    // MARK: - Tile 构造
 
-        let badge = SiteMonogram.badge(title: bookmark.title, key: bookmark.url,
-                                       diameter: 40, fontSize: 16)
-        let label = NSTextField(labelWithString: bookmark.title)
+    /// 通用 tile：徽章 + 标题。
+    /// v0.3.1 对齐修复：固定列宽（92pt）使所有分区列完全对齐；
+    /// hover 只保留徽章放大，不画灰色底（滚动时 tracking 残留灰块，观感像错位）
+    private func makeTile(title: String, url: String, menu: NSMenu?) -> ClosureControl {
+        let cell = ClosureControl()
+        cell.hoverBackground = false
+        cell.toolTip = url
+
+        let badge = SiteMonogram.badge(title: title, key: url, diameter: 40, fontSize: 16)
+        let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 10.5)
         label.textColor = .secondaryLabelColor
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
 
-        let column = NSStackView(views: [badge, label])
-        column.orientation = .vertical
-        column.spacing = 5
-        column.alignment = .centerX
-        column.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(column)
+        let col = NSStackView(views: [badge, label])
+        col.orientation = .vertical
+        col.spacing = 5
+        col.alignment = .centerX
+        col.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.widthAnchor.constraint(greaterThanOrEqualToConstant: 78),
+            cell.widthAnchor.constraint(equalToConstant: 92),
             cell.heightAnchor.constraint(equalToConstant: 74),
-            column.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
-            column.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            column.leadingAnchor.constraint(greaterThanOrEqualTo: cell.leadingAnchor),
-            column.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor)
+            col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
+            col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
         ])
 
-        cell.onTap = { [weak self] in self?.onSelect?(bookmark) }
-        // 起始页微交互（蓝图 T6）：hover 徽章放大上浮，按压 0.97
+        cell.onTap = { [weak self] in self?.onSelectURL?(url) }
+        // 起始页微交互（蓝图 T6）：hover 徽章放大上浮
         cell.onHoverChange = { hovered in
             CATransaction.begin()
             CATransaction.setAnimationDuration(Motion.fast)
@@ -258,7 +337,54 @@ final class HomeGridView: NSVisualEffectView {
                 : .identity)
             CATransaction.commit()
         }
-        cell.menu = tileMenuProvider?(bookmark)
+        cell.menu = menu
+        return cell
+    }
+
+    private func tile(for bookmark: Bookmark) -> NSControl {
+        makeTile(title: bookmark.title, url: bookmark.url,
+                 menu: tileMenuProvider?(bookmark))
+    }
+
+    private func tile(for site: NavSite) -> NSControl {
+        makeTile(title: site.title, url: site.url,
+                 menu: builtinMenuProvider?(site))
+    }
+
+    /// 自定义区末尾的「+ 添加」tile（与站点 tile 同宽保证对齐）
+    private func addCustomTile() -> NSControl {
+        let cell = ClosureControl()
+        cell.hoverBackground = false
+        cell.toolTip = L("nav.add_hint")
+
+        let iv = NSImageView()
+        iv.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .light))
+        iv.contentTintColor = .tertiaryLabelColor
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        iv.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        iv.heightAnchor.constraint(equalToConstant: 40).isActive = true
+
+        let label = NSTextField(labelWithString: L("nav.add"))
+        label.font = .systemFont(ofSize: 10.5)
+        label.textColor = .tertiaryLabelColor
+        label.alignment = .center
+
+        let col = NSStackView(views: [iv, label])
+        col.orientation = .vertical
+        col.spacing = 5
+        col.alignment = .centerX
+        col.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(col)
+
+        NSLayoutConstraint.activate([
+            cell.widthAnchor.constraint(equalToConstant: 92),
+            cell.heightAnchor.constraint(equalToConstant: 74),
+            col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
+            col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+
+        cell.onTap = { [weak self] in self?.onAddCustom?() }
         return cell
     }
 }

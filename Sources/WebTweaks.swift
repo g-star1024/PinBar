@@ -55,4 +55,33 @@ enum TweakJS {
         .forEach(el => { el.style.filter = 'invert(1) hue-rotate(180deg)'; });
     })();
     """
+
+    // MARK: - 移动端显示优化（v0.3.0）
+
+    /// 窄面板 / 移动 UA 下注入：修正 viewport + 禁横向溢出 + 媒体自适应，
+    /// 让大量「桌面壳 + 移动内容」站点在 400–500pt 宽度内无需横向滚动。
+    static let mobileFit = """
+    (() => {
+      if (window.__pinbarMobileFit) return; window.__pinbarMobileFit = true;
+      // ① viewport 修正：缺 width 或过宽时统一为 device-width
+      let vp = document.querySelector('meta[name="viewport"]');
+      if (!vp) {
+        vp = document.createElement('meta');
+        vp.name = 'viewport';
+        document.head.appendChild(vp);
+      }
+      vp.content = 'width=device-width, initial-scale=1, maximum-scale=5';
+      // ② 消除横向溢出
+      const style = document.createElement('style');
+      style.textContent = `
+        html, body { overflow-x: hidden !important; max-width: 100vw !important; }
+        img, video, canvas, svg, iframe, embed, table { max-width: 100% !important; }
+        pre, code { white-space: pre-wrap !important; word-break: break-word !important; }
+        [style*="width"] { max-width: 100% !important; }
+        body { -webkit-text-size-adjust: 100% !important; }
+      `;
+      document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
+      if (document.readyState !== 'loading') document.head.appendChild(style);
+    })();
+    """
 }

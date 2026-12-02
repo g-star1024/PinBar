@@ -15,8 +15,9 @@ enum IconGenerator {
 
     /// 真实 favicon → 18×18 圆角图标（等比居中，超出部分裁切）
     private static func roundedIcon(from favicon: NSImage, size: NSSize) -> NSImage {
+        let radius = Preferences.bool(.iconRounded) ? 4.5 : 0
         let image = NSImage(size: size, flipped: false) { rect in
-            let clip = NSBezierPath(roundedRect: rect, xRadius: 4.5, yRadius: 4.5)
+            let clip = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
             clip.addClip()
 
             let aspect = favicon.size.width / max(favicon.size.height, 1)
@@ -38,10 +39,11 @@ enum IconGenerator {
     /// 字母徽章兜底
     private static func letterIcon(for bookmark: Bookmark) -> NSImage {
         let size = NSSize(width: 18, height: 18)
+        let radius = Preferences.bool(.iconRounded) ? 4.5 : 0
         let image = NSImage(size: size, flipped: false) { rect in
             SiteMonogram.color(for: bookmark.url).setFill()
             NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1),
-                         xRadius: 4.5, yRadius: 4.5).fill()
+                         xRadius: radius, yRadius: radius).fill()
 
             let letter = SiteMonogram.letter(for: bookmark.title)
             let paragraph = NSMutableParagraphStyle()

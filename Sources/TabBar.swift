@@ -29,6 +29,8 @@ final class TabBar: NSView {
     /// cell.identifier 存 tab.id，用于拖拽排序与索引换算
     private var draggingID: UUID?
     private var isDragging = false
+    private var lastTabs: [TabInfo] = []
+    private var lastCurrent: Int = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -70,6 +72,8 @@ final class TabBar: NSView {
     }
 
     func configure(tabs: [TabInfo], current: Int) {
+        lastTabs = tabs
+        lastCurrent = current
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (index, tab) in tabs.enumerated() {
             let cell = makeCell(tab, index: index, active: index == current)
@@ -78,11 +82,16 @@ final class TabBar: NSView {
         }
     }
 
+    /// 主题切换：用上次数据重建 cell 以刷新 accent 底色
+    func applyTheme() {
+        configure(tabs: lastTabs, current: lastCurrent)
+    }
+
     private func makeCell(_ tab: TabInfo, index: Int, active: Bool) -> NSControl {
         let cell = TabCell()
         cell.wantsLayer = true
         cell.layer?.backgroundColor = active
-            ? NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
+            ? ThemeManager.accent.withAlphaComponent(0.16).cgColor
             : NSColor.clear.cgColor
         cell.layer?.cornerRadius = 6
         // 微交互：非活动 cell 绘制 hover 底；全部 cell 按压缩放 0.97（蓝图 W2）

@@ -19,20 +19,25 @@ final class ScriptEditorWindowController: NSWindowController {
     private var installField: NSTextField!
     private var selectedID: UUID?
 
-    override func loadWindow() {
+    init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 560),
                               styleMask: [.titled, .closable, .resizable],
                               backing: .buffered, defer: false)
         window.title = L("script.title")
         window.isReleasedWhenClosed = false
-        self.window = window
+        super.init(window: window)
         buildUI()
         reloadList(selecting: ScriptStore.shared.scripts.first?.id)
     }
 
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     func showEditor() {
+        guard let window else { return }
         showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
+        window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -274,9 +279,17 @@ final class ScriptEditorWindowController: NSWindowController {
 
     @objc private func updateAll() {
         statusLabel.stringValue = L("script.updating")
-        ScriptStore.shared.updateAll { [weak self] count in
-            self?.statusLabel.stringValue = L("script.updated_ok").replacingOccurrences(
-                of: "%d", with: "\(count)")
+        ScriptStore.shared.updateAll { [weak self] count, failed in
+            if failed > 0 {
+                self?.statusLabel.stringValue = L("script.update_partial")
+                    .replacingOccurrences(of: "%d", with: "\(count)")
+                    .replacingOccurrences(of: "%f", with: "\(failed)")
+            } else if count > 0 {
+                self?.statusLabel.stringValue = L("script.updated_ok").replacingOccurrences(
+                    of: "%d", with: "\(count)")
+            } else {
+                self?.statusLabel.stringValue = L("script.no_updates")
+            }
             self?.reloadList(selecting: self?.selectedID)
         }
     }

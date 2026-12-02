@@ -17,7 +17,9 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private var windowCloseObserver: NSObjectProtocol?
     private var isRemoved = false
     private var hoverTimer: Timer?
+    private var hoverTrackingArea: NSTrackingArea?
     private var destroyTimer: Timer?
+    private var themeObserver: NSObjectProtocol?
 
     init(site: Bookmark? = nil) {
         self.site = site
@@ -36,10 +38,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             button.image = IconGenerator.statusIcon(for: site)
             button.toolTip = site.title
         } else {
-            let image = NSImage(systemSymbolName: "globe.desk.fill",
-                                accessibilityDescription: "PinBar")
-            image?.isTemplate = true   // 自动适配深浅色菜单栏
-            button.image = image
+            // v0.3.0：重设计图钉矢量图标（主题 accent 实色，深浅菜单栏均清晰）
+            button.image = MenuBarIcon.statusItemImage()
         }
         button.target = self
         button.action = #selector(handleClick(_:))
@@ -71,18 +71,32 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         popover.delegate = self
 
         checkNotchCoverage()
-        if Preferences.bool(.hoverToOpen) {
-            installHoverTracking(button)
+        applyHoverPreference()
+        // 主题切换 → 重绘菜单栏主图标（accent 实色随深浅外观变化）
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarThemeChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, self.site == nil, let btn = self.statusItem.button else { return }
+            btn.image = MenuBarIcon.statusItemImage()
         }
     }
 
     // MARK: - 悬停展开（对标 MenubarX v1.7.5 hover 图标显示窗口）
 
-    private func installHoverTracking(_ button: NSButton) {
+    func applyHoverPreference() {
+        guard let button = statusItem?.button else { return }
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        if let hoverTrackingArea {
+            button.removeTrackingArea(hoverTrackingArea)
+            self.hoverTrackingArea = nil
+        }
+        guard Preferences.bool(.hoverToOpen) else { return }
         let area = NSTrackingArea(rect: .zero,
                                   options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                   owner: self, userInfo: nil)
         button.addTrackingArea(area)
+        hoverTrackingArea = area
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -99,6 +113,9 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     func uninstall() {
+        if let themeObserver {
+            NotificationCenter.default.removeObserver(themeObserver)
+        }
         if let statusItem {
             NSStatusBar.system.removeStatusItem(statusItem)
         }
@@ -106,9 +123,13 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     /// favicon 抓取完成后刷新该站点图标（PanelManager 监听通知调用）
     func refreshIcon(ifHost host: String) {
-        guard let site, let button = statusItem.button,
-              FaviconCache.host(of: site.url) == host else { return }
-        button.image = IconGenerator.statusIcon(for: site)
+        guard let site, FaviconCache.host(of: site.url) == host else { return }
+        refreshIcon()
+    }
+
+    func refreshIcon() {
+        guard let site else { return }
+        statusItem.button?.image = IconGenerator.statusIcon(for: site)
     }
 
     /// 被摘除图标时的完整清理（含 Detach 窗口与面板）
@@ -217,7 +238,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     // MARK: - 面板尺寸（PopoverResize 拖拽持久化）
 
-    private func updatePanelSize(_ width: CGFloat, _ height: CGFloat) {
+    func updatePanelSize(_ width: CGFloat, _ height: CGFloat) {
         Preferences.panelWidth = width
         Preferences.panelHeight = height
         popover.contentSize = NSSize(width: width, height: height)
@@ -354,13 +375,6 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             bookmarkTitle.submenu = bookmarkMenu
             menu.addItem(bookmarkTitle)
 
-            let reorder = NSMenuItem(title: L("menu.reorder_hint"),
-                                     action: nil, keyEquivalent: "")
-            icon(reorder, "questionmark.circle")
-            reorder.isEnabled = false
-            reorder.toolTip = L("settings.coming_soon")
-            menu.addItem(reorder)
-
             menu.addItem(.separator())
 
             // ④ 设置 / 随系统启动
@@ -434,7 +448,11 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     @objc private func openBookmark(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? String else { return }
         showPopoverIfNeeded()
-        browser.load(url)
+        if Preferences.bool(.openBookmarksInNewTab) {
+            browser.newTab(url: url)
+        } else {
+            browser.load(url)
+        }
     }
 
     @objc private func openSite() {
@@ -527,12 +545,4 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         }
     }
 
-#if DEBUG
-    /// 调试辅助：启动后自动弹出面板，便于无交互验证渲染
-    func debugShowPopover() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            self?.showPopoverIfNeeded()
-        }
-    }
-#endif
 }

@@ -1,10 +1,53 @@
 import Cocoa
 @preconcurrency import WebKit
 
+/// 文案 + 尾部 NSSwitch 的菜单项视图（v0.3.0：开关移到文案后面，替代前置对勾）
+final class SwitchMenuItemView: NSView {
+
+    private let label: NSTextField
+    private let toggle: NSSwitch
+    private let onChange: (Bool) -> Void
+
+    init(title: String, isOn: Bool, changeHandler: @escaping (Bool) -> Void) {
+        label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize)
+        toggle = NSSwitch()
+        toggle.state = isOn ? .on : .off
+        onChange = changeHandler
+        super.init(frame: NSRect(x: 0, y: 0, width: 260, height: 26))
+
+        label.translatesAutoresizingMaskIntoConstraints = false
+        toggle.translatesAutoresizingMaskIntoConstraints = false
+        toggle.target = self
+        toggle.action = #selector(toggled(_:))
+        addSubview(label)
+        addSubview(toggle)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -8),
+            toggle.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            toggle.centerYAnchor.constraint(equalTo: centerYAnchor),
+            heightAnchor.constraint(equalToConstant: 26)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func toggled(_ sender: NSSwitch) {
+        onChange(sender.state == .on)
+    }
+
+    /// 菜单即将展示时同步外部状态（其它入口可能改过开关）
+    func refresh(isOn: Bool) {
+        toggle.state = isOn ? .on : .off
+    }
+}
+
 /// BrowserViewController 扩展：快捷键、右键菜单（1:1 对齐 MenubarX 菜单树）、
 /// 缩放、透明度、错误页。存储属性在主类。
 
-extension BrowserViewController {
+extension BrowserViewController: NSMenuDelegate {
 
     // MARK: - 页面快捷键
 
@@ -20,10 +63,10 @@ extension BrowserViewController {
         let hasCmd = flags.contains(.command)
         let hasShift = flags.contains(.shift)
         guard hasCmd, flags.isSubset(of: [.command, .shift]) else { return event }
-        guard let key = event.charactersIgnoringModifiers else { return event }
+        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return event }
 
         switch (key, hasShift) {
-        case ("r", false): webView.reloadFromOrigin()
+        case ("r", false): reloadCurrentPage()
         case ("r", true): reloadWithClearedCache()
         case ("=", false), ("+", true): zoomBy(1.25)
         case ("-", false): zoomBy(1 / 1.25)
@@ -47,27 +90,38 @@ extension BrowserViewController {
     // MARK: - 通用动作
 
     private func zoomBy(_ factor: Double) {
-        let next = min(max(Preferences.zoomLevel * factor, 0.5), 3.0)
-        Preferences.set(next, for: .zoomLevel)
-        webView.pageZoom = CGFloat(next)
+        let next = min(max(webView.pageZoom * factor, 0.5), 3.0)
+        if let host = webView.url?.host {
+            SiteOverrides.setZoom(next, host: host)
+        } else {
+            Preferences.set(next, for: .zoomLevel)
+        }
+        webView.pageZoom = next
     }
 
     private func resetZoom() {
-        Preferences.set(1.0, for: .zoomLevel)
-        webView.pageZoom = 1.0
+        if let host = webView.url?.host {
+            SiteOverrides.setZoom(nil, host: host)
+            webView.pageZoom = Preferences.zoomLevel
+        } else {
+            Preferences.set(1.0, for: .zoomLevel)
+            webView.pageZoom = 1.0
+        }
     }
 
     func reloadWithClearedCache() {
         let store = WKWebsiteDataStore.default()
         store.removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache],
                          modifiedSince: .distantPast) { [weak self] in
-            DispatchQueue.main.async { self?.webView.reloadFromOrigin() }
+            DispatchQueue.main.async { self?.reloadCurrentPage() }
         }
     }
 
     /// 刷新 / 释放内存（对标 MenubarX：卸载页面后重载，回收 WebView 内存）
     @objc func menuReloadRelease() {
-        let url = webView.url?.absoluteString ?? Preferences.homeURL
+        let currentURL = webView.url?.absoluteString == "about:blank" ? nil : webView.url?.absoluteString
+        let tabURL = tabs.indices.contains(currentTabIndex) ? tabs[currentTabIndex].url : nil
+        let url = currentURL ?? tabURL ?? Preferences.homeURL
         webView.loadHTMLString("<html><body></body></html>", baseURL: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             self?.load(url)
@@ -108,9 +162,35 @@ extension BrowserViewController {
 
     // MARK: - 右键菜单（1:1 对齐 MenubarX chrome 菜单树）
 
+    /// v0.3.0：菜单在每次即将打开时重建（menuWillOpen），保证开关视图状态新鲜
     func makeChromeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        menu.identifier = NSUserInterfaceItemIdentifier("pinbar.chrome")
+        menu.delegate = self
+        populateChromeMenu(menu)
+        return menu
+    }
+
+    /// 菜单即将打开 → 重建全部条目（开关/勾选状态同步）
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu.identifier?.rawValue == "pinbar.chrome" else { return }
+        populateChromeMenu(menu)
+    }
+
+    /// 文案 + 尾部开关的菜单项（v0.3.0：开关放到文案后面，替代前置对勾）
+    private func switchItem(_ titleKey: String, isOn: Bool,
+                            selector: Selector) -> NSMenuItem {
+        let it = NSMenuItem(title: L(titleKey), action: nil, keyEquivalent: "")
+        let view = SwitchMenuItemView(title: L(titleKey), isOn: isOn) { [weak self] _ in
+            _ = self?.perform(selector, with: nil)
+        }
+        it.view = view
+        return it
+    }
+
+    private func populateChromeMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
 
         func item(_ titleKey: String, _ action: Selector?, key: String = "",
                   mask: NSEvent.ModifierFlags = []) -> NSMenuItem {
@@ -193,35 +273,34 @@ extension BrowserViewController {
 
         menu.addItem(.separator())
 
-        // ⑤ 隐藏地址栏 ⇧⌘B
-        let hide = item("menu.hide_urlbar", #selector(toggleURLBar),
-                        key: "B", mask: [.command, .shift])
-        hide.state = Preferences.bool(.hideURLBar) ? .on : .off
-        menu.addItem(hide)
+        // ⑤ 隐藏地址栏（开关后置 ⇧⌘B 快捷键仍由键盘监听处理）
+        menu.addItem(switchItem("menu.hide_urlbar",
+                                isOn: Preferences.bool(.hideURLBar),
+                                selector: #selector(toggleURLBar)))
 
         // ⑥ 透明度（滑块弹层）
         menu.addItem(item("menu.opacity", #selector(showOpacitySlider)))
 
-        // ⑦ 固定窗口 ⇧⌘P
-        let pin = item("toolbar.pin", #selector(menuPinToggleAction),
-                       key: "P", mask: [.command, .shift])
-        pin.state = toolbar.isPinned ? .on : .off
-        menu.addItem(pin)
+        // ⑦ 固定窗口（开关后置）
+        menu.addItem(switchItem("toolbar.pin",
+                                isOn: toolbar.isPinned,
+                                selector: #selector(menuPinToggleAction)))
 
-        // ⑧ 摘下窗口 ⇧⌘D
-        let detach = item("menu.detach_window", #selector(menuDetachAction),
-                          key: "D", mask: [.command, .shift])
-        detach.state = isDetached ? .on : .off
-        menu.addItem(detach)
+        // ⑧ 摘下窗口（开关后置）
+        menu.addItem(switchItem("menu.detach_window",
+                                isOn: isDetached,
+                                selector: #selector(menuDetachAction)))
 
-        // ⑨ 权限管理 ›
+        // ⑨ 权限管理 ›（开关后置）
         let permTitle = NSMenuItem(title: L("menu.permissions"), action: nil, keyEquivalent: "")
         let permMenu = NSMenu()
-        let camera = item("menu.perm_camera", #selector(menuToggleCamera))
-        camera.state = Preferences.bool(.permissionCamera) ? .on : .off
-        let mic = item("menu.perm_mic", #selector(menuToggleMic))
-        mic.state = Preferences.bool(.permissionMic) ? .on : .off
-        [camera, mic].forEach { permMenu.addItem($0) }
+        permMenu.autoenablesItems = false
+        permMenu.addItem(switchItem("menu.perm_camera",
+                                    isOn: Preferences.bool(.permissionCamera),
+                                    selector: #selector(menuToggleCamera)))
+        permMenu.addItem(switchItem("menu.perm_mic",
+                                    isOn: Preferences.bool(.permissionMic),
+                                    selector: #selector(menuToggleMic)))
         permTitle.submenu = permMenu
         menu.addItem(permTitle)
 
@@ -234,26 +313,41 @@ extension BrowserViewController {
         // ⑪ 自定义 ›
         let customTitle = NSMenuItem(title: L("menu.custom"), action: nil, keyEquivalent: "")
         let customMenu = NSMenu()
-        [item("menu.open_scripts", #selector(menuOpenScriptsFolder)),
+        [item("menu.add_to_home", #selector(menuAddCurrentToHome)),
+         item("menu.open_scripts", #selector(menuOpenScriptsFolder)),
          item("menu.home_grid", #selector(menuHome)),
+         item("menu.pip", #selector(menuPictureInPicture)),
+         item("menu.zoom_in", #selector(menuZoomIn)),
+         item("menu.zoom_out", #selector(menuZoomOut)),
          item("menu.zoom_reset", #selector(menuZoomReset))].forEach {
             customMenu.addItem($0)
         }
         customTitle.submenu = customMenu
         menu.addItem(customTitle)
 
-        // ⑫ 广告屏蔽 ›
+        let refreshTitle = NSMenuItem(title: L("menu.auto_refresh"), action: nil, keyEquivalent: "")
+        let refreshMenu = NSMenu()
+        for (title, interval) in [(L("menu.auto_refresh.off"), 0.0), ("30s", 30.0), ("1min", 60.0), ("5min", 300.0)] {
+            let refreshItem = item(title, #selector(menuAutoRefresh(_:)))
+            refreshItem.representedObject = interval
+            refreshItem.state = autoReloadInterval == interval ? .on : .off
+            refreshMenu.addItem(refreshItem)
+        }
+        refreshTitle.submenu = refreshMenu
+        menu.addItem(refreshTitle)
+
+        // ⑫ 广告屏蔽 ›（开关后置 + 白名单开关）
         let adTitle = NSMenuItem(title: L("menu.adblock"), action: nil, keyEquivalent: "")
         let adMenu = NSMenu()
-        let adToggle = item("menu.adblock_enable", #selector(menuToggleAdBlock))
-        adToggle.state = AdBlocker.shared.isEnabled ? .on : .off
-        adMenu.addItem(adToggle)
-        // 当前站点加入白名单
-        let adWhitelist = item("menu.adblock_whitelist", #selector(menuWhitelistCurrentSite))
+        adMenu.autoenablesItems = false
+        adMenu.addItem(switchItem("menu.adblock_enable",
+                                  isOn: AdBlocker.shared.isEnabled,
+                                  selector: #selector(menuToggleAdBlock)))
         if let host = webView.url?.host {
-            adWhitelist.state = AdBlocker.shared.isWhitelisted(host: host) ? .on : .off
+            adMenu.addItem(switchItem("menu.adblock_whitelist",
+                                      isOn: AdBlocker.shared.isWhitelisted(host: host),
+                                      selector: #selector(menuWhitelistCurrentSite)))
         }
-        adMenu.addItem(adWhitelist)
         adTitle.submenu = adMenu
         menu.addItem(adTitle)
 
@@ -262,22 +356,20 @@ extension BrowserViewController {
 
         menu.addItem(.separator())
 
-        // ⑬ 主页 ⇧⌘H
+        // ⑭ 主页 ⇧⌘H
         menu.addItem(item("toolbar.home", #selector(menuHome),
                           key: "H", mask: [.command, .shift]))
 
-        // ⑭ 刷新 ⌘R
+        // ⑮ 刷新 ⌘R
         menu.addItem(item("toolbar.reload", #selector(menuReload),
                           key: "R", mask: [.command]))
 
-        // ⑮ 删除网站数据
+        // ⑯ 删除网站数据
         menu.addItem(item("menu.clear_site_data", #selector(menuClearSiteData)))
 
-        // ⑯ 在浏览器中打开 ⇧⌘O
+        // ⑰ 在浏览器中打开 ⇧⌘O
         menu.addItem(item("menu.open_in_browser", #selector(openInSystemBrowser),
                           key: "O", mask: [.command, .shift]))
-
-        return menu
     }
 
     /// 「587 × 993 | 手机」样式信息行
@@ -294,7 +386,7 @@ extension BrowserViewController {
         return "\(size) | \(mode)"
     }
 
-    @objc func menuReload() { webView.reloadFromOrigin() }
+    @objc func menuReload() { reloadCurrentPage() }
     @objc func menuHome() { homeGridVisible ? hideHomeGrid() : showHomeGrid() }
     @objc func menuZoomReset() { resetZoom() }
     @objc func menuPinToggleAction() { performPinToggle() }
@@ -377,7 +469,7 @@ extension BrowserViewController {
         autoReloadInterval = interval
         guard interval > 0 else { return }
         autoReloadTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            DispatchQueue.main.async { self?.webView.reloadFromOrigin() }
+            DispatchQueue.main.async { self?.reloadCurrentPage() }
         }
     }
 
@@ -412,8 +504,7 @@ extension BrowserViewController {
     @objc func tileOpen(_ sender: NSMenuItem) {
         guard let id = bookmarkID(from: sender),
               let bookmark = BookmarkManager.shared.bookmark(id: id) else { return }
-        load(bookmark.url)
-        hideHomeGrid()
+        openURLFromHome(bookmark.url)
     }
 
     @objc func tileTogglePin(_ sender: NSMenuItem) {
@@ -428,6 +519,58 @@ extension BrowserViewController {
         BookmarkManager.shared.remove(id: id)
         homeGridVisible = true
         showHomeGrid()
+    }
+
+    // MARK: - 内置站点 tile 右键
+
+    private final class TilePayload: NSObject {
+        let title: String
+        let url: String
+        init(title: String, url: String) { self.title = title; self.url = url }
+    }
+
+    func makeBuiltinTileMenu(_ site: NavSite) -> NSMenu {
+        let menu = NSMenu()
+        let payload = TilePayload(title: site.title, url: site.url)
+        let open = NSMenuItem(title: L("menu.bookmark_open"),
+                              action: #selector(builtinOpen(_:)), keyEquivalent: "")
+        open.target = self; open.representedObject = payload
+        let pin = NSMenuItem(title: L("menu.pin_menubar"),
+                             action: #selector(builtinPinToMenuBar(_:)), keyEquivalent: "")
+        pin.target = self; pin.representedObject = payload
+        let add = NSMenuItem(title: L("nav.add_to_custom"),
+                             action: #selector(builtinAddToCustom(_:)), keyEquivalent: "")
+        add.target = self; add.representedObject = payload
+        [open, pin, add].forEach { menu.addItem($0) }
+        return menu
+    }
+
+    private func payload(from sender: NSMenuItem) -> TilePayload? {
+        sender.representedObject as? TilePayload
+    }
+
+    @objc func builtinOpen(_ sender: NSMenuItem) {
+        guard let p = payload(from: sender) else { return }
+        load(p.url); hideHomeGrid()
+    }
+
+    @objc func builtinPinToMenuBar(_ sender: NSMenuItem) {
+        guard let p = payload(from: sender) else { return }
+        let bm = BookmarkManager.shared.add(title: p.title, url: p.url)
+        BookmarkManager.shared.setPinned(id: bm.id, true)
+    }
+
+    @objc func builtinAddToCustom(_ sender: NSMenuItem) {
+        guard let p = payload(from: sender) else { return }
+        BookmarkManager.shared.add(title: p.title, url: p.url)
+    }
+
+    /// 将当前浏览站点添加到首页「自定义」区
+    @objc func menuAddCurrentToHome() {
+        guard let url = webView.url?.absoluteString, !url.isEmpty, url != "about:blank" else { return }
+        let title = (webView.title.flatMap { $0.isEmpty ? nil : $0 })
+            ?? (webView.url?.host ?? url)
+        BookmarkManager.shared.add(title: title, url: url)
     }
 
     // MARK: - 错误页 HTML（双语）
@@ -454,7 +597,7 @@ extension BrowserViewController {
           <div style="font-size:44px">🌐</div>
           <h1>\(title)</h1>
           <p>\(body)<br><small>\(url)</small></p>
-          <button onclick="location.reload()">\(retry)</button>
+          <button onclick="window.location.href='pinbar-action://retry'">\(retry)</button>
         </div></body></html>
         """
     }

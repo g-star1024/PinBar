@@ -7,8 +7,7 @@ extension Notification.Name {
     static let pinbarWebConfigChanged = Notification.Name("pinbar.webConfigChanged")
 }
 
-/// 设置窗口 —— 1:1 对标 MenubarX 设置中心：
-/// 顶部图标工具栏（通用/功能/Pro/关于/新鲜事）+ 窗口标题跟随当前分栏
+/// 设置窗口：左侧分类列表 + 右侧滚动内容，窗口标题跟随当前分栏
 final class SettingsWindowController: NSWindowController {
 
     static let shared = SettingsWindowController()
@@ -32,30 +31,55 @@ final class SettingsWindowController: NSWindowController {
     let autoClearSwitch = NSSwitch()
     let autoDestroySwitch = NSSwitch()
     let darkModeSwitch = NSSwitch()
+    // v0.3.0：外观主题 / 隐私 / 移动端优化 / 代理
+    let themePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let privacySwitch = NSSwitch()
+    let antiTrackingSwitch = NSSwitch()
+    let mobileOptSwitch = NSSwitch()
+    let proxyTypePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let proxyHostField = NSTextField()
+    let proxyPortField = NSTextField()
+    let proxyStatusField = NSTextField(labelWithString: "")
 
     private var paneCache: [String: NSView] = [:]
-    private var tabButtons = Array<(id: String, view: TabButtonView)>()
-    private var contentArea: NSView!
-    private var titleLabel: NSTextField!
+    private var sidebarButtons = Array<(id: String, view: SidebarRowView)>()
+    private var contentScroll: NSScrollView!
+    private var contentHost: NSView!
     /// 控件接线只做一次（通用/功能两个 pane 都会调 wireSwitches）
     var switchesWired = false
+    private var themeObserver: NSObjectProtocol?
 
+    /// v0.3.1 重构：左侧分类列表 + 右侧滚动内容（macOS 原生 System Settings 风格）
     private static let tabs: [(id: String, title: String, symbol: String, fallback: String)] = [
         ("general", "pane.general", "gearshape", "gearshape"),
+        ("appearance", "pane.appearance", "paintbrush", "paintbrush"),
+        ("privacy", "pane.privacy", "shield", "shield"),
         ("features", "pane.features", "square.grid.2x2", "square.grid.2x2"),
         ("pro", "pane.pro", "crown", "star"),
-        ("about", "pane.about", "xmark", "info.circle"),
+        ("about", "pane.about", "info.circle", "info.circle"),
         ("news", "pane.news", "sparkles", "sparkles")
     ]
 
     init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 440),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 540),
                               styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 720, height: 480)
         super.init(window: window)
         buildChrome()
         selectTab("general")
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarThemeChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.sidebarButtons.forEach { $0.view.applyTheme() }
+        }
+    }
+
+    deinit {
+        if let themeObserver {
+            NotificationCenter.default.removeObserver(themeObserver)
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -70,80 +94,106 @@ final class SettingsWindowController: NSWindowController {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // MARK: - 顶部图标工具栏
+    // MARK: - 左侧列表 + 右侧滚动内容
 
     private func buildChrome() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 440))
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 780, height: 540))
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
 
-        titleLabel = NSTextField(labelWithString: "")
-        titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
-        titleLabel.alignment = .center
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(titleLabel)
+        // 左侧 sidebar 使用系统材质，自动适配深浅色，避免半透明灰色叠成重底
+        let sidebar = NSVisualEffectView()
+        sidebar.material = .sidebar
+        sidebar.blendingMode = .behindWindow
+        sidebar.state = .active
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(sidebar)
 
-        let tabBar = NSStackView()
-        tabBar.orientation = .horizontal
-        tabBar.spacing = 6
-        tabBar.alignment = .top
-        tabBar.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(tabBar)
+        let sidebarStack = NSStackView()
+        sidebarStack.orientation = .vertical
+        sidebarStack.spacing = 2
+        sidebarStack.alignment = .leading
+        sidebarStack.edgeInsets = NSEdgeInsets(top: 14, left: 10, bottom: 10, right: 10)
+        sidebarStack.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(sidebarStack)
 
         for def in Self.tabs {
-            let button = TabButtonView(title: L(def.title), symbol: def.symbol,
-                                       fallback: def.fallback)
-            button.onTap = { [weak self] in self?.selectTab(def.id) }
-            tabBar.addArrangedSubview(button)
-            tabButtons.append((def.id, button))
+            let row = SidebarRowView(title: L(def.title), symbol: def.symbol,
+                                     fallback: def.fallback)
+            row.onTap = { [weak self] in self?.selectTab(def.id) }
+            sidebarStack.addArrangedSubview(row)
+            sidebarButtons.append((def.id, row))
         }
 
         let separator = NSView()
         separator.wantsLayer = true
-        separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        separator.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.28).cgColor
         separator.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(separator)
 
-        contentArea = NSView()
-        contentArea.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(contentArea)
+        // 右侧滚动内容：分组卡片多时垂直滚动，彻底解决溢出裁切
+        contentScroll = NSScrollView()
+        contentScroll.drawsBackground = false
+        contentScroll.hasVerticalScroller = true
+        contentScroll.verticalScroller?.controlSize = .small
+        contentScroll.borderType = .noBorder
+        contentScroll.autohidesScrollers = true
+        contentScroll.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(contentScroll)
+
+        contentHost = FlippedContentView()
+        contentHost.translatesAutoresizingMaskIntoConstraints = false
+        contentScroll.documentView = contentHost
 
         NSLayoutConstraint.activate([
-            titleLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
-            titleLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            container.widthAnchor.constraint(equalToConstant: 780),
+            container.heightAnchor.constraint(equalToConstant: 540),
+            sidebar.topAnchor.constraint(equalTo: container.topAnchor),
+            sidebar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            sidebar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            sidebar.widthAnchor.constraint(equalToConstant: 176),
 
-            tabBar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 10),
-            tabBar.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            sidebarStack.topAnchor.constraint(equalTo: sidebar.topAnchor),
+            sidebarStack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            sidebarStack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
 
-            separator.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 10),
-            separator.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            separator.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            separator.heightAnchor.constraint(equalToConstant: 1),
+            separator.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            separator.widthAnchor.constraint(equalToConstant: 1),
+            separator.topAnchor.constraint(equalTo: container.topAnchor),
+            separator.bottomAnchor.constraint(equalTo: container.bottomAnchor),
 
-            contentArea.topAnchor.constraint(equalTo: separator.bottomAnchor, constant: 16),
-            contentArea.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 36),
-            contentArea.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -36),
-            contentArea.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -18)
+            contentScroll.topAnchor.constraint(equalTo: container.topAnchor),
+            contentScroll.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 1),
+            contentScroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            contentScroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+
+            contentHost.widthAnchor.constraint(equalTo: contentScroll.contentView.widthAnchor),
+            contentHost.heightAnchor.constraint(greaterThanOrEqualTo: contentScroll.contentView.heightAnchor)
         ])
 
         window?.contentView = container
     }
 
     private func selectTab(_ id: String) {
-        for (tid, view) in tabButtons {
+        for (tid, view) in sidebarButtons {
             view.setSelected(tid == id)
         }
         if let def = Self.tabs.first(where: { $0.id == id }) {
             window?.title = L(def.title)
-            titleLabel.stringValue = L(def.title)
         }
         let pane = cachedPane(id)
-        contentArea.subviews.forEach { $0.removeFromSuperview() }
+        contentHost.subviews.forEach { $0.removeFromSuperview() }
         pane.translatesAutoresizingMaskIntoConstraints = false
-        contentArea.addSubview(pane)
+        contentHost.addSubview(pane)
         NSLayoutConstraint.activate([
-            pane.topAnchor.constraint(equalTo: contentArea.topAnchor),
-            pane.leadingAnchor.constraint(equalTo: contentArea.leadingAnchor),
-            pane.trailingAnchor.constraint(equalTo: contentArea.trailingAnchor)
+            pane.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: 18),
+            pane.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: 24),
+            pane.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -24),
+            pane.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: -18)
         ])
+        // FlippedContentView 以左上角为原点，切换分栏后回到顶部
+        contentScroll.contentView.scroll(to: .zero)
+        contentScroll.reflectScrolledClipView(contentScroll.contentView)
     }
 
     private func cachedPane(_ id: String) -> NSView {
@@ -151,6 +201,8 @@ final class SettingsWindowController: NSWindowController {
         let view: NSView
         switch id {
         case "general": view = buildGeneralPane()
+        case "appearance": view = buildAppearancePane()
+        case "privacy": view = buildPrivacyPane()
         case "features": view = buildFeaturesPane()
         case "pro": view = buildProPane()
         case "about": view = buildAboutPane()
@@ -178,6 +230,17 @@ final class SettingsWindowController: NSWindowController {
         autoClearSwitch.state = Preferences.bool(.autoClearCache) ? .on : .off
         autoDestroySwitch.state = Preferences.bool(.autoDestroy) ? .on : .off
         darkModeSwitch.state = Preferences.bool(.darkMode) ? .on : .off
+        // v0.3.0
+        privacySwitch.state = Preferences.privacyProtectionEnabled ? .on : .off
+        antiTrackingSwitch.state = Preferences.antiTrackingEnabled ? .on : .off
+        mobileOptSwitch.state = Preferences.mobileOptimizeEnabled ? .on : .off
+        themePopup.selectItem(at: max(0, ThemeManager.themes.firstIndex {
+            $0.id == (Preferences.string(.themeID) ?? "indigo")
+        } ?? 0))
+        let proxy = ProxySettings.current
+        proxyTypePopup.selectItem(at: proxy.type == "socks5" ? 1 : 0)
+        proxyHostField.stringValue = proxy.host
+        proxyPortField.stringValue = proxy.port > 0 ? String(proxy.port) : ""
         homeField.stringValue = Preferences.homeURL
 
         searchPopup.selectItem(withTitle: searchEngineTitle())
@@ -233,14 +296,20 @@ final class SettingsWindowController: NSWindowController {
     @objc func switchChanged(_ sender: NSSwitch) {
         let on = sender.state == .on
         switch sender {
-        case hoverSwitch: Preferences.set(on, for: .hoverToOpen)
-        case iconRoundedSwitch: Preferences.set(on, for: .iconRounded)
+        case hoverSwitch:
+            Preferences.set(on, for: .hoverToOpen)
+            PanelManager.shared.applyHoverPreference()
+        case iconRoundedSwitch:
+            Preferences.set(on, for: .iconRounded)
+            NotificationCenter.default.post(name: .pinbarBookmarksChanged, object: nil)
         case newTabExternalSwitch: Preferences.set(on, for: .openNewTabInBrowser)
         case bookmarksNewTabSwitch: Preferences.set(on, for: .openBookmarksInNewTab)
         case adblockSwitch:
             AdBlocker.shared.isEnabled = on
             notifyWebConfig()
-        case inspectorSwitch: Preferences.set(on, for: .allowInspector)
+        case inspectorSwitch:
+            Preferences.set(on, for: .allowInspector)
+            notifyWebConfig()
         case locationSwitch:
             Preferences.set(on, for: .locationOverride)
             notifyWebConfig()
@@ -249,10 +318,17 @@ final class SettingsWindowController: NSWindowController {
         case darkModeSwitch:
             Preferences.set(on, for: .darkMode)
             notifyWebConfig()
+        case privacySwitch:
+            Preferences.privacyProtectionEnabled = on
+            notifyWebConfig()
+        case antiTrackingSwitch:
+            Preferences.antiTrackingEnabled = on
+            notifyWebConfig()
+        case mobileOptSwitch:
+            Preferences.mobileOptimizeEnabled = on
+            notifyWebConfig()
         case loginSwitch:
-            guard #available(macOS 13.0, *) else { return }
-            let service = SMAppService.mainApp
-            try? (on ? service.register() : service.unregister())
+            Preferences.set(on, for: .restoreLastSession)
         default: break
         }
     }
@@ -267,10 +343,9 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc func searchChanged() {
-        let engines = ["Google", "Bing", "DuckDuckGo", "百度"]
-        Preferences.set(engines[searchPopup.indexOfSelectedItem].lowercased()
-            .replacingOccurrences(of: "duckduckgo", with: "duckduckgo"),
-            for: .quickSearchEngine)
+        let engines = ["google", "bing", "duckduckgo", "baidu"]
+        guard engines.indices.contains(searchPopup.indexOfSelectedItem) else { return }
+        Preferences.set(engines[searchPopup.indexOfSelectedItem], for: .quickSearchEngine)
     }
 
     @objc func uaChanged() {
@@ -284,6 +359,43 @@ final class SettingsWindowController: NSWindowController {
         let option = Self.sizeOptions[sizePopup.indexOfSelectedItem]
         Preferences.panelWidth = option.1
         Preferences.panelHeight = option.2
+        PanelManager.shared.applyPanelSize()
+    }
+
+    /// v0.3.0：主题切换（accent 即时刷新，全窗口生效）
+    @objc func themeChanged() {
+        let index = themePopup.indexOfSelectedItem
+        guard index >= 0, index < ThemeManager.themes.count else { return }
+        ThemeManager.set(ThemeManager.themes[index].id)
+    }
+
+    /// v0.3.0：代理表单修改 / 应用
+    @objc func proxyFieldEdited() {
+        proxyStatusField.stringValue = ""
+    }
+
+    @objc func applyProxy() {
+        let config = ProxySettings.Config(
+            enabled: true,
+            type: proxyTypePopup.indexOfSelectedItem == 1 ? "socks5" : "http",
+            host: proxyHostField.stringValue.trimmingCharacters(in: .whitespaces),
+            port: Int(proxyPortField.stringValue.trimmingCharacters(in: .whitespaces)) ?? 0)
+        // 再次点击 = 关闭自定义代理，恢复跟随系统代理
+        if Preferences.bool(.proxyEnabled) {
+            var off = config
+            off.enabled = false
+            if let err = ProxySettings.apply(off) {
+                proxyStatusField.stringValue = err
+            } else {
+                proxyStatusField.stringValue = L("proxy.status_off")
+            }
+            return
+        }
+        if let err = ProxySettings.apply(config) {
+            proxyStatusField.stringValue = err
+        } else {
+            proxyStatusField.stringValue = L("proxy.status_on")
+        }
     }
 
     @objc func openScriptsFolder() {
@@ -301,10 +413,18 @@ final class SettingsWindowController: NSWindowController {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "PinBar-config.json"
-        panel.beginSheetModal(for: window) { response in
-            guard response == .OK, let url = panel.url,
-                  let data = ConfigTransfer.exportData() else { return }
-            try? data.write(to: url, options: .atomic)
+        panel.beginSheetModal(for: window) { [weak self, weak window] response in
+            guard response == .OK, let url = panel.url, let window else { return }
+            do {
+                guard let data = ConfigTransfer.exportData() else {
+                    self?.presentMessage(L("settings.config_export_failed"), in: window)
+                    return
+                }
+                try data.write(to: url, options: .atomic)
+                self?.presentMessage(L("settings.config_exported"), in: window)
+            } catch {
+                self?.presentMessage(error.localizedDescription, in: window)
+            }
         }
     }
 
@@ -315,19 +435,66 @@ final class SettingsWindowController: NSWindowController {
         panel.allowedContentTypes = [.json]
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
-        panel.beginSheetModal(for: window) { response in
-            guard response == .OK, let url = panel.url,
-                  let data = try? Data(contentsOf: url) else { return }
-            _ = ConfigTransfer.importData(data)
-            NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
+        panel.beginSheetModal(for: window) { [weak self, weak window] response in
+            guard response == .OK, let url = panel.url, let window else { return }
+            do {
+                let data = try Data(contentsOf: url)
+                guard ConfigTransfer.importData(data) else {
+                    self?.presentMessage(L("settings.config_import_failed"), in: window)
+                    return
+                }
+                self?.presentMessage(L("settings.config_imported"), in: window)
+            } catch {
+                self?.presentMessage(error.localizedDescription, in: window)
+            }
         }
     }
 
     @objc func checkForUpdates() {
-        guard let window else { return }
+        guard let window,
+              let url = URL(string: "https://api.github.com/repos/g-star1024/PinBar/releases/latest") else { return }
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("PinBar", forHTTPHeaderField: "User-Agent")
+        let session = URLSession(configuration: ProxySettings.makeURLSessionConfiguration(ephemeral: true))
+        session.dataTask(with: request) { [weak self, weak window] data, response, error in
+            DispatchQueue.main.async {
+                guard let window else { return }
+                let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+                guard error == nil,
+                      (response as? HTTPURLResponse)?.statusCode == 200,
+                      let data,
+                      let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = release["tag_name"] as? String else {
+                    self?.presentMessage(L("settings.update_failed"), in: window)
+                    return
+                }
+                let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                if latest.compare(current, options: .numeric) == .orderedDescending {
+                    let alert = NSAlert()
+                    alert.messageText = String(format: L("settings.update_available"), latest)
+                    alert.informativeText = "v\(current) → \(tag)"
+                    alert.addButton(withTitle: L("settings.update_download"))
+                    alert.addButton(withTitle: L("dialog.cancel"))
+                    alert.beginSheetModal(for: window) { response in
+                        guard response == .alertFirstButtonReturn,
+                              let releaseURL = (release["html_url"] as? String).flatMap(URL.init) else { return }
+                        NSWorkspace.shared.open(releaseURL)
+                    }
+                } else {
+                    let alert = NSAlert()
+                    alert.messageText = L("settings.up_to_date")
+                    alert.informativeText = "v\(current)"
+                    alert.addButton(withTitle: L("dialog.ok"))
+                    alert.beginSheetModal(for: window) { _ in }
+                }
+            }
+        }.resume()
+    }
+
+    private func presentMessage(_ message: String, in window: NSWindow) {
         let alert = NSAlert()
-        alert.messageText = L("settings.up_to_date")
-        alert.informativeText = "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1")"
+        alert.messageText = message
         alert.addButton(withTitle: L("dialog.ok"))
         alert.beginSheetModal(for: window) { _ in }
     }
@@ -353,9 +520,13 @@ final class SettingsWindowController: NSWindowController {
     }
 }
 
-// MARK: - 顶部竖排图标 Tab 按钮
+private final class FlippedContentView: NSView {
+    override var isFlipped: Bool { true }
+}
 
-final class TabButtonView: NSControl {
+// MARK: - 左侧列表行（图标 + 文案，选中 accent 胶囊）
+
+final class SidebarRowView: NSControl {
     var onTap: (() -> Void)?
     private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
@@ -365,29 +536,35 @@ final class TabButtonView: NSControl {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
 
         icon.image = NSImage(systemSymbolName: symbol,
                              accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
         icon.contentTintColor = .secondaryLabelColor
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 17).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 17).isActive = true
 
         label.stringValue = title
-        label.font = .systemFont(ofSize: 11)
+        label.font = .systemFont(ofSize: 13)
         label.textColor = .secondaryLabelColor
-        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
 
-        let column = NSStackView(views: [icon, label])
-        column.orientation = .vertical
-        column.spacing = 3
-        column.alignment = .centerX
-        column.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(column)
+        addSubview(icon)
+        addSubview(label)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 62),
-            heightAnchor.constraint(equalToConstant: 52),
-            column.centerXAnchor.constraint(equalTo: centerXAnchor),
-            column.centerYAnchor.constraint(equalTo: centerYAnchor)
+            widthAnchor.constraint(equalToConstant: 156),
+            heightAnchor.constraint(equalToConstant: 34),
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 9),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
         ])
     }
 
@@ -397,11 +574,17 @@ final class TabButtonView: NSControl {
 
     func setSelected(_ selected: Bool) {
         self.selected = selected
+        applyTheme()
+    }
+
+    /// 主题切换后重绘选中态
+    func applyTheme() {
         layer?.backgroundColor = selected
-            ? NSColor.quaternaryLabelColor.cgColor
+            ? ThemeManager.accent.withAlphaComponent(0.16).cgColor
             : NSColor.clear.cgColor
-        icon.contentTintColor = selected ? .controlAccentColor : .secondaryLabelColor
-        label.textColor = selected ? .controlAccentColor : .secondaryLabelColor
+        icon.contentTintColor = selected ? ThemeManager.accent : .secondaryLabelColor
+        label.textColor = selected ? ThemeManager.accent : .labelColor
+        label.font = selected ? .systemFont(ofSize: 13, weight: .medium) : .systemFont(ofSize: 13)
     }
 
     override func mouseDown(with event: NSEvent) {

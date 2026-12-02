@@ -10,17 +10,17 @@ extension SettingsWindowController {
     private func sectionTitle(_ key: String) -> NSTextField {
         let l = NSTextField(labelWithString: L(key))
         l.font = .systemFont(ofSize: 11, weight: .semibold)
-        l.textColor = .tertiaryLabelColor
+        l.textColor = .secondaryLabelColor
         return l
     }
 
     private func groupCard(rows: [NSView]) -> NSView {
         let card = NSView()
         card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor.quaternaryLabelColor.withAlphaComponent(0.45).cgColor
+        card.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         card.layer?.cornerRadius = Radius.card
         card.layer?.borderWidth = 0.5
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
+        card.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.22).cgColor
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -34,7 +34,7 @@ extension SettingsWindowController {
             if index < rows.count - 1 {
                 let line = NSView()
                 line.wantsLayer = true
-                line.layer?.backgroundColor = NSColor.separatorColor.cgColor
+                line.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.18).cgColor
                 line.translatesAutoresizingMaskIntoConstraints = false
                 line.heightAnchor.constraint(equalToConstant: 1).isActive = true
                 // 铁律：先入层级再激活相对父视图的约束，否则 no common ancestor 直接崩溃
@@ -64,7 +64,7 @@ extension SettingsWindowController {
         if let hint {
             let h = NSTextField(labelWithString: hint)
             h.font = .systemFont(ofSize: 10.5)
-            h.textColor = .tertiaryLabelColor
+            h.textColor = .secondaryLabelColor
             let col = NSStackView(views: [control, h])
             col.orientation = .vertical
             col.alignment = .leading
@@ -75,23 +75,22 @@ extension SettingsWindowController {
         }
         controlColumn.translatesAutoresizingMaskIntoConstraints = false
 
-        let line = NSStackView(views: [label, controlColumn])
+        var lineViews: [NSView] = [label, controlColumn]
+        if let meta { lineViews.append(meta) }
+        let line = NSStackView(views: lineViews)
         line.orientation = .horizontal
         line.spacing = Spacing.m
         line.alignment = .centerY
         line.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(line)
 
-        let centerY = line.centerYAnchor.constraint(equalTo: row.centerYAnchor)
-        centerY.priority = .defaultHigh
         NSLayoutConstraint.activate([
             row.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
-            line.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: Spacing.s),
-            line.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -Spacing.s),
-            centerY,
+            line.topAnchor.constraint(equalTo: row.topAnchor, constant: Spacing.s),
+            line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -Spacing.s),
             line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: Spacing.l),
             line.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -Spacing.l),
-            label.widthAnchor.constraint(equalToConstant: 132)
+            label.widthAnchor.constraint(equalToConstant: 176)
         ])
         return row
     }
@@ -109,13 +108,23 @@ extension SettingsWindowController {
         stack.spacing = Spacing.l
         stack.alignment = .leading
         stack.translatesAutoresizingMaskIntoConstraints = false
+        // 短页面由底部占位吸收剩余高度，避免卡片或设置行被纵向拉伸
+        let spacer = NSView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        let spacerHeight = spacer.heightAnchor.constraint(equalToConstant: 0)
+        spacerHeight.priority = .init(1)
+        spacerHeight.isActive = true
+        stack.addArrangedSubview(spacer)
         let host = NSView()
         host.addSubview(stack)
-        NSLayoutConstraint.activate([
+        let constraints: [NSLayoutConstraint] = [
             stack.topAnchor.constraint(equalTo: host.topAnchor),
             stack.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: host.trailingAnchor)
-        ])
+            stack.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            stack.widthAnchor.constraint(equalTo: host.widthAnchor)
+        ] + views.map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor) }  // v0.3.1 卡片铺满宽度
+        NSLayoutConstraint.activate(constraints)
         return host
     }
 
@@ -124,10 +133,25 @@ extension SettingsWindowController {
         switchesWired = true
         [loginSwitch, hoverSwitch, iconRoundedSwitch, newTabExternalSwitch,
          bookmarksNewTabSwitch, adblockSwitch, inspectorSwitch, locationSwitch,
-         autoClearSwitch, autoDestroySwitch, darkModeSwitch, icloudSwitch].forEach {
+         autoClearSwitch, autoDestroySwitch, darkModeSwitch, icloudSwitch,
+         privacySwitch, antiTrackingSwitch, mobileOptSwitch].forEach {
             $0.target = self
             $0.action = #selector(switchChanged(_:))
         }
+        themePopup.target = self
+        themePopup.action = #selector(themeChanged)
+        themePopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        proxyTypePopup.target = self
+        proxyTypePopup.action = #selector(proxyFieldEdited)
+        proxyTypePopup.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        proxyHostField.target = self
+        proxyHostField.action = #selector(proxyFieldEdited)
+        proxyHostField.widthAnchor.constraint(equalToConstant: 160).isActive = true
+        proxyHostField.placeholderString = "proxy.example.com"
+        proxyPortField.target = self
+        proxyPortField.action = #selector(proxyFieldEdited)
+        proxyPortField.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        proxyPortField.placeholderString = "8080"
         homeField.target = self
         homeField.action = #selector(saveHomeURL)
         homeField.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -143,6 +167,8 @@ extension SettingsWindowController {
         searchPopup.addItems(withTitles: ["Google", "Bing", "DuckDuckGo", "百度"])
         uaPopup.addItems(withTitles: Self.uaOptions.map { $0.0 })
         sizePopup.addItems(withTitles: Self.sizeOptions.map { "\($0.1)×\($0.2)（\(L($0.0))）" })
+        themePopup.addItems(withTitles: ThemeManager.themes.map { L($0.nameKey) })
+        proxyTypePopup.addItems(withTitles: [L("proxy.http"), L("proxy.socks5")])
         icloudSwitch.isEnabled = false   // 需 CloudKit entitlements
     }
 
@@ -204,27 +230,67 @@ extension SettingsWindowController {
         ])
     }
 
+    // MARK: - 外观（v0.3.1 从功能分栏拆出）
+
+    func buildAppearancePane() -> NSView {
+        wireSwitches()
+
+        return paneColumn([
+            sectionTitle("settings.sec.theme"),
+            groupCard(rows: [
+                settingRow(labelKey: "settings.theme", control: themePopup,
+                           hint: L("settings.theme.hint")),
+                settingRow(labelKey: "settings.darkmode", control: darkModeSwitch),
+                settingRow(labelKey: "settings.location", control: locationSwitch),
+                settingRow(labelKey: "settings.mobile_opt", control: mobileOptSwitch,
+                           hint: L("settings.mobile_opt.hint")),
+            ]),
+        ])
+    }
+
+    // MARK: - 隐私与广告（v0.3.1：广告 / 隐私 / 防跟踪 / 代理 独立分栏）
+
+    func buildPrivacyPane() -> NSView {
+        wireSwitches()
+
+        return paneColumn([
+            sectionTitle("settings.sec.adblock"),
+            groupCard(rows: [
+                settingRow(labelKey: "settings.adblock", control: adblockSwitch,
+                           meta: metaText(L("settings.adblock.meta"))),
+            ]),
+            sectionTitle("settings.sec.privacy"),
+            groupCard(rows: [
+                settingRow(labelKey: "settings.privacy", control: privacySwitch,
+                           hint: L("settings.privacy.hint")),
+                settingRow(labelKey: "settings.antitrack", control: antiTrackingSwitch,
+                           hint: L("settings.antitrack.hint")),
+                settingRow(labelKey: "settings.clear_cache",
+                           control: actionButton("settings.clear_cache", #selector(clearCacheOnly))),
+                settingRow(labelKey: "settings.data",
+                           control: actionButton("settings.clear", #selector(clearBrowsingData))),
+                settingRow(labelKey: "settings.autoclear", control: autoClearSwitch),
+                settingRow(labelKey: "settings.autodestroy", control: autoDestroySwitch),
+            ]),
+            sectionTitle("settings.sec.proxy"),
+            groupCard(rows: [
+                settingRow(labelKey: "settings.proxy_type", control: proxyTypePopup,
+                           hint: L("settings.proxy.hint")),
+                settingRow(labelKey: "settings.proxy_addr",
+                           control: NSStackView(views: [proxyHostField, proxyPortField])),
+                settingRow(labelKey: "settings.proxy_apply",
+                           control: actionButton("settings.proxy_apply", #selector(applyProxy)),
+                           meta: proxyStatusField),
+            ]),
+        ])
+    }
+
     // MARK: - 功能
 
     func buildFeaturesPane() -> NSView {
         wireSwitches()
 
         return paneColumn([
-            sectionTitle("settings.sec.sync"),
-            groupCard(rows: [
-                settingRow(labelKey: "settings.icloud", control: icloudSwitch,
-                           meta: metaText("上次同步: —")),
-            ]),
-            sectionTitle("settings.sec.adblock"),
-            groupCard(rows: [
-                settingRow(labelKey: "settings.adblock_enable", control: adblockSwitch,
-                           meta: metaText("EasyList + EasyListChina")),
-            ]),
-            sectionTitle("settings.sec.appearance"),
-            groupCard(rows: [
-                settingRow(labelKey: "settings.darkmode", control: darkModeSwitch),
-                settingRow(labelKey: "settings.location", control: locationSwitch),
-            ]),
             sectionTitle("settings.sec.debug_compat"),
             groupCard(rows: [
                 settingRow(labelKey: "settings.inspector", control: inspectorSwitch,
@@ -308,7 +374,7 @@ extension SettingsWindowController {
     }
 
     @objc func openGitHub() {
-        NSWorkspace.shared.open(URL(string: "https://menubarx.app")!)
+        NSWorkspace.shared.open(URL(string: "https://github.com/g-star1024/PinBar")!)
     }
 
     @objc func openReferenceSite() {
@@ -326,17 +392,6 @@ extension SettingsWindowController {
         log.textColor = .secondaryLabelColor
         log.translatesAutoresizingMaskIntoConstraints = false
 
-        let host = NSView()
-        host.addSubview(headline)
-        host.addSubview(log)
-        NSLayoutConstraint.activate([
-            headline.topAnchor.constraint(equalTo: host.topAnchor),
-            headline.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            log.topAnchor.constraint(equalTo: headline.bottomAnchor, constant: 12),
-            log.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            log.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            log.bottomAnchor.constraint(lessThanOrEqualTo: host.bottomAnchor)
-        ])
-        return host
+        return paneColumn([headline, log])
     }
 }

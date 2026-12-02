@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build universal Release
+        run: |
+          xcodebuild -version
+          xcodebuild -project PinBar.xcodeproj -scheme PinBar \
+            -configuration Release -derivedDataPath build \
+            -destination 'generic/platform=macOS' \
+            ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64' build
+
+      - name: Verify and package
+        id: package
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release/PinBar.app"
+          BINARY="$APP/Contents/MacOS/PinBar"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print:CFBundleShortVersionString' "$APP/Contents/Info.plist")
+
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$VERSION" != "${GITHUB_REF_NAME#v}" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match app version $VERSION"
+            exit 1
+          fi
+
+          ARCHITECTURES=$(lipo -info "$BINARY")
+          echo "$ARCHITECTURES"
+          case "$ARCHITECTURES" in
+            *arm64*x86_64*|*x86_64*arm64*) ;;
+            *) echo "Release is not universal"; exit 1 ;;
+          esac
+          codesign --verify --deep --strict "$APP"
+
+          STAGING="$RUNNER_TEMP/PinBar-dmg"
+          OUTPUT="$GITHUB_WORKSPACE/dist"
+          mkdir -p "$STAGING" "$OUTPUT"
+          cp -R "$APP" "$STAGING/PinBar.app"
+          ln -s /Applications "$STAGING/Applications"
+
+          hdiutil create -volname "PinBar $VERSION" -srcfolder "$STAGING" \
+            -ov -format UDZO "$OUTPUT/PinBar-$VERSION.dmg"
+          hdiutil verify "$OUTPUT/PinBar-$VERSION.dmg"
+          (cd "$OUTPUT" && shasum -a 256 "PinBar-$VERSION.dmg" > "PinBar-$VERSION.dmg.sha256")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PinBar-${{ steps.package.outputs.version }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "PinBar $GITHUB_REF_NAME" --generate-notes
+          fi

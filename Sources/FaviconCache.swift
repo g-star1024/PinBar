@@ -16,7 +16,7 @@ final class FaviconCache {
     static let shared = FaviconCache()
 
     private let memory = NSCache<NSString, NSImage>()
-    private let session: URLSession
+    private var session: URLSession
     private let diskDirectory: URL?
     private var fetching: Set<String> = []
     private var pending: [String: [(NSImage?) -> Void]] = [:]
@@ -26,7 +26,7 @@ final class FaviconCache {
         memory.totalCostLimit = Perf.tier == .performance ? 64 * 1024 * 1024 : 32 * 1024 * 1024
         memory.countLimit = 200
 
-        let config = URLSessionConfiguration.ephemeral
+        let config = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
         config.timeoutIntervalForRequest = 8
         config.timeoutIntervalForResource = 12
         config.httpAdditionalHeaders = [
@@ -45,6 +45,19 @@ final class FaviconCache {
             diskDirectory = dir
         } else {
             diskDirectory = nil
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: ProxySettings.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            let config = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
+            config.timeoutIntervalForRequest = 8
+            config.timeoutIntervalForResource = 12
+            config.httpAdditionalHeaders = [
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+            ]
+            self?.session = URLSession(configuration: config)
         }
     }
 

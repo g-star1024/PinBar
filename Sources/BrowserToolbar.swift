@@ -62,24 +62,25 @@ final class BottomToolbar: NSVisualEffectView {
         // 分隔线（对标交互原型：导航组与视图组之间）
         let separator = NSView()
         separator.wantsLayer = true
-        separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        separator.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.4).cgColor
         separator.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        separator.heightAnchor.constraint(equalToConstant: 16).isActive = true
+        separator.heightAnchor.constraint(equalToConstant: 14).isActive = true
 
         let stack = NSStackView(views: [homeButton, urlField, backButton, forwardButton,
                                         reloadButton, separator, detachButton, deviceButton,
                                         pinButton, menuButton])
         stack.orientation = .horizontal
-        stack.spacing = 2
-        stack.edgeInsets = NSEdgeInsets(top: Spacing.s, left: Spacing.m,
-                                        bottom: Spacing.s, right: Spacing.m)
+        stack.spacing = 1
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: Spacing.s,
+                                        bottom: 0, right: Spacing.s)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.m),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.m),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.s),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.s)
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.s),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.s),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 3),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -3)
         ])
     }
 
@@ -133,6 +134,12 @@ final class BottomToolbar: NSVisualEffectView {
     func setMenuHighlight(_ on: Bool) {
         menuButton.setAccent(on)
     }
+
+    /// 主题切换：刷新所有图标按钮的 accent 色
+    func applyTheme() {
+        [homeButton, backButton, forwardButton, reloadButton, detachButton,
+         deviceButton, pinButton, menuButton].forEach { $0.applyTheme() }
+    }
 }
 
 // MARK: - URL 点击编辑（对标 MenubarX ClickToSelectTextField）
@@ -152,11 +159,8 @@ extension BottomToolbar: NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView,
                  doCommandBy commandSelector: Selector) -> Bool {
         if commandSelector == #selector(insertNewline(_:)) {
-            var input = textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !input.isEmpty, input != fullURL {
-                if !(input.hasPrefix("http://") || input.hasPrefix("https://")) {
-                    input = "https://" + input
-                }
+            let input = textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !input.isEmpty {
                 onURLSubmit?(input)
             }
             textView.window?.makeFirstResponder(nil)
@@ -195,12 +199,15 @@ final class IconButton: NSControl {
         addSubview(imageView)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 27),
-            heightAnchor.constraint(equalToConstant: 26),
+            widthAnchor.constraint(equalToConstant: 24),
+            heightAnchor.constraint(equalToConstant: 24),
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         toolTip = L(tip)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(L(tip))
     }
 
     required init?(coder: NSCoder) {
@@ -209,7 +216,7 @@ final class IconButton: NSControl {
 
     private func resolveImage(_ name: String) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
     }
 
     func setSymbol(_ name: String) {
@@ -219,6 +226,11 @@ final class IconButton: NSControl {
     /// accent 高亮态（钉住 / 菜单开启）
     func setAccent(_ on: Bool) {
         isAccent = on
+        updateStyle(hovered: layer?.backgroundColor != NSColor.clear.cgColor)
+    }
+
+    /// 主题切换后重绘当前态
+    func applyTheme() {
         updateStyle(hovered: layer?.backgroundColor != NSColor.clear.cgColor)
     }
 
@@ -265,8 +277,8 @@ final class IconButton: NSControl {
         let target: NSColor
         let tint: NSColor
         if isAccent {
-            target = NSColor.controlAccentColor.withAlphaComponent(0.16)
-            tint = .controlAccentColor
+            target = ThemeManager.accent.withAlphaComponent(0.16)
+            tint = ThemeManager.accent
         } else if hovered {
             target = NSColor.quaternaryLabelColor
             tint = .labelColor

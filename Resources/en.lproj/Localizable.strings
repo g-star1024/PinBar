@@ -84,6 +84,13 @@
 "settings.update" = "Update:";
 "settings.check_update" = "Check for Updates";
 "settings.up_to_date" = "You're up to date!";
+"settings.update_available" = "PinBar v%@ is available";
+"settings.update_download" = "Download Update";
+"settings.update_failed" = "Couldn’t check for updates. Please try again later.";
+"settings.config_exported" = "Configuration exported";
+"settings.config_imported" = "Configuration imported and applied";
+"settings.config_import_failed" = "Couldn’t import this invalid or unsupported configuration";
+"settings.config_export_failed" = "Couldn’t export the configuration. Please try again.";
 "settings.clear_cache" = "Clear Cache";
 "settings.icloud" = "iCloud:";
 "settings.inspector_hint" = "Takes effect in development builds";
@@ -111,7 +118,14 @@ Custom site icons
 Dark mode for web pages
 Free lifetime updates";
 "about.slogan" = "Pin the web to your menu bar.";
-"news.log" = "v0.1.0
+"news.log" = "v0.3.0
+· Built-in home navigation: 12 categories, custom sites pinned on top
+· Theme colors: 8 built-in themes, instant switching
+· Brand-new pin icon · Offline ad-block base rules
+· Privacy protection + anti-tracking (fingerprint shield / param cleanup)
+· HTTP / SOCKS5 system proxy (auto-restored on quit)
+· Mobile display optimization · trailing menu switches · wider resize hit zones
+v0.1.0
 · Full menu-bar browser with tabs (⌘N / ⇧⌘W)
 · Pin sites as individual menu bar icons
 · Detach window with position memory
@@ -187,6 +201,8 @@ Free lifetime updates";
 "script.installed_ok" = "Installed ✓";
 "script.updating" = "Updating…";
 "script.updated_ok" = "%d script(s) updated";
+"script.no_updates" = "All scripts are up to date";
+"script.update_partial" = "Updated %d script(s); %f download(s) failed";
 "script.empty" = "No scripts yet";
 "download.done" = "Download finished ✓";
 "download.failed" = "Download failed:";
@@ -196,3 +212,63 @@ Free lifetime updates";
 "settings.config" = "Config Transfer";
 "settings.export" = "Export";
 "settings.import" = "Import";
+
+// MARK: v0.3.0 home nav / theme / privacy / proxy
+"nav.custom" = "My Sites";
+"nav.add" = "Add";
+"nav.add_title" = "Add Custom Site";
+"nav.add_hint" = "Frequent sites stay pinned at the top of Home";
+"nav.add_to_custom" = "Add to My Sites";
+"nav.field_title" = "Name (leave blank to use domain)";
+"nav.field_url" = "URL";
+"menu.save" = "Save";
+"menu.cancel" = "Cancel";
+"menu.add_to_home" = "Add Current Site to Home";
+"nav.common" = "Popular";
+"nav.search" = "Search";
+"nav.ai" = "AI Tools";
+"nav.social" = "Social";
+"nav.video" = "Video";
+"nav.music" = "Music";
+"nav.shopping" = "Shopping";
+"nav.news" = "News";
+"nav.dev" = "Developer";
+"nav.design" = "Design";
+"nav.tools" = "Productivity";
+"nav.learn" = "Learning";
+
+"theme.indigo" = "Indigo";
+"theme.blue" = "Blue";
+"theme.violet" = "Violet";
+"theme.teal" = "Teal";
+"theme.green" = "Green";
+"theme.amber" = "Amber";
+"theme.rose" = "Rose";
+"theme.graphite" = "Graphite";
+
+"settings.sec.privacy" = "Privacy";
+"settings.sec.proxy" = "Network Proxy";
+"settings.sec.theme" = "Appearance & Display";
+"pane.appearance" = "Appearance";
+"pane.privacy" = "Privacy & Ads";
+"settings.theme" = "Theme Color:";
+"settings.theme.hint" = "Applies instantly; adapts to light/dark appearance";
+"settings.mobile_opt" = "Mobile Display Optimization";
+"settings.mobile_opt.hint" = "Auto-fix viewport on narrow panels / mobile UA — no horizontal scrolling";
+"settings.privacy" = "Privacy Protection";
+"settings.privacy.hint" = "Fingerprint shield · tracking-param cleanup · referrer tightening · DNT";
+"settings.antitrack" = "Anti-Tracking";
+"settings.antitrack.hint" = "Block known tracker/analytics domains (built-in offline rules)";
+"settings.adblock.meta" = "Built-in base rules + EasyList / EasyListChina";
+"settings.proxy_type" = "Proxy Type:";
+"settings.proxy_addr" = "Server:";
+"settings.proxy_apply" = "Apply / Disable Custom Proxy";
+"settings.proxy.hint" = "Follows macOS system proxy by default; custom proxy only affects PinBar";
+"proxy.http" = "HTTP";
+"proxy.socks5" = "SOCKS5";
+"proxy.status_on" = "Custom proxy applied to PinBar ✓";
+"proxy.status_off" = "Following macOS system proxy";
+"proxy.err_host" = "Enter a valid proxy server address";
+"proxy.err_port" = "Port must be 1–65535";
+"proxy.err_store" = "Cannot access system network configuration";
+"proxy.err_service" = "No active network service found";

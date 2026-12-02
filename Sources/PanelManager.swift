@@ -55,6 +55,18 @@ final class PanelManager {
         where sitePanels[bookmark.id] == nil {
             addSitePanel(bookmark)
         }
+        sitePanels.values.forEach { $0.refreshIcon() }
+    }
+
+    func applyPanelSize() {
+        ([mainPanel] + Array(sitePanels.values)).forEach {
+            $0.updatePanelSize(Preferences.panelWidth, Preferences.panelHeight)
+        }
+    }
+
+    func applyHoverPreference() {
+        mainPanel.applyHoverPreference()
+        sitePanels.values.forEach { $0.applyHoverPreference() }
     }
 
     private func addSitePanel(_ bookmark: Bookmark) {
