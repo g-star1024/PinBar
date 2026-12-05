@@ -57,6 +57,7 @@ final class BottomToolbar: NSVisualEffectView {
         urlField.lineBreakMode = .byTruncatingTail
         urlField.delegate = self
         urlField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        urlField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         urlField.widthAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
 
         // 分隔线（对标交互原型：导航组与视图组之间）
@@ -70,17 +71,22 @@ final class BottomToolbar: NSVisualEffectView {
                                         reloadButton, separator, detachButton, deviceButton,
                                         pinButton, menuButton])
         stack.orientation = .horizontal
+        stack.distribution = .fill
         stack.spacing = 1
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: Spacing.s,
-                                        bottom: 0, right: Spacing.s)
+        [homeButton, backButton, forwardButton, reloadButton, detachButton,
+         deviceButton, pinButton, menuButton].forEach {
+            $0.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.s),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.s),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 3),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -3)
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 1),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -1),
+            heightAnchor.constraint(equalToConstant: 26)
         ])
     }
 
@@ -190,7 +196,7 @@ final class IconButton: NSControl {
         super.init(frame: .zero)
 
         wantsLayer = true
-        layer?.cornerRadius = Radius.control
+        layer?.cornerRadius = 6
         layer?.backgroundColor = NSColor.clear.cgColor
 
         imageView.image = resolveImage(symbol) ?? resolveImage(fallback ?? "circle")
@@ -199,8 +205,8 @@ final class IconButton: NSControl {
         addSubview(imageView)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 24),
-            heightAnchor.constraint(equalToConstant: 24),
+            widthAnchor.constraint(equalToConstant: 22),
+            heightAnchor.constraint(equalToConstant: 22),
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
@@ -216,7 +222,7 @@ final class IconButton: NSControl {
 
     private func resolveImage(_ name: String) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
     }
 
     func setSymbol(_ name: String) {
@@ -280,7 +286,7 @@ final class IconButton: NSControl {
             target = ThemeManager.accent.withAlphaComponent(0.16)
             tint = ThemeManager.accent
         } else if hovered {
-            target = NSColor.quaternaryLabelColor
+            target = NSColor.labelColor.withAlphaComponent(0.06)
             tint = .labelColor
         } else {
             target = .clear

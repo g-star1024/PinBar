@@ -196,7 +196,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - Detach / Reattach
 
     private func toggleDetach() {
-        detachWindow == nil ? detach() : reattach()
+        detachWindow == nil ? detach() : reattach(closeWindow: true)
     }
 
     private func detach() {
@@ -207,6 +207,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
                               styleMask: [.titled, .closable, .resizable, .miniaturizable],
                               backing: .buffered, defer: false)
         window.title = site?.title ?? "PinBar"
+        window.contentMinSize = NSSize(width: Metrics.panelMinWidth,
+                                       height: Metrics.panelMinHeight)
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName(site.map { "pinbar.detach.\($0.id.uuidString)" } ?? "pinbar.detach")
         window.contentViewController = browser
@@ -222,14 +224,23 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         }
     }
 
-    private func reattach() {
+    private func reattach(closeWindow: Bool = false) {
+        let window = detachWindow
         if let observer = windowCloseObserver {
             NotificationCenter.default.removeObserver(observer)
             windowCloseObserver = nil
         }
         detachWindow = nil
-        guard !isRemoved else { return }
+        guard !isRemoved else {
+            if closeWindow { window?.close() }
+            return
+        }
         browser.isDetached = false
+        if closeWindow {
+            window?.contentViewController = nil
+            window?.orderOut(nil)
+            window?.close()
+        }
         popover.contentSize = NSSize(width: Preferences.panelWidth,
                                      height: Preferences.panelHeight)   // 用拖拽后的尺寸
         popover.contentViewController = browser

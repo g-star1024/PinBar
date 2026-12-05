@@ -40,7 +40,7 @@ final class FaviconCache {
                                   in: .userDomainMask,
                                   appropriateFor: nil,
                                   create: true) {
-            let dir = base.appendingPathComponent("PinBar/favicons", isDirectory: true)
+            let dir = base.appendingPathComponent("PinBar/favicons-v2", isDirectory: true)
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             diskDirectory = dir
         } else {
@@ -106,8 +106,13 @@ final class FaviconCache {
     // MARK: - 抓取流程
 
     private func startFetch(host: String, pageURLString: String) {
-        let guesses = ["https://\(host)/favicon.ico", "http://\(host)/favicon.ico"]
-            .compactMap { URL(string: $0) }
+        let domain = host.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? host
+        let guesses = [
+            "https://\(host)/apple-touch-icon.png",
+            "https://www.google.com/s2/favicons?domain=\(domain)&sz=128",
+            "https://\(host)/favicon.ico",
+            "http://\(host)/favicon.ico"
+        ].compactMap { URL(string: $0) }
 
         attempt(urls: guesses) { [weak self] image in
             guard let self else { return }

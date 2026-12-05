@@ -188,6 +188,10 @@ final class HomeGridView: NSVisualEffectView {
 
     private let scroll = NSScrollView()
     private let column = NSStackView()
+    private let backgroundView = NSView()
+    private let backgroundShade = NSView()
+    private var homeLabelColor = NSColor.secondaryLabelColor
+    private var homeTertiaryColor = NSColor.tertiaryLabelColor
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -203,6 +207,15 @@ final class HomeGridView: NSVisualEffectView {
         scroll.autohidesScrollers = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
+
+        for background in [backgroundView, backgroundShade] {
+            background.wantsLayer = true
+            background.translatesAutoresizingMaskIntoConstraints = false
+            background.isHidden = true
+            addSubview(background, positioned: .below, relativeTo: scroll)
+        }
+        backgroundView.layer?.contentsGravity = .resizeAspectFill
+        backgroundView.layer?.masksToBounds = true
 
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
@@ -221,6 +234,15 @@ final class HomeGridView: NSVisualEffectView {
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
 
+            backgroundView.topAnchor.constraint(equalTo: topAnchor),
+            backgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            backgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            backgroundShade.topAnchor.constraint(equalTo: topAnchor),
+            backgroundShade.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backgroundShade.trailingAnchor.constraint(equalTo: trailingAnchor),
+            backgroundShade.bottomAnchor.constraint(equalTo: bottomAnchor),
+
             column.topAnchor.constraint(equalTo: container.topAnchor),
             column.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             column.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -233,8 +255,56 @@ final class HomeGridView: NSVisualEffectView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private func applyBackground() {
+        var hasCustomBackground = false
+        var usesLightContent = false
+        var hasImage = false
+
+        switch Preferences.homeBackgroundMode {
+        case "color":
+            if let color = Self.color(hex: Preferences.homeBackgroundColorHex) {
+                let rgb = color.usingColorSpace(.sRGB) ?? color
+                let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+                backgroundView.layer?.backgroundColor = color.cgColor
+                backgroundView.layer?.contents = nil
+                hasCustomBackground = true
+                usesLightContent = luminance < 0.52
+            }
+        case "image":
+            if let path = Preferences.homeBackgroundImagePath, let image = NSImage(contentsOfFile: path) {
+                backgroundView.layer?.backgroundColor = NSColor.black.cgColor
+                backgroundView.layer?.contents = image
+                hasCustomBackground = true
+                usesLightContent = true
+                hasImage = true
+            }
+        default:
+            break
+        }
+
+        backgroundView.isHidden = !hasCustomBackground
+        backgroundShade.isHidden = !hasImage
+        backgroundShade.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.24).cgColor
+        homeLabelColor = usesLightContent
+            ? NSColor.white.withAlphaComponent(0.88)
+            : (hasCustomBackground ? NSColor.black.withAlphaComponent(0.72) : .secondaryLabelColor)
+        homeTertiaryColor = usesLightContent
+            ? NSColor.white.withAlphaComponent(0.62)
+            : (hasCustomBackground ? NSColor.black.withAlphaComponent(0.48) : .tertiaryLabelColor)
+    }
+
+    private static func color(hex: String) -> NSColor? {
+        let value = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard value.count == 6, let rgb = UInt64(value, radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
+                       green: CGFloat((rgb >> 8) & 0xFF) / 255,
+                       blue: CGFloat(rgb & 0xFF) / 255,
+                       alpha: 1)
+    }
+
     /// 重建首页：自定义书签置顶，随后是各分类内置站点
     func configure() {
+        applyBackground()
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         addCustomSection()
         for cat in SiteNav.categories {
@@ -262,14 +332,14 @@ final class HomeGridView: NSVisualEffectView {
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
             ?? NSImage(systemSymbolName: "circle", accessibilityDescription: nil)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.contentTintColor = homeLabelColor
         icon.translatesAutoresizingMaskIntoConstraints = false
         icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 14).isActive = true
 
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 11, weight: .semibold)
-        label.textColor = .secondaryLabelColor
+        label.textColor = homeLabelColor
 
         let row = NSStackView(views: [icon, label])
         row.orientation = .horizontal
@@ -307,7 +377,7 @@ final class HomeGridView: NSVisualEffectView {
         let badge = SiteMonogram.badge(title: title, key: url, diameter: 40, fontSize: 16)
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 10.5)
-        label.textColor = .secondaryLabelColor
+        label.textColor = homeLabelColor
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
@@ -320,7 +390,8 @@ final class HomeGridView: NSVisualEffectView {
         cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.widthAnchor.constraint(equalToConstant: 92),
+            cell.widthAnchor.constraint(lessThanOrEqualToConstant: 92),
+            cell.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
             cell.heightAnchor.constraint(equalToConstant: 74),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
             col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
@@ -360,14 +431,14 @@ final class HomeGridView: NSVisualEffectView {
         let iv = NSImageView()
         iv.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 18, weight: .light))
-        iv.contentTintColor = .tertiaryLabelColor
+        iv.contentTintColor = homeTertiaryColor
         iv.translatesAutoresizingMaskIntoConstraints = false
         iv.widthAnchor.constraint(equalToConstant: 40).isActive = true
         iv.heightAnchor.constraint(equalToConstant: 40).isActive = true
 
         let label = NSTextField(labelWithString: L("nav.add"))
         label.font = .systemFont(ofSize: 10.5)
-        label.textColor = .tertiaryLabelColor
+        label.textColor = homeTertiaryColor
         label.alignment = .center
 
         let col = NSStackView(views: [iv, label])
@@ -378,7 +449,8 @@ final class HomeGridView: NSVisualEffectView {
         cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.widthAnchor.constraint(equalToConstant: 92),
+            cell.widthAnchor.constraint(lessThanOrEqualToConstant: 92),
+            cell.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
             cell.heightAnchor.constraint(equalToConstant: 74),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
             col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)

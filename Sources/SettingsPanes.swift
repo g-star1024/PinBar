@@ -168,6 +168,18 @@ extension SettingsWindowController {
         uaPopup.addItems(withTitles: Self.uaOptions.map { $0.0 })
         sizePopup.addItems(withTitles: Self.sizeOptions.map { "\($0.1)×\($0.2)（\(L($0.0))）" })
         themePopup.addItems(withTitles: ThemeManager.themes.map { L($0.nameKey) })
+        homeBackgroundPopup.addItems(withTitles: [
+            L("settings.home_background.system"),
+            L("settings.home_background.color"),
+            L("settings.home_background.image")
+        ])
+        homeBackgroundPopup.target = self
+        homeBackgroundPopup.action = #selector(homeBackgroundChanged)
+        homeBackgroundPopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        homeColorWell.target = self
+        homeColorWell.action = #selector(homeColorChanged)
+        homeColorWell.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        homeColorWell.heightAnchor.constraint(equalToConstant: 26).isActive = true
         proxyTypePopup.addItems(withTitles: [L("proxy.http"), L("proxy.socks5")])
         icloudSwitch.isEnabled = false   // 需 CloudKit entitlements
     }
@@ -235,6 +247,17 @@ extension SettingsWindowController {
     func buildAppearancePane() -> NSView {
         wireSwitches()
 
+        homeImageButtons = [
+            actionButton("settings.home_background.choose", #selector(chooseHomeBackgroundImage)),
+            actionButton("settings.home_background.clear", #selector(clearHomeBackgroundImage))
+        ]
+        let imageActions = NSStackView(views: homeImageButtons)
+        imageActions.orientation = .horizontal
+        imageActions.spacing = Spacing.s
+        homeBackgroundPopup.selectItem(at: homeBackgroundIndex())
+        homeColorWell.color = Self.homeBackgroundColor()
+        updateHomeBackgroundControls()
+
         return paneColumn([
             sectionTitle("settings.sec.theme"),
             groupCard(rows: [
@@ -244,6 +267,12 @@ extension SettingsWindowController {
                 settingRow(labelKey: "settings.location", control: locationSwitch),
                 settingRow(labelKey: "settings.mobile_opt", control: mobileOptSwitch,
                            hint: L("settings.mobile_opt.hint")),
+            ]),
+            sectionTitle("settings.sec.home_background"),
+            groupCard(rows: [
+                settingRow(labelKey: "settings.home_background", control: homeBackgroundPopup),
+                settingRow(labelKey: "settings.home_background.custom_color", control: homeColorWell),
+                settingRow(labelKey: "settings.home_background.custom_image", control: imageActions),
             ]),
         ])
     }

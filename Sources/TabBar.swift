@@ -24,6 +24,7 @@ final class TabBar: NSView {
     /// 拖拽排序完成：uids 为最终顺序（BrowserViewController 据此重排 tabs）
     var onReorder: (([UUID]) -> Void)?
 
+    private let scrollView = NSScrollView()
     private let stack = NSStackView()
     private let newButton = NSButton()
     /// cell.identifier 存 tab.id，用于拖拽排序与索引换算
@@ -39,9 +40,17 @@ final class TabBar: NSView {
 
         stack.orientation = .horizontal
         stack.spacing = 4
-        stack.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 2)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 2)
+
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = false
+        scrollView.hasHorizontalScroller = false
+        scrollView.hasVerticalScroller = false
+        scrollView.horizontalScrollElasticity = .allowed
+        scrollView.verticalScrollElasticity = .none
+        scrollView.documentView = stack
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scrollView)
 
         newButton.isBordered = false
         newButton.image = NSImage(systemSymbolName: "plus",
@@ -55,11 +64,11 @@ final class TabBar: NSView {
         addSubview(newButton)
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 3),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            scrollView.trailingAnchor.constraint(equalTo: newButton.leadingAnchor, constant: -2),
+            scrollView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            scrollView.heightAnchor.constraint(equalToConstant: 22),
 
-            newButton.leadingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 2),
             newButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             newButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             newButton.widthAnchor.constraint(equalToConstant: 22),
@@ -71,15 +80,51 @@ final class TabBar: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layout() {
+        super.layout()
+        stack.layoutSubtreeIfNeeded()
+        let width = max(stack.fittingSize.width, scrollView.bounds.width)
+        let frame = NSRect(x: 0, y: 0, width: width, height: 22)
+        if stack.frame != frame {
+            stack.frame = frame
+        }
+    }
+
     func configure(tabs: [TabInfo], current: Int) {
         lastTabs = tabs
         lastCurrent = current
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        // 重建期间先给足宽度，避免固定 96pt 的 cell 与旧的零宽度 frame 冲突。
+        let estimatedWidth = max(scrollView.bounds.width, CGFloat(tabs.count) * 100 + 16)
+        stack.frame = NSRect(x: 0, y: 0, width: estimatedWidth, height: 22)
         for (index, tab) in tabs.enumerated() {
             let cell = makeCell(tab, index: index, active: index == current)
             cell.identifier = NSUserInterfaceItemIdentifier(tab.id.uuidString)
             stack.addArrangedSubview(cell)
         }
+        needsLayout = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self, current == self.lastCurrent else { return }
+            self.revealTab(at: current)
+        }
+    }
+
+    private func revealTab(at index: Int) {
+        layoutSubtreeIfNeeded()
+        guard stack.arrangedSubviews.indices.contains(index) else { return }
+        let cell = stack.arrangedSubviews[index]
+        let clip = scrollView.contentView
+        let viewportWidth = clip.bounds.width
+        let maxOffset = max(0, stack.frame.width - viewportWidth)
+        var origin = clip.bounds.origin
+        if cell.frame.maxX > origin.x + viewportWidth {
+            origin.x = cell.frame.maxX - viewportWidth
+        } else if cell.frame.minX < origin.x {
+            origin.x = cell.frame.minX
+        }
+        origin.x = min(max(0, origin.x), maxOffset)
+        clip.setBoundsOrigin(origin)
+        scrollView.reflectScrolledClipView(clip)
     }
 
     /// 主题切换：用上次数据重建 cell 以刷新 accent 底色

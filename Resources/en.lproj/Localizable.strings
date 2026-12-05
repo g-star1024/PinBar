@@ -249,6 +249,15 @@ v0.1.0
 "settings.sec.privacy" = "Privacy";
 "settings.sec.proxy" = "Network Proxy";
 "settings.sec.theme" = "Appearance & Display";
+"settings.sec.home_background" = "Home Background";
+"settings.home_background" = "Background Style:";
+"settings.home_background.system" = "Match System Appearance";
+"settings.home_background.color" = "Custom Color";
+"settings.home_background.image" = "Custom Image";
+"settings.home_background.custom_color" = "Background Color:";
+"settings.home_background.custom_image" = "Background Image:";
+"settings.home_background.choose" = "Choose Image…";
+"settings.home_background.clear" = "Clear Image";
 "pane.appearance" = "Appearance";
 "pane.privacy" = "Privacy & Ads";
 "settings.theme" = "Theme Color:";

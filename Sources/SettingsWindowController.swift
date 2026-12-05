@@ -40,6 +40,9 @@ final class SettingsWindowController: NSWindowController {
     let proxyHostField = NSTextField()
     let proxyPortField = NSTextField()
     let proxyStatusField = NSTextField(labelWithString: "")
+    let homeBackgroundPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let homeColorWell = NSColorWell()
+    var homeImageButtons: [NSButton] = []
 
     private var paneCache: [String: NSView] = [:]
     private var sidebarButtons = Array<(id: String, view: SidebarRowView)>()
@@ -242,6 +245,9 @@ final class SettingsWindowController: NSWindowController {
         proxyHostField.stringValue = proxy.host
         proxyPortField.stringValue = proxy.port > 0 ? String(proxy.port) : ""
         homeField.stringValue = Preferences.homeURL
+        homeBackgroundPopup.selectItem(at: homeBackgroundIndex())
+        homeColorWell.color = Self.homeBackgroundColor()
+        updateHomeBackgroundControls()
 
         searchPopup.selectItem(withTitle: searchEngineTitle())
         uaPopup.selectItem(at: uaIndex())
@@ -405,6 +411,93 @@ final class SettingsWindowController: NSWindowController {
     /// 打开用户脚本编辑器（v2）
     @objc func openScriptEditor() {
         ScriptEditorWindowController.shared.showEditor()
+    }
+
+    func homeBackgroundIndex() -> Int {
+        switch Preferences.homeBackgroundMode {
+        case "color": return 1
+        case "image": return 2
+        default: return 0
+        }
+    }
+
+    static func homeBackgroundColor() -> NSColor {
+        let value = Preferences.homeBackgroundColorHex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard value.count == 6, let rgb = UInt64(value, radix: 16) else { return .underPageBackgroundColor }
+        return NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
+                       green: CGFloat((rgb >> 8) & 0xFF) / 255,
+                       blue: CGFloat(rgb & 0xFF) / 255,
+                       alpha: 1)
+    }
+
+    func updateHomeBackgroundControls() {
+        let index = homeBackgroundIndex()
+        homeColorWell.isEnabled = index == 1
+        homeImageButtons.forEach { $0.isEnabled = index == 2 }
+    }
+
+    private func notifyHomeBackgroundChanged() {
+        NotificationCenter.default.post(name: .pinbarBookmarksChanged, object: nil)
+    }
+
+    @objc func homeBackgroundChanged() {
+        let modes = ["system", "color", "image"]
+        guard modes.indices.contains(homeBackgroundPopup.indexOfSelectedItem) else { return }
+        Preferences.homeBackgroundMode = modes[homeBackgroundPopup.indexOfSelectedItem]
+        updateHomeBackgroundControls()
+        notifyHomeBackgroundChanged()
+    }
+
+    @objc func homeColorChanged() {
+        let color = homeColorWell.color.usingColorSpace(.sRGB) ?? homeColorWell.color
+        Preferences.homeBackgroundColorHex = String(format: "#%02X%02X%02X",
+            Int(round(color.redComponent * 255)),
+            Int(round(color.greenComponent * 255)),
+            Int(round(color.blueComponent * 255)))
+        notifyHomeBackgroundChanged()
+    }
+
+    @objc func chooseHomeBackgroundImage() {
+        guard let window else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.beginSheetModal(for: window) { [weak self, weak window] response in
+            guard response == .OK, let url = panel.url, let self, let window else { return }
+            do {
+                let manager = FileManager.default
+                let directory = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                appropriateFor: nil, create: true)
+                    .appendingPathComponent("PinBar", isDirectory: true)
+                try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+                let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension
+                let destination = directory.appendingPathComponent("HomeBackground.\(ext)")
+                if manager.fileExists(atPath: destination.path) {
+                    try manager.removeItem(at: destination)
+                }
+                try manager.copyItem(at: url, to: destination)
+                Preferences.homeBackgroundImagePath = destination.path
+                Preferences.homeBackgroundMode = "image"
+                self.homeBackgroundPopup.selectItem(at: 2)
+                self.updateHomeBackgroundControls()
+                self.notifyHomeBackgroundChanged()
+            } catch {
+                self.presentMessage(error.localizedDescription, in: window)
+            }
+        }
+    }
+
+    @objc func clearHomeBackgroundImage() {
+        if let path = Preferences.homeBackgroundImagePath {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        Preferences.homeBackgroundImagePath = nil
+        Preferences.homeBackgroundMode = "system"
+        homeBackgroundPopup.selectItem(at: 0)
+        updateHomeBackgroundControls()
+        notifyHomeBackgroundChanged()
     }
 
     /// 配置导出（本站设置 + 脚本 + 白名单）

@@ -31,6 +31,9 @@ enum Preferences {
         case devicePreset = "pinbar.devicePreset"
         // v0.3.0 新增
         case themeID = "pinbar.themeID"
+        case homeBackgroundMode = "pinbar.homeBackgroundMode"
+        case homeBackgroundColor = "pinbar.homeBackgroundColor"
+        case homeBackgroundImagePath = "pinbar.homeBackgroundImagePath"
         case privacyProtection = "pinbar.privacyProtection"
         case antiTracking = "pinbar.antiTracking"
         case mobileOptimize = "pinbar.mobileOptimize"
@@ -121,7 +124,22 @@ enum Preferences {
             guard defaults.object(forKey: Key.mobileOptimize.rawValue) != nil else { return true }
             return bool(.mobileOptimize)
         }
-        set { set(newValue, for: .mobileOptimize) }
+        set { defaults.set(newValue, forKey: Key.mobileOptimize.rawValue) }
+    }
+
+    static var homeBackgroundMode: String {
+        get { defaults.string(forKey: Key.homeBackgroundMode.rawValue) ?? "system" }
+        set { defaults.set(newValue, forKey: Key.homeBackgroundMode.rawValue) }
+    }
+
+    static var homeBackgroundColorHex: String {
+        get { defaults.string(forKey: Key.homeBackgroundColor.rawValue) ?? "#F5F5F7" }
+        set { defaults.set(newValue, forKey: Key.homeBackgroundColor.rawValue) }
+    }
+
+    static var homeBackgroundImagePath: String? {
+        get { defaults.string(forKey: Key.homeBackgroundImagePath.rawValue) }
+        set { defaults.set(newValue, forKey: Key.homeBackgroundImagePath.rawValue) }
     }
 
     /// 隐私保护默认开启（指纹保护 + 跟踪参数清洗 + referrer 收敛）

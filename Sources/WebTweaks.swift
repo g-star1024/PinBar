@@ -56,32 +56,99 @@ enum TweakJS {
     })();
     """
 
+    /// YouTube Shorts 窄窗口适配：画面铺满，操作栏覆盖在视频右侧，避免独立黑条。
+    static let youtubeShortsFit = """
+    (() => {
+      if (location.hostname !== 'm.youtube.com' || window.__pinbarShortsFit) return;
+      window.__pinbarShortsFit = true;
+      const style = document.createElement('style');
+      style.id = 'pinbar-shorts-fit';
+      style.textContent = `
+        ytd-shorts #shorts-container,
+        ytd-shorts #shorts-inner-container,
+        ytd-shorts ytd-reel-video-renderer,
+        ytd-shorts #player-container,
+        ytd-shorts .html5-video-player,
+        ytd-shorts .html5-video-container,
+        #shorts-moveable-container,
+        #shorts-video,
+        #shorts-video .video-wrapper,
+        #shorts-video .layer.video-playback,
+        #shorts-video .html5-video-player,
+        #shorts-video .html5-video-container {
+          width: 100% !important;
+          max-width: 100% !important;
+          height: 100% !important;
+        }
+        #shorts-moveable-container {
+          position: relative !important;
+        }
+        #shorts-video {
+          position: absolute !important;
+          inset: 0 !important;
+          display: block !important;
+        }
+        #shorts-video .video-wrapper,
+        #shorts-video .layer.video-playback {
+          position: absolute !important;
+          inset: 0 !important;
+          display: block !important;
+        }
+        ytd-shorts .html5-video-container video,
+        #shorts-video video {
+          width: 100% !important;
+          height: 100% !important;
+          object-fit: cover !important;
+        }
+        ytd-shorts #actions {
+          position: absolute !important;
+          right: 6px !important;
+          top: 50% !important;
+          transform: translateY(-50%) !important;
+          z-index: 30 !important;
+        }
+      `;
+      const update = () => { style.disabled = !location.pathname.startsWith('/shorts/'); };
+      (document.head || document.documentElement).appendChild(style);
+      document.addEventListener('yt-navigate-finish', update);
+      update();
+    })();
+    """
+
     // MARK: - 移动端显示优化（v0.3.0）
 
-    /// 窄面板 / 移动 UA 下注入：修正 viewport + 禁横向溢出 + 媒体自适应，
-    /// 让大量「桌面壳 + 移动内容」站点在 400–500pt 宽度内无需横向滚动。
+    /// 窄面板 / 移动 UA 下注入：首屏前修正 viewport，避免宽泛选择器造成滚动时样式重算。
     static let mobileFit = """
     (() => {
       if (window.__pinbarMobileFit) return; window.__pinbarMobileFit = true;
-      // ① viewport 修正：缺 width 或过宽时统一为 device-width
-      let vp = document.querySelector('meta[name="viewport"]');
-      if (!vp) {
-        vp = document.createElement('meta');
-        vp.name = 'viewport';
-        document.head.appendChild(vp);
-      }
-      vp.content = 'width=device-width, initial-scale=1, maximum-scale=5';
-      // ② 消除横向溢出
+      const mobileUA = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+      const narrowQuery = matchMedia('(max-width: 639px)');
       const style = document.createElement('style');
       style.textContent = `
-        html, body { overflow-x: hidden !important; max-width: 100vw !important; }
+        html, body { overflow-x: clip !important; max-width: 100vw !important; }
         img, video, canvas, svg, iframe, embed, table { max-width: 100% !important; }
         pre, code { white-space: pre-wrap !important; word-break: break-word !important; }
-        [style*="width"] { max-width: 100% !important; }
         body { -webkit-text-size-adjust: 100% !important; }
       `;
-      document.addEventListener('DOMContentLoaded', () => document.head.appendChild(style));
-      if (document.readyState !== 'loading') document.head.appendChild(style);
+      (document.head || document.documentElement).appendChild(style);
+      const update = () => {
+        const active = mobileUA || narrowQuery.matches;
+        style.disabled = !active;
+        if (!active) return;
+        let viewports = document.querySelectorAll('meta[name="viewport"]');
+        if (!viewports.length) {
+          const vp = document.createElement('meta');
+          vp.name = 'viewport';
+          (document.head || document.documentElement).appendChild(vp);
+          viewports = document.querySelectorAll('meta[name="viewport"]');
+        }
+        viewports.forEach(vp => {
+          vp.content = 'width=device-width, initial-scale=1, maximum-scale=5';
+        });
+      };
+      narrowQuery.addEventListener('change', update);
+      document.addEventListener('DOMContentLoaded', update, { once: true });
+      update();
     })();
     """
 }

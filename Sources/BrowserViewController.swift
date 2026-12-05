@@ -18,8 +18,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     var isDetached = false {
         didSet {
             toolbar.setDetached(isDetached)
-            // Detach 后由 NSWindow 原生缩放；面板内启用边缘拖拽（装饰手柄已永久隐藏）
+            // Detach 后由 NSWindow 原生缩放；面板内保留可见手柄和边缘拖拽。
             resizeOverlay.isActive = !isDetached
+            resizeGrip.isHidden = isDetached
         }
     }
 
@@ -271,17 +272,15 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         // v0.3.0 防跟踪：跟踪器域名拦截规则（内置离线）
         PrivacyBlocker.shared.apply(to: config.userContentController)
-        // v0.3.0 移动端显示优化：移动 UA 或窄面板时注入 viewport 修正
+        // v0.3.0 移动端显示优化：首屏前注入，由脚本按 UA 和实际宽度启用
         if Preferences.mobileOptimizeEnabled {
-            let ua = Preferences.string(.customUserAgent) ?? ""
-            let isMobileUA = ua.contains("iPhone") || ua.contains("iPad") || ua.contains("Android")
-            let narrow = Preferences.panelWidth < 640 && !ua.contains("Macintosh")
-            if isMobileUA || narrow {
-                config.userContentController.addUserScript(WKUserScript(
-                    source: TweakJS.mobileFit,
-                    injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            }
+            config.userContentController.addUserScript(WKUserScript(
+                source: TweakJS.mobileFit,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        config.userContentController.addUserScript(WKUserScript(
+            source: TweakJS.youtubeShortsFit,
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         // 脚本 v2（URL 安装 / 站点匹配 / 注入时机 / 文件夹遗留脚本）
         ScriptStore.shared.injectedScripts().forEach {
             config.userContentController.addUserScript($0)
@@ -291,7 +290,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        webView.customUserAgent = Preferences.string(.customUserAgent)
+        webView.customUserAgent = effectiveUserAgent(forHost: nil)
         webView.pageZoom = CGFloat(Preferences.zoomLevel)
         webView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -312,7 +311,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         webViewConstraints = makeWebViewConstraints()
         NSLayoutConstraint.activate(webViewConstraints)
         if let snapshot {
-            webView.load(URLRequest(url: snapshot))
+            load(snapshot.absoluteString)
         } else {
             loadInitialPage()
         }
@@ -384,7 +383,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             toolbar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: 32),
+            toolbar.heightAnchor.constraint(equalToConstant: 26),
 
             hairline.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             hairline.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -401,10 +400,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             progressBar.heightAnchor.constraint(equalToConstant: 2),
             progressWidthConstraint,
 
-            resizeGrip.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-            resizeGrip.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -6),
-            resizeGrip.widthAnchor.constraint(equalToConstant: 14),
-            resizeGrip.heightAnchor.constraint(equalToConstant: 14),
+            resizeGrip.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+            resizeGrip.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -4),
+            resizeGrip.widthAnchor.constraint(equalToConstant: 16),
+            resizeGrip.heightAnchor.constraint(equalToConstant: 16),
 
             sizeToast.trailingAnchor.constraint(equalTo: resizeGrip.leadingAnchor, constant: -6),
             sizeToast.centerYAnchor.constraint(equalTo: resizeGrip.centerYAnchor),
@@ -439,9 +438,20 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.layer?.setAffineTransform(
             CGAffineTransform(translationX: 0, y: 5).scaledBy(x: 0.96, y: 0.96))
 
-        // v0.3.0：按用户反馈移除角落装饰手柄（十字按钮）；拖拽走加宽的边缘热区 +
-        // 对角光标，视觉更干净。sizeToast 锚点仍复用该视图 frame，保留在层级中但隐藏。
-        resizeGrip.isHidden = true
+        // 右下角始终显示小型缩放手柄；它位于工具栏上方，不占用 URL 和按钮空间。
+        resizeGrip.image = NSImage(
+            systemSymbolName: "arrow.up.left.and.arrow.down.right",
+            accessibilityDescription: L("toolbar.resize.tip")
+        )?.withSymbolConfiguration(.init(pointSize: 9, weight: .medium))
+        resizeGrip.contentTintColor = .secondaryLabelColor
+        resizeGrip.imageAlignment = .alignCenter
+        resizeGrip.imageScaling = .scaleProportionallyDown
+        resizeGrip.toolTip = L("toolbar.resize.tip")
+        resizeGrip.wantsLayer = true
+        resizeGrip.layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.78).cgColor
+        resizeGrip.layer?.cornerRadius = 4
+        resizeGrip.isHidden = isDetached
+        resizeOverlay.gripView = resizeGrip
         resizeOverlay.isActive = !isDetached
 
         // PopoverResize：右/下边缘与右下角拖拽 → 回调 StatusItemController 更新 Popover + 持久化
@@ -586,9 +596,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     /// 应用设备档位：UA + 窗口尺寸一起生效（对标 MenubarX 机型 + 屏幕大小）
     func applyDevice(_ preset: DevicePreset) {
-        webView.customUserAgent = preset.userAgent
         Preferences.set(preset.userAgent, for: .customUserAgent)
         Preferences.set(preset.id, for: .devicePreset)
+        webView.customUserAgent = effectiveUserAgent(forHost: webView.url?.host)
         toolbar.setDeviceSymbol(preset.symbol)
 
         let clamped = clampedPanelSize(preset.size.width, preset.size.height)
@@ -751,6 +761,20 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         return components.url
     }
 
+    /// Google 会把移动 UA 的首页跳到已返回 404 的 google.cn/m，改走可用的香港域名。
+    private func legacyGoogleMobileHomeURL(_ url: URL) -> URL? {
+        guard let host = url.host?.lowercased(),
+              host == "google.cn" || host == "www.google.cn",
+              url.path == "/m" || url.path == "/m/",
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        components.scheme = "https"
+        components.host = "www.google.com.hk"
+        components.path = "/"
+        return components.url
+    }
+
     private func load(_ url: URL) {
         failedRequestURL = nil
         pendingRequestURL = url
@@ -758,7 +782,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         hideHomeGrid()
         // v0.3.0 隐私保护：导航前清洗跟踪参数（utm_*/fbclid/gclid 等）
         let cleaned = PrivacyBlocker.shared.cleanURL(url.absoluteString)
-        webView.load(URLRequest(url: URL(string: cleaned) ?? url))
+        let target = URL(string: cleaned) ?? url
+        applySiteOverrides(forHost: target.host)
+        webView.load(URLRequest(url: target))
     }
 
     /// 本地文件预览（对标 MenubarX v1.5.5 Local File Preview）
@@ -882,17 +908,25 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         return AdBlocker.shared.shouldBlock(host: host)
     }
 
+    /// 实际 UA：本站覆盖 > 显式全局 UA > 当前设备档位。
+    func effectiveUserAgent(forHost host: String?) -> String? {
+        if let ua = SiteOverrides.override(forHost: host)?.userAgent { return ua }
+        return Preferences.string(.customUserAgent) ?? DevicePresets.current?.userAgent
+    }
+
     /// 应用本站覆盖（UA / 缩放）；internal 供 BrowserMenus 调用
     func applySiteOverrides(forHost host: String?) {
-        let override = SiteOverrides.override(forHost: host)
-        let effectiveUA = override?.userAgent ?? Preferences.string(.customUserAgent)
+        let effectiveUA = effectiveUserAgent(forHost: host)
         if webView.customUserAgent != effectiveUA {
             webView.customUserAgent = effectiveUA
         }
-        let effectiveZoom = override?.zoom ?? Preferences.zoomLevel
-        let targetZoom = CGFloat(effectiveZoom)
+        applySiteZoom(forHost: host)
+    }
+
+    private func applySiteZoom(forHost host: String?) {
+        let effectiveZoom = SiteOverrides.override(forHost: host)?.zoom ?? Preferences.zoomLevel
         if abs(Double(webView.pageZoom) - effectiveZoom) > 0.001 {
-            webView.pageZoom = targetZoom
+            webView.pageZoom = CGFloat(effectiveZoom)
         }
     }
 
@@ -903,7 +937,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             pendingRequestURL = url
         }
         updateToolbarState()
-        applySiteOverrides(forHost: webView.url?.host)
+        applySiteZoom(forHost: webView.url?.host)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -977,7 +1011,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     /// 加载失败 → 双语错误兜底页（对标 MenubarX ErrorPage.html）
     private func showErrorPageIfNeeded(_ error: Error) {
         let nsError = error as NSError
-        guard nsError.code != NSURLErrorCancelled else { return }
+        let isCancellation = nsError.code == NSURLErrorCancelled ||
+            (nsError.domain == "WebKitErrorDomain" && nsError.code == 102)
+        guard !isCancellation else { return }
         let errorURL = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
             ?? (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init)
         let currentURL = webView.url?.absoluteString ?? ""
@@ -1029,6 +1065,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // v0.3.0 隐私保护：主框架导航清洗跟踪参数（幂等，清洗后重定向一次即稳定）
         if navigationAction.targetFrame?.isMainFrame == true,
            let url = navigationAction.request.url {
+            applySiteOverrides(forHost: url.host)
+            if let replacement = legacyGoogleMobileHomeURL(url) {
+                decisionHandler(.cancel)
+                webView.load(URLRequest(url: replacement))
+                return
+            }
             let cleaned = PrivacyBlocker.shared.cleanURL(url.absoluteString)
             if cleaned != url.absoluteString, let cleanURL = URL(string: cleaned) {
                 decisionHandler(.cancel)

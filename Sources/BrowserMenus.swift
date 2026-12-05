@@ -376,12 +376,13 @@ extension BrowserViewController: NSMenuDelegate {
     func infoLine() -> String {
         let size = "\(Int(view.bounds.width)) × \(Int(view.bounds.height))"
         let mode: String
-        switch Preferences.string(.customUserAgent) {
+        switch effectiveUserAgent(forHost: webView.url?.host) {
         case nil: mode = L("mode.desktop")
         case let ua? where ua.contains("iPhone"): mode = "iPhone"
         case let ua? where ua.contains("iPad"): mode = "iPad"
         case let ua? where ua.contains("Edg"): mode = "Edge"
-        default: mode = L("mode.mobile")
+        case let ua? where ua.contains("Mobile"): mode = L("mode.mobile")
+        default: mode = L("mode.desktop")
         }
         return "\(size) | \(mode)"
     }

@@ -1,7 +1,7 @@
 import Cocoa
 
 /// 面板边缘拖拽改尺寸（对标 MenubarX PopoverResize）：
-/// 覆盖整个面板的透明视图，仅在右/下边缘与右下角 5pt 内参与命中，
+/// 覆盖整个面板的透明视图，仅在右边缘、右下角和可见缩放手柄内参与命中，
 /// 悬浮显示缩放光标、拖动实时改 Popover 尺寸；其余区域的点击/滚动正常穿透到网页。
 final class PopoverResizeView: NSView {
 
@@ -12,6 +12,8 @@ final class PopoverResizeView: NSView {
 
     /// 常驻控件不参与窗口边缘缩放，避免覆盖层截获按钮点击。
     weak var excludedView: NSView?
+    /// 可见的右下角手柄；即使它不在边缘窄条内，也必须接收拖拽。
+    weak var gripView: NSView?
 
     /// Detach 后交给 NSWindow 原生缩放，此处停用
     var isActive = true {
@@ -59,6 +61,7 @@ final class PopoverResizeView: NSView {
         guard isActive, !isHidden, let superview else { return nil }
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
+        if let gripRect, gripRect.contains(local) { return self }
         if let excludedView {
             let excludedPoint = excludedView.convert(point, from: superview)
             if excludedView.bounds.contains(excludedPoint) { return nil }
@@ -67,8 +70,22 @@ final class PopoverResizeView: NSView {
         return active.isEmpty ? nil : self
     }
 
+    /// 手柄的可命中区域：向左、右、上放宽，但不向下侵入工具栏按钮。
+    private var gripRect: NSRect? {
+        guard let gripView, !gripView.isHidden, !gripView.bounds.isEmpty else { return nil }
+        let base = gripView.convert(gripView.bounds, to: self)
+        guard !base.isEmpty else { return nil }
+        return NSRect(x: base.minX - 6,
+                      y: base.minY,
+                      width: base.width + 12,
+                      height: base.height + 6)
+    }
+
     private func edges(at point: NSPoint) -> Edges {
         var edges: Edges = []
+        if let gripRect, gripRect.contains(point) {
+            return [.right, .bottom]
+        }
         if point.x >= bounds.maxX - band { edges.insert(.right) }
         if point.y <= band { edges.insert(.bottom) }
         // 右下角放大热区，方便命中
@@ -90,6 +107,9 @@ final class PopoverResizeView: NSView {
         addCursorRect(NSRect(x: 0, y: 0,
                              width: max(bounds.width - corner, 0), height: band),
                       cursor: .resizeUpDown)
+        if let gripRect {
+            addCursorRect(gripRect, cursor: Self.diagonalCursor)
+        }
     }
 
     override func mouseDown(with event: NSEvent) {

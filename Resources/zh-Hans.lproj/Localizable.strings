@@ -250,6 +250,15 @@ v0.1.0
 "settings.sec.privacy" = "隐私保护";
 "settings.sec.proxy" = "网络代理";
 "settings.sec.theme" = "外观与显示";
+"settings.sec.home_background" = "首页背景";
+"settings.home_background" = "背景样式:";
+"settings.home_background.system" = "跟随系统外观";
+"settings.home_background.color" = "自定义颜色";
+"settings.home_background.image" = "自定义图片";
+"settings.home_background.custom_color" = "背景颜色:";
+"settings.home_background.custom_image" = "背景图片:";
+"settings.home_background.choose" = "选择图片…";
+"settings.home_background.clear" = "清除图片";
 "pane.appearance" = "外观";
 "pane.privacy" = "隐私与广告";
 "settings.theme" = "主题颜色:";
