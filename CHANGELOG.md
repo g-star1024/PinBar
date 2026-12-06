@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.4 — 2026-12-06
+
+### 修复 / Fixed
+- 首页导航网格随面板宽度自动调整列数并铺满可用区域；拖拽缩放时保持内容位置，窄窗口自动切换为较少列数。
+- The home navigation grid now reflows to fill the available width; resizing preserves content position and narrow windows automatically use fewer columns.
+
+---
+
 ## v0.3.3 — 2026-12-06
 
 ### 新增 / Added

@@ -188,6 +188,8 @@ final class HomeGridView: NSVisualEffectView {
 
     private let scroll = NSScrollView()
     private let column = NSStackView()
+    private var gridColumnCount = 4
+    private var pendingColumnCount: Int?
     private let backgroundView = NSView()
     private let backgroundShade = NSView()
     private var homeLabelColor = NSColor.secondaryLabelColor
@@ -255,6 +257,43 @@ final class HomeGridView: NSVisualEffectView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layout() {
+        super.layout()
+        guard bounds.width > 0 else { return }
+        let columns = responsiveColumnCount(width: bounds.width)
+        // 不能在 -layout 中增删 arrangedSubviews，否则会触发布局递归。
+        guard columns != gridColumnCount, pendingColumnCount == nil else { return }
+        pendingColumnCount = columns
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pendingColumnCount = nil
+            let latestColumns = self.responsiveColumnCount(width: self.bounds.width)
+            guard self.bounds.width > 0, latestColumns != self.gridColumnCount else { return }
+
+            let oldDocumentHeight = self.scroll.documentView?.frame.height ?? 0
+            let topOffset = max(
+                0,
+                oldDocumentHeight - self.scroll.contentView.bounds.origin.y
+                    - self.scroll.contentView.bounds.height
+            )
+            self.configure()
+            self.layoutSubtreeIfNeeded()
+            let maxScrollY = max(
+                0,
+                (self.scroll.documentView?.frame.height ?? 0) - self.scroll.contentView.bounds.height
+            )
+            let targetY = max(0, maxScrollY - topOffset)
+            self.scroll.contentView.scroll(to: NSPoint(x: 0, y: targetY))
+            self.scroll.reflectScrolledClipView(self.scroll.contentView)
+        }
+    }
+
+    private func responsiveColumnCount(width: CGFloat) -> Int {
+        let contentWidth = max(0, width - column.edgeInsets.left - column.edgeInsets.right)
+        let spacing: CGFloat = 8
+        return max(4, Int(ceil((contentWidth + spacing) / (92 + spacing))))
+    }
+
     private func applyBackground() {
         var hasCustomBackground = false
         var usesLightContent = false
@@ -304,6 +343,9 @@ final class HomeGridView: NSVisualEffectView {
 
     /// 重建首页：自定义书签置顶，随后是各分类内置站点
     func configure() {
+        let layoutWidth = bounds.width > 0 ? bounds.width
+            : (superview?.bounds.width ?? Preferences.panelWidth)
+        gridColumnCount = responsiveColumnCount(width: layoutWidth)
         applyBackground()
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         addCustomSection()
@@ -327,13 +369,22 @@ final class HomeGridView: NSVisualEffectView {
         column.addArrangedSubview(sectionHeader(title: L("nav.custom"), symbol: "star.fill"))
         var tiles: [NSView] = BookmarkManager.shared.bookmarks.map { tile(for: $0) }
         tiles.append(addCustomTile())
-        column.addArrangedSubview(grid(with: tiles))
+        addGrid(with: tiles)
     }
 
     private func addSection(_ cat: NavCategory) {
         column.addArrangedSubview(sectionHeader(title: L(cat.titleKey), symbol: cat.symbol))
         let tiles = cat.sites.map { tile(for: $0) }
-        column.addArrangedSubview(grid(with: tiles))
+        addGrid(with: tiles)
+    }
+
+    private func addGrid(with tiles: [NSView]) {
+        let grid = grid(with: tiles)
+        column.addArrangedSubview(grid)
+        grid.widthAnchor.constraint(
+            equalTo: column.widthAnchor,
+            constant: -(column.edgeInsets.left + column.edgeInsets.right)
+        ).isActive = true
     }
 
     private func sectionHeader(title: String, symbol: String) -> NSView {
@@ -359,24 +410,35 @@ final class HomeGridView: NSVisualEffectView {
     }
 
     private func grid(with tiles: [NSView]) -> NSView {
-        let columns = 4
-        var rows: [[NSView]] = []
+        let columns = gridColumnCount
+        let grid = NSStackView()
+        grid.orientation = .vertical
+        grid.alignment = .leading
+        grid.spacing = 10
+        grid.translatesAutoresizingMaskIntoConstraints = false
+
         stride(from: 0, to: tiles.count, by: columns).forEach { offset in
             let end = min(offset + columns, tiles.count)
-            rows.append(Array(tiles[offset..<end]))
+            var rowViews = Array(tiles[offset..<end])
+            if rowViews.count < columns {
+                rowViews.append(contentsOf: (rowViews.count..<columns).map { _ in NSView() })
+            }
+
+            let row = NSStackView(views: rowViews)
+            row.orientation = .horizontal
+            row.distribution = .fillEqually
+            row.spacing = 8
+            row.translatesAutoresizingMaskIntoConstraints = false
+            grid.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
         }
-        let grid = NSGridView(views: rows)
-        grid.rowSpacing = 10
-        grid.columnSpacing = 8
-        grid.xPlacement = .fill
-        grid.translatesAutoresizingMaskIntoConstraints = false
         return grid
     }
 
     // MARK: - Tile 构造
 
     /// 通用 tile：徽章 + 标题。
-    /// v0.3.1 对齐修复：固定列宽（92pt）使所有分区列完全对齐；
+    /// 响应式等宽列使所有分区对齐；
     /// hover 只保留徽章放大，不画灰色底（滚动时 tracking 残留灰块，观感像错位）
     private func makeTile(title: String, url: String, menu: NSMenu?) -> ClosureControl {
         let cell = ClosureControl()
@@ -399,8 +461,6 @@ final class HomeGridView: NSVisualEffectView {
         cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.widthAnchor.constraint(lessThanOrEqualToConstant: 92),
-            cell.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
             cell.heightAnchor.constraint(equalToConstant: 74),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
             col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
@@ -458,8 +518,6 @@ final class HomeGridView: NSVisualEffectView {
         cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.widthAnchor.constraint(lessThanOrEqualToConstant: 92),
-            cell.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
             cell.heightAnchor.constraint(equalToConstant: 74),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
             col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
