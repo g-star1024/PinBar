@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.3 — 2026-12-06
+
+### 新增 / Added
+- 新标签页在独立菜单栏面板打开，可通过 ⇧⌘W 关闭；临时会话不会写入书签或固定站点。
+- New tabs open in a separate menu-bar panel and can be closed with ⇧⌘W. Temporary sessions are not saved as bookmarks or pinned sites.
+
+### 修复 / Fixed
+- 缩放手柄与右下角热区移至面板真实右下角，并避免遮挡工具栏菜单按钮。
+- The resize grip and corner hit area now follow the panel's actual bottom-right edge without blocking the toolbar menu button.
+- 主菜单栏图标更新为与当前 App Icon 一致的定位针造型。
+- Updated the main menu-bar icon to the location-pin design used by the current App Icon.
+- 每次重新打开首页导航时自动回到顶部，不再保留上次滚动位置。
+- Home navigation now returns to the top whenever reopened instead of preserving the previous scroll position.
+
+---
+
 ## v0.2.0 — 2026-12-02
 
 ### 新增

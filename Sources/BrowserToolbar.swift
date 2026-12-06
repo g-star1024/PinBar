@@ -18,6 +18,7 @@ final class BottomToolbar: NSVisualEffectView {
     var menuAnchor: NSView { menuButton }
 
     private var fullURL = ""
+    private var stackTrailingConstraint: NSLayoutConstraint!
     private let urlField = NSTextField()
     private let homeButton = IconButton(symbol: "house", tip: "toolbar.home")
     private let backButton = IconButton(symbol: "chevron.left", tip: "toolbar.back")
@@ -80,9 +81,10 @@ final class BottomToolbar: NSVisualEffectView {
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
+        stackTrailingConstraint = stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stackTrailingConstraint,
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 1),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -1),
@@ -124,6 +126,7 @@ final class BottomToolbar: NSVisualEffectView {
 
     /// Detach / 收回 双态：图标与提示同步切换
     func setDetached(_ detached: Bool) {
+        stackTrailingConstraint.constant = detached ? 0 : -20
         detachButton.setSymbol(detached
             ? "arrow.down.right.and.arrow.up.left"
             : "macwindow.on.rectangle")

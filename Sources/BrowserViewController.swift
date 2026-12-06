@@ -11,6 +11,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     var onPinToggle: ((Bool) -> Void)?
     var onClose: (() -> Void)?
     var onDetachToggle: (() -> Void)?
+    /// 新建标签交给 PanelManager 创建独立菜单栏会话。
+    var onNewTabRequest: ((String) -> Void)?
+    /// 临时会话的关闭标签操作直接回收整个菜单栏面板。
+    var onCloseTabRequest: ((Int) -> Void)?
+    /// 当前页面 URL/标题变化，供状态栏图标和窗口标题更新。
+    var onPageInfoChange: ((String, String) -> Void)?
     /// 拖拽改面板尺寸（PopoverResize），由 StatusItemController 更新 Popover + 持久化
     var onPanelResize: ((CGFloat, CGFloat) -> Void)?
 
@@ -400,10 +406,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             progressBar.heightAnchor.constraint(equalToConstant: 2),
             progressWidthConstraint,
 
-            resizeGrip.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            resizeGrip.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -4),
-            resizeGrip.widthAnchor.constraint(equalToConstant: 16),
-            resizeGrip.heightAnchor.constraint(equalToConstant: 16),
+            resizeGrip.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
+            resizeGrip.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3),
+            resizeGrip.widthAnchor.constraint(equalToConstant: 12),
+            resizeGrip.heightAnchor.constraint(equalToConstant: 12),
 
             sizeToast.trailingAnchor.constraint(equalTo: resizeGrip.leadingAnchor, constant: -6),
             sizeToast.centerYAnchor.constraint(equalTo: resizeGrip.centerYAnchor),
@@ -438,7 +444,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.layer?.setAffineTransform(
             CGAffineTransform(translationX: 0, y: 5).scaledBy(x: 0.96, y: 0.96))
 
-        // 右下角始终显示小型缩放手柄；它位于工具栏上方，不占用 URL 和按钮空间。
+        // 手柄位于窗口真正的右下角；工具栏右侧预留 20pt，避免遮挡菜单按钮。
         resizeGrip.image = NSImage(
             systemSymbolName: "arrow.up.left.and.arrow.down.right",
             accessibilityDescription: L("toolbar.resize.tip")
@@ -647,12 +653,20 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     func newTab(url urlString: String) {
+        if let onNewTabRequest {
+            onNewTabRequest(urlString)
+            return
+        }
         tabs.append(TabInfo(url: urlString, title: ""))
         switchTab(tabs.count - 1, force: true)
     }
 
     func closeTab(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
+        if let onCloseTabRequest {
+            onCloseTabRequest(index)
+            return
+        }
         view.window?.makeFirstResponder(nil)
         tabs.remove(at: index)
         if tabs.isEmpty {
@@ -818,6 +832,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         homeGridVisible = true
         homeGrid.isHidden = false
         homeGrid.configure()
+        homeGrid.scrollToTop()
+        // Popover 首次显示时布局可能尚未完成，下一轮布局后再校准一次。
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.homeGridVisible else { return }
+            self.homeGrid.scrollToTop()
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.fast
             context.timingFunction = Motion.easeOut
@@ -976,6 +996,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             saveTabs()
             FaviconCache.shared.warm(tabs[currentTabIndex].url)   // 预热 favicon（蓝图 W4）
             updateTabBarUI()
+        }
+        if let url = webView.url?.absoluteString {
+            onPageInfoChange?(url, webView.title ?? url)
         }
     }
 

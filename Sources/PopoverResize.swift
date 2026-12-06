@@ -61,12 +61,14 @@ final class PopoverResizeView: NSView {
         guard isActive, !isHidden, let superview else { return nil }
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
-        if let gripRect, gripRect.contains(local) { return self }
+        let active = edges(at: local)
         if let excludedView {
             let excludedPoint = excludedView.convert(point, from: superview)
-            if excludedView.bounds.contains(excludedPoint) { return nil }
+            if excludedView.bounds.contains(excludedPoint) {
+                // 工具栏默认不参与缩放，但最右下角保留完整的对角缩放热区。
+                return active == [.right, .bottom] ? self : nil
+            }
         }
-        let active = edges(at: local)
         return active.isEmpty ? nil : self
     }
 

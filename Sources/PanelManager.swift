@@ -1,7 +1,7 @@
 import Cocoa
 
-/// 面板管理器：主图标（默认面板/起始页）+ N 个站点图标。
-/// 监听书签钉选变更，动态增删菜单栏图标（对标 MenubarX 多站点多图标）。
+/// 面板管理器：主图标 + 固定站点图标 + 独立临时标签会话。
+/// 固定站点由书签驱动；临时会话只在本次运行存在，不参与书签同步。
 final class PanelManager {
 
     static let shared = PanelManager()
@@ -9,11 +9,21 @@ final class PanelManager {
 
     private(set) var mainPanel: StatusItemController!
     private var sitePanels: [UUID: StatusItemController] = [:]
+    private var temporaryPanels: [UUID: StatusItemController] = [:]
     private var observer: NSObjectProtocol?
     private var faviconObserver: NSObjectProtocol?
 
+    private var allPanels: [StatusItemController] {
+        var panels: [StatusItemController] = []
+        if let mainPanel { panels.append(mainPanel) }
+        panels.append(contentsOf: sitePanels.values)
+        panels.append(contentsOf: temporaryPanels.values)
+        return panels
+    }
+
     func installAll() {
         mainPanel = StatusItemController(site: nil)
+        prepareNewTabHandler(mainPanel)
         mainPanel.install()
 
         BookmarkManager.shared.pinnedBookmarks.forEach { addSitePanel($0) }
@@ -29,7 +39,7 @@ final class PanelManager {
             forName: .pinbarFaviconLoaded, object: nil, queue: .main
         ) { [weak self] note in
             guard let host = note.object as? String else { return }
-            self?.sitePanels.values.forEach { $0.refreshIcon(ifHost: host) }
+            self?.allPanels.forEach { $0.refreshIcon(ifHost: host) }
         }
     }
 
@@ -37,6 +47,8 @@ final class PanelManager {
         mainPanel?.uninstall()
         sitePanels.values.forEach { $0.uninstallAndClose() }
         sitePanels.removeAll()
+        temporaryPanels.values.forEach { $0.uninstallAndClose() }
+        temporaryPanels.removeAll()
         [observer, faviconObserver].forEach { token in
             if let token { NotificationCenter.default.removeObserver(token) }
         }
@@ -56,21 +68,45 @@ final class PanelManager {
             addSitePanel(bookmark)
         }
         sitePanels.values.forEach { $0.refreshIcon() }
+        temporaryPanels.values.forEach { $0.refreshIcon() }
     }
 
     func applyPanelSize() {
-        ([mainPanel] + Array(sitePanels.values)).forEach {
+        allPanels.forEach {
             $0.updatePanelSize(Preferences.panelWidth, Preferences.panelHeight)
         }
     }
 
     func applyHoverPreference() {
-        mainPanel.applyHoverPreference()
-        sitePanels.values.forEach { $0.applyHoverPreference() }
+        allPanels.forEach { $0.applyHoverPreference() }
+    }
+
+    func openTemporaryPanel(url: String) {
+        let id = UUID()
+        let panel = StatusItemController(temporaryID: id, initialURL: url)
+        prepareNewTabHandler(panel)
+        panel.closeTemporaryHandler = { [weak self] id in
+            self?.closeTemporaryPanel(id: id)
+        }
+        temporaryPanels[id] = panel
+        panel.install()
+        panel.presentAfterCreation()
+    }
+
+    func closeTemporaryPanel(id: UUID) {
+        guard let panel = temporaryPanels.removeValue(forKey: id) else { return }
+        panel.uninstallAndClose()
+    }
+
+    private func prepareNewTabHandler(_ panel: StatusItemController) {
+        panel.newTabHandler = { [weak self] url in
+            self?.openTemporaryPanel(url: url)
+        }
     }
 
     private func addSitePanel(_ bookmark: Bookmark) {
         let panel = StatusItemController(site: bookmark)
+        prepareNewTabHandler(panel)
         panel.install()
         sitePanels[bookmark.id] = panel
     }

@@ -312,6 +312,15 @@ final class HomeGridView: NSVisualEffectView {
         }
     }
 
+    /// 非 flipped 文档视图的坐标原点在底部，重新进入首页时需要显式回到顶部。
+    func scrollToTop() {
+        layoutSubtreeIfNeeded()
+        guard let documentView = scroll.documentView else { return }
+        let topY = max(0, documentView.frame.maxY - scroll.contentView.bounds.height)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: topY))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
     // MARK: - 分区
 
     private func addCustomSection() {

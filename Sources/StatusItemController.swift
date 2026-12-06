@@ -8,6 +8,14 @@ import ServiceManagement
 final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     private let site: Bookmark?
+    private let temporaryID: UUID?
+    private let initialURL: String?
+    private var displayURL: String?
+    private var displayTitle: String?
+
+    /// 由 PanelManager 注入，避免临时标签伪装成 Bookmark。
+    var newTabHandler: ((String) -> Void)?
+    var closeTemporaryHandler: ((UUID) -> Void)?
 
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
@@ -20,11 +28,20 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private var hoverTrackingArea: NSTrackingArea?
     private var destroyTimer: Timer?
     private var themeObserver: NSObjectProtocol?
+    private var showWorkItem: DispatchWorkItem?
 
-    init(site: Bookmark? = nil) {
+    init(site: Bookmark? = nil, temporaryID: UUID? = nil, initialURL: String? = nil) {
+        let resolvedURL = initialURL ?? site?.url
         self.site = site
+        self.temporaryID = temporaryID
+        self.initialURL = resolvedURL
+        self.displayURL = resolvedURL
+        self.displayTitle = site?.title ?? resolvedURL
         super.init()
     }
+
+    var isMainSession: Bool { site == nil && temporaryID == nil }
+    var isTemporarySession: Bool { temporaryID != nil }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -37,6 +54,10 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         if let site {
             button.image = IconGenerator.statusIcon(for: site)
             button.toolTip = site.title
+        } else if isTemporarySession {
+            button.image = IconGenerator.statusIcon(url: displayURL ?? "",
+                                                    title: displayTitle ?? "")
+            button.toolTip = displayTitle
         } else {
             // v0.3.0：重设计图钉矢量图标（主题 accent 实色，深浅菜单栏均清晰）
             button.image = MenuBarIcon.statusItemImage()
@@ -46,7 +67,17 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
         browser = BrowserViewController()
-        browser.initialURL = site?.url
+        browser.initialURL = initialURL
+        browser.onNewTabRequest = newTabHandler
+        if isTemporarySession {
+            browser.onCloseTabRequest = { [weak self] _ in
+                guard let self, let id = self.temporaryID else { return }
+                self.closeTemporaryHandler?(id)
+            }
+        }
+        browser.onPageInfoChange = { [weak self] url, title in
+            self?.updatePageInfo(url: url, title: title)
+        }
         browser.onPinToggle = { [weak self] pinned in
             self?.popover.behavior = pinned ? .applicationDefined : .transient
         }
@@ -76,7 +107,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         themeObserver = NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self, self.site == nil, let btn = self.statusItem.button else { return }
+            guard let self, self.isMainSession, let btn = self.statusItem.button else { return }
             btn.image = MenuBarIcon.statusItemImage()
         }
     }
@@ -121,20 +152,43 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         }
     }
 
-    /// favicon 抓取完成后刷新该站点图标（PanelManager 监听通知调用）
+    /// favicon 抓取完成后刷新对应会话图标（PanelManager 监听通知调用）
     func refreshIcon(ifHost host: String) {
-        guard let site, FaviconCache.host(of: site.url) == host else { return }
+        let url: String
+        if let site {
+            url = site.url
+        } else if isTemporarySession, let displayURL {
+            url = displayURL
+        } else {
+            return
+        }
+        guard FaviconCache.host(of: url) == host else { return }
         refreshIcon()
     }
 
     func refreshIcon() {
-        guard let site else { return }
-        statusItem.button?.image = IconGenerator.statusIcon(for: site)
+        if let site {
+            statusItem.button?.image = IconGenerator.statusIcon(for: site)
+        } else if isTemporarySession, let displayURL {
+            statusItem.button?.image = IconGenerator.statusIcon(
+                url: displayURL, title: displayTitle ?? displayURL)
+        }
+    }
+
+    private func updatePageInfo(url: String, title: String) {
+        guard isTemporarySession else { return }
+        displayURL = url
+        displayTitle = title.isEmpty ? url : title
+        statusItem.button?.toolTip = displayTitle
+        detachWindow?.title = displayTitle ?? "PinBar"
+        refreshIcon()
     }
 
     /// 被摘除图标时的完整清理（含 Detach 窗口与面板）
     func uninstallAndClose() {
         isRemoved = true
+        showWorkItem?.cancel()
+        showWorkItem = nil
         detachWindow?.close()
         detachWindow = nil
         if let observer = windowCloseObserver {
@@ -186,11 +240,21 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     private func showPopoverIfNeeded() {
-        guard detachWindow == nil, !popover.isShown, let button = statusItem.button else { return }
+        guard !isRemoved, detachWindow == nil, !popover.isShown,
+              let button = statusItem.button else { return }
         popover.contentSize = NSSize(width: Preferences.panelWidth,
                                      height: Preferences.panelHeight)   // 拖拽/设置后的尺寸
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+    }
+
+    /// 新会话先让原 popover 完成关闭，再显示自己的面板。
+    func presentAfterCreation() {
+        let work = DispatchWorkItem { [weak self] in
+            self?.showPopoverIfNeeded()
+        }
+        showWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     // MARK: - Detach / Reattach
@@ -206,11 +270,19 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 560),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable],
                               backing: .buffered, defer: false)
-        window.title = site?.title ?? "PinBar"
+        window.title = displayTitle ?? "PinBar"
         window.contentMinSize = NSSize(width: Metrics.panelMinWidth,
                                        height: Metrics.panelMinHeight)
         window.isReleasedWhenClosed = false
-        window.setFrameAutosaveName(site.map { "pinbar.detach.\($0.id.uuidString)" } ?? "pinbar.detach")
+        let autosaveName: String
+        if let temporaryID {
+            autosaveName = "pinbar.detach.tab.\(temporaryID.uuidString)"
+        } else if let site {
+            autosaveName = "pinbar.detach.\(site.id.uuidString)"
+        } else {
+            autosaveName = "pinbar.detach"
+        }
+        window.setFrameAutosaveName(autosaveName)
         window.contentViewController = browser
         browser.isDetached = true
         window.center()
@@ -315,7 +387,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
                                       action: #selector(closeTabAction), keyEquivalent: "w")
             closeTab.target = self
             closeTab.keyEquivalentModifierMask = [.command, .shift]
-            closeTab.isEnabled = browser.tabs.count > 1
+            closeTab.isEnabled = browser.tabs.count > 1 || isTemporarySession
             icon(closeTab, "minus")
             menu.addItem(newTab)
             menu.addItem(closeTab)

@@ -5,12 +5,16 @@ import Cocoa
 enum IconGenerator {
 
     static func statusIcon(for bookmark: Bookmark) -> NSImage {
-        if let favicon = FaviconCache.shared.cached(for: bookmark.url) {
+        statusIcon(url: bookmark.url, title: bookmark.title)
+    }
+
+    static func statusIcon(url urlString: String, title: String) -> NSImage {
+        if let favicon = FaviconCache.shared.cached(for: urlString) {
             return roundedIcon(from: favicon, size: NSSize(width: 18, height: 18))
         }
         // 未命中：预热缓存，抓取完成后由 PanelManager 监听通知刷新图标
-        FaviconCache.shared.warm(bookmark.url)
-        return letterIcon(for: bookmark)
+        FaviconCache.shared.warm(urlString)
+        return letterIcon(url: urlString, title: title)
     }
 
     /// 真实 favicon → 18×18 圆角图标（等比居中，超出部分裁切）
@@ -37,15 +41,15 @@ enum IconGenerator {
     }
 
     /// 字母徽章兜底
-    private static func letterIcon(for bookmark: Bookmark) -> NSImage {
+    private static func letterIcon(url urlString: String, title: String) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let radius = Preferences.bool(.iconRounded) ? 4.5 : 0
         let image = NSImage(size: size, flipped: false) { rect in
-            SiteMonogram.color(for: bookmark.url).setFill()
+            SiteMonogram.color(for: urlString).setFill()
             NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1),
                          xRadius: radius, yRadius: radius).fill()
 
-            let letter = SiteMonogram.letter(for: bookmark.title)
+            let letter = SiteMonogram.letter(for: title)
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .center
             let attributes: [NSAttributedString.Key: Any] = [
