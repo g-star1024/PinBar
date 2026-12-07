@@ -27,8 +27,13 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private var hoverTimer: Timer?
     private var hoverTrackingArea: NSTrackingArea?
     private var destroyTimer: Timer?
+    private var isDetaching = false
     private var themeObserver: NSObjectProtocol?
+    private var bookmarkObserver: NSObjectProtocol?
     private var showWorkItem: DispatchWorkItem?
+    private var isPopoverClosing = false
+    private var reopenAfterPopoverClose = false
+    private var badgeCount = 0
 
     init(site: Bookmark? = nil, temporaryID: UUID? = nil, initialURL: String? = nil) {
         let resolvedURL = initialURL ?? site?.url
@@ -42,6 +47,12 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     var isMainSession: Bool { site == nil && temporaryID == nil }
     var isTemporarySession: Bool { temporaryID != nil }
+
+    var notificationPanelID: String {
+        if let site { return "site.\(site.id.uuidString)" }
+        if let temporaryID { return "temporary.\(temporaryID.uuidString)" }
+        return "main"
+    }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -65,6 +76,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         button.target = self
         button.action = #selector(handleClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        installFileDropOverlay(on: button)
 
         browser = BrowserViewController()
         browser.initialURL = initialURL
@@ -89,8 +101,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             }
         }
         browser.onDetachToggle = { [weak self] in self?.toggleDetach() }
-        browser.onPanelResize = { [weak self] width, height in
-            self?.updatePanelSize(width, height)
+        browser.onPanelResize = { [weak self] width, height, interactive in
+            self?.updatePanelSize(width, height, interactive: interactive)
         }
         browser.isDetached = false
 
@@ -109,6 +121,11 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         ) { [weak self] _ in
             guard let self, self.isMainSession, let btn = self.statusItem.button else { return }
             btn.image = MenuBarIcon.statusItemImage()
+        }
+        bookmarkObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarBookmarksChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.refreshIcon()
         }
     }
 
@@ -168,7 +185,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     func refreshIcon() {
         if let site {
-            statusItem.button?.image = IconGenerator.statusIcon(for: site)
+            let current = BookmarkManager.shared.bookmark(id: site.id) ?? site
+            statusItem.button?.image = IconGenerator.statusIcon(for: current, badge: badgeCount)
         } else if isTemporarySession, let displayURL {
             statusItem.button?.image = IconGenerator.statusIcon(
                 url: displayURL, title: displayTitle ?? displayURL)
@@ -176,9 +194,17 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     private func updatePageInfo(url: String, title: String) {
-        guard isTemporarySession else { return }
         displayURL = url
         displayTitle = title.isEmpty ? url : title
+        if site != nil {
+            let nextBadge = Self.badgeCount(from: title)
+            if nextBadge != badgeCount {
+                badgeCount = nextBadge
+                refreshIcon()
+            }
+            return
+        }
+        guard isTemporarySession else { return }
         statusItem.button?.toolTip = displayTitle
         detachWindow?.title = displayTitle ?? "PinBar"
         refreshIcon()
@@ -199,6 +225,29 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         uninstall()
     }
 
+    private static func badgeCount(from title: String) -> Int {
+        let patterns = [#"^\((\d{1,3})\)"#, #"^\[(\d{1,3})\]"#]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
+                  match.numberOfRanges > 1,
+                  let range = Range(match.range(at: 1), in: title) else { continue }
+            return Int(title[range]) ?? 0
+        }
+        return 0
+    }
+
+    private func installFileDropOverlay(on button: NSStatusBarButton) {
+        let overlay = MenuBarDropOverlay(frame: button.bounds)
+        overlay.autoresizingMask = [.width, .height]
+        overlay.onFiles = { urls in
+            for url in urls {
+                PanelManager.shared.openTemporaryPanel(url: url.absoluteString)
+            }
+        }
+        button.addSubview(overlay)
+    }
+
     // MARK: - Notch 避让（对标 MenubarX：图标被刘海遮挡 → 自动分离窗口）
 
     private func checkNotchCoverage() {
@@ -211,8 +260,21 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         let notchHalfWidth: CGFloat = 120
         let distance = abs(frame.midX - screen.frame.midX)
         if distance < notchHalfWidth + frame.width / 2 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                self?.toggleDetach()
+            let guidedKey = "pinbar.notchGuideShown.v1"
+            guard !UserDefaults.standard.bool(forKey: guidedKey) else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                guard let self,
+                      !UserDefaults.standard.bool(forKey: guidedKey) else { return }
+                UserDefaults.standard.set(true, forKey: guidedKey)
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.messageText = L("notch.title")
+                alert.informativeText = L("notch.message")
+                alert.addButton(withTitle: L("notch.detach"))
+                alert.addButton(withTitle: L("notch.later"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    self.toggleDetach()
+                }
             }
         }
     }
@@ -220,7 +282,13 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - 点击处理
 
     @objc private func handleClick(_ sender: Any?) {
-        if NSApp.currentEvent?.type == .rightMouseUp {
+        handleStatusClick(NSApp.currentEvent)
+    }
+
+    private func handleStatusClick(_ event: NSEvent?) {
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showContextMenu()
         } else {
             togglePopover()
@@ -232,7 +300,11 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             detachWindow?.makeKeyAndOrderFront(nil)
             return
         }
-        if popover.isShown {
+        if isPopoverClosing {
+            // 关闭动画期间 popover.isShown 可能仍为 true；这次点击应在关闭完成后重开，
+            // 否则表现为状态栏按钮“点了没反应”。
+            reopenAfterPopoverClose = true
+        } else if popover.isShown {
             popover.performClose(nil)
         } else {
             showPopoverIfNeeded()
@@ -242,6 +314,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private func showPopoverIfNeeded() {
         guard !isRemoved, detachWindow == nil, !popover.isShown,
               let button = statusItem.button else { return }
+        popover.behavior = Preferences.bool(.pinned) ? .applicationDefined : .transient
         popover.contentSize = NSSize(width: Preferences.panelWidth,
                                      height: Preferences.panelHeight)   // 拖拽/设置后的尺寸
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -264,6 +337,9 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     private func detach() {
+        destroyTimer?.invalidate()
+        destroyTimer = nil
+        isDetaching = popover.isShown
         popover.performClose(nil)
         popover.contentViewController = nil
 
@@ -282,21 +358,24 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         } else {
             autosaveName = "pinbar.detach"
         }
+        let hasSavedFrame = UserDefaults.standard.string(forKey: "NSWindow Frame \(autosaveName)") != nil
         window.setFrameAutosaveName(autosaveName)
         window.contentViewController = browser
         browser.isDetached = true
-        window.center()
+        if !hasSavedFrame {
+            window.center()
+        }
         window.makeKeyAndOrderFront(nil)
         detachWindow = window
 
         windowCloseObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { [weak self] _ in
-            self?.reattach()
+            self?.reattach(showPopover: false)
         }
     }
 
-    private func reattach(closeWindow: Bool = false) {
+    private func reattach(closeWindow: Bool = false, showPopover: Bool = true) {
         let window = detachWindow
         if let observer = windowCloseObserver {
             NotificationCenter.default.removeObserver(observer)
@@ -316,15 +395,32 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         popover.contentSize = NSSize(width: Preferences.panelWidth,
                                      height: Preferences.panelHeight)   // 用拖拽后的尺寸
         popover.contentViewController = browser
-        showPopoverIfNeeded()
+        if showPopover {
+            showPopoverIfNeeded()
+        }
     }
 
     // MARK: - 面板尺寸（PopoverResize 拖拽持久化）
 
-    func updatePanelSize(_ width: CGFloat, _ height: CGFloat) {
+    func updatePanelSize(_ width: CGFloat, _ height: CGFloat, interactive: Bool = false) {
+        let resizeWindow = interactive && popover.isShown
+            ? popover.contentViewController?.view.window
+            : nil
+        let oldFrame = resizeWindow?.frame
+
         Preferences.panelWidth = width
         Preferences.panelHeight = height
         popover.contentSize = NSSize(width: width, height: height)
+
+        // NSPopover 默认围绕状态栏图标重新居中。拖拽时保持左上角稳定，
+        // 让右边缘和下边缘随尺寸变化，右下角始终跟随指针。
+        if let resizeWindow, let oldFrame {
+            var frame = resizeWindow.frame
+            frame.origin.x = oldFrame.minX
+            frame.origin.y = oldFrame.maxY - frame.height
+            resizeWindow.setFrameOrigin(frame.origin)
+        }
+
         // Detach 窗口同样跟随设备档位/尺寸切换
         detachWindow?.setContentSize(NSSize(width: width, height: height))
     }
@@ -332,16 +428,56 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - NSPopoverDelegate：自动销毁调度
 
     func popoverWillShow(_ notification: Notification) {
+        isPopoverClosing = false
+        reopenAfterPopoverClose = false
         destroyTimer?.invalidate()
         destroyTimer = nil
-        browser.resumeFromAutoDestroy()
+        browser.panelWillShow()
+    }
+
+    func popoverWillClose(_ notification: Notification) {
+        isPopoverClosing = true
     }
 
     func popoverDidClose(_ notification: Notification) {
+        isPopoverClosing = false
+        if reopenAfterPopoverClose {
+            reopenAfterPopoverClose = false
+            DispatchQueue.main.async { [weak self] in
+                self?.showPopoverIfNeeded()
+            }
+        }
+        if isDetaching {
+            isDetaching = false
+            return
+        }
+        guard detachWindow == nil else { return }
+        if browser.destroyPageForSiteReloadAfterCloseIfNeeded() { return }
         guard Preferences.bool(.autoDestroy) else { return }
         destroyTimer?.invalidate()
         destroyTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: false) { [weak self] _ in
-            self?.browser.destroyPageForMemory()
+            guard let self, Preferences.bool(.autoDestroy) else { return }
+            self.destroyTimer = nil
+            self.browser.destroyPageForMemory()
+        }
+    }
+
+    // MARK: - 通知定位
+
+    func notificationSource(for webView: AnyObject) -> (panelID: String, tabID: UUID?)? {
+        guard browser.ownsWebView(webView) else { return nil }
+        return (notificationPanelID, browser.currentTabID)
+    }
+
+    func presentFromNotification(tabID: UUID?) {
+        if detachWindow != nil {
+            detachWindow?.makeKeyAndOrderFront(nil)
+        } else {
+            showPopoverIfNeeded()
+            popover.contentViewController?.view.window?.makeKey()
+        }
+        if let tabID {
+            browser.revealNotificationTab(id: tabID)
         }
     }
 
@@ -371,6 +507,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             unpin.target = self
             [open, reload, unpin].forEach { menu.addItem($0) }
         } else {
+            @discardableResult
             func icon(_ item: NSMenuItem, _ symbol: String) -> NSMenuItem {
                 item.image = NSImage(systemSymbolName: symbol,
                                      accessibilityDescription: item.title)
@@ -415,7 +552,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
                                     action: #selector(setUAAction(_:)), keyEquivalent: "")
                 it.target = self
                 it.tag = index
-                it.state = option.1 == Preferences.string(.customUserAgent) ? .on : .off
+                it.state = DevicePresets.all.indices.contains(index)
+                    && DevicePresets.all[index].id == DevicePresets.current?.id ? .on : .off
                 optionsMenu.addItem(it)
             }
             optionsTitle.submenu = optionsMenu
@@ -575,17 +713,12 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     @objc func setUAAction(_ sender: NSMenuItem) {
-        let ua = SettingsWindowController.uaOptions[sender.tag].1
-        Preferences.set(ua, for: .customUserAgent)
-        browser.webView.customUserAgent = ua
-        browser.webView.reload()
+        guard DevicePresets.all.indices.contains(sender.tag) else { return }
+        browser.applyDevice(DevicePresets.all[sender.tag], resizesPanel: false)
     }
 
     @objc func pinAction() {
-        let pinned = !Preferences.bool(.pinned)
-        Preferences.set(pinned, for: .pinned)
-        browser.toolbar.setPinned(pinned)
-        popover.behavior = pinned ? .applicationDefined : .transient
+        browser.togglePinned()
     }
 
     @objc func detachAction() {
@@ -602,7 +735,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     @objc private func reloadSite() {
-        browser.webView.reloadFromOrigin()
+        browser.reloadCurrentPageIgnoringErrorPage()
     }
 
     @objc private func unpinSite() {
@@ -628,4 +761,68 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         }
     }
 
+}
+
+/// 覆盖在状态栏按钮上的透明拖放层；鼠标事件交回原按钮，避免重复触发开关。
+private final class MenuBarDropOverlay: NSView {
+    var onFiles: (([URL]) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private var statusButton: NSStatusBarButton? { superview as? NSStatusBarButton }
+
+    override func mouseDown(with event: NSEvent) {
+        if let statusButton {
+            statusButton.mouseDown(with: event)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if let statusButton {
+            statusButton.mouseUp(with: event)
+        } else {
+            super.mouseUp(with: event)
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let statusButton {
+            statusButton.rightMouseDown(with: event)
+        } else {
+            super.rightMouseDown(with: event)
+        }
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        if let statusButton {
+            statusButton.rightMouseUp(with: event)
+        } else {
+            super.rightMouseUp(with: event)
+        }
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self],
+                                               options: [.urlReadingFileURLsOnly: true])
+            ? .copy : []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = sender.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL] ?? []
+        guard !urls.isEmpty else { return false }
+        onFiles?(urls)
+        return true
+    }
 }

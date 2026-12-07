@@ -2,16 +2,16 @@ import WebKit
 
 /// 隐私保护 + 防跟踪（v0.3.0 PinBar 自有实现）：
 /// ① 已知跟踪器域名 → WKContentRuleList 拦截（内置离线规则，零网络生效）
-/// ② 指纹防护 JS：canvas / WebGL / AudioContext / 字体枚举加噪
+/// ② 指纹防护 JS：canvas / WebGL / AudioContext 加噪
 /// ③ URL 跟踪参数清洗（utm_* / fbclid / gclid 等，导航前重写）
-/// ④ 全局 DNT + referrer 收敛（由 BrowserViewController 设置）
+/// ④ 网页内 navigator.doNotTrack 状态（由 BrowserViewController 设置，不改 HTTP 请求头）
 final class PrivacyBlocker {
 
     static let shared = PrivacyBlocker()
     private init() {}
 
     var isEnabled: Bool {
-        Preferences.privacyProtectionEnabled      // 指纹防护 + 参数清洗 + referrer 收敛
+        Preferences.privacyProtectionEnabled      // 指纹防护 + 参数清洗 + 网页内 DNT
     }
 
     var antiTrackingEnabled: Bool {
@@ -108,7 +108,7 @@ final class PrivacyBlocker {
 
     // MARK: - 指纹防护 JS（WebTweaks 注入）
 
-    /// document-start 注入：给 canvas/WebGL/音频/字体枚举读数加噪，瓦解指纹一致性
+    /// document-start 注入：给 canvas/WebGL/音频读数加噪，瓦解指纹一致性
     static let fingerprintShield = """
     (() => {
       if (window.__pinbarPrivacy) return; window.__pinbarPrivacy = true;
@@ -136,13 +136,6 @@ final class PrivacyBlocker {
           for (let i = 0; i < Math.min(data.length, 64); i++) data[i] += noise();
           return data;
         };
-      } catch (e) {}
-      // 字体枚举收敛
-      try {
-        if (window.OffscreenCanvas) {
-          const origMeasure = OffscreenCanvas.prototype.convertToBlob;
-          Object.defineProperty(OffscreenCanvas.prototype, 'convertToBlob', { value: origMeasure });
-        }
       } catch (e) {}
     })();
     """

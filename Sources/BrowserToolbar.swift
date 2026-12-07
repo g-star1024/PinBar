@@ -4,6 +4,141 @@ enum ToolbarAction {
     case back, forward, reload, home, pinToggle, close, detach, device, menu
 }
 
+/// 统一的几何线性图标：24×24 原始网格、1.5 描边、方形端点与斜接转角。
+/// 工具栏和菜单都使用相同画布，避免 SF Symbol 各自的内在尺寸造成视觉不齐。
+enum PinBarIcon: Equatable {
+    case home, back, forward, reload, detach, reattach
+    case desktop, mobile, tablet, kindle
+    case pin, pinFilled, more
+
+    static func image(_ icon: PinBarIcon, size: CGFloat = 18) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
+            let stroke = NSBezierPath()
+            let fill = NSBezierPath()
+            stroke.lineWidth = 1.5
+            stroke.lineCapStyle = .square
+            stroke.lineJoinStyle = .miter
+            stroke.miterLimit = 4
+
+            switch icon {
+            case .home:
+                stroke.move(to: NSPoint(x: 4, y: 10.5))
+                stroke.line(to: NSPoint(x: 12, y: 4))
+                stroke.line(to: NSPoint(x: 20, y: 10.5))
+                stroke.move(to: NSPoint(x: 6, y: 9.5))
+                stroke.line(to: NSPoint(x: 6, y: 20))
+                stroke.line(to: NSPoint(x: 18, y: 20))
+                stroke.line(to: NSPoint(x: 18, y: 9.5))
+                stroke.move(to: NSPoint(x: 10, y: 20))
+                stroke.line(to: NSPoint(x: 10, y: 14))
+                stroke.line(to: NSPoint(x: 14, y: 14))
+                stroke.line(to: NSPoint(x: 14, y: 20))
+
+            case .back:
+                stroke.move(to: NSPoint(x: 15.2, y: 4.5))
+                stroke.line(to: NSPoint(x: 7.8, y: 12))
+                stroke.line(to: NSPoint(x: 15.2, y: 19.5))
+
+            case .forward:
+                stroke.move(to: NSPoint(x: 8.8, y: 4.5))
+                stroke.line(to: NSPoint(x: 16.2, y: 12))
+                stroke.line(to: NSPoint(x: 8.8, y: 19.5))
+
+            case .reload:
+                stroke.appendArc(withCenter: NSPoint(x: 12, y: 12), radius: 8,
+                                 startAngle: -7, endAngle: 39, clockwise: true)
+                stroke.move(to: NSPoint(x: 20, y: 4))
+                stroke.line(to: NSPoint(x: 20, y: 11))
+                stroke.line(to: NSPoint(x: 13, y: 11))
+
+            case .detach:
+                stroke.move(to: NSPoint(x: 9, y: 8))
+                stroke.line(to: NSPoint(x: 9, y: 4))
+                stroke.line(to: NSPoint(x: 20, y: 4))
+                stroke.line(to: NSPoint(x: 20, y: 15))
+                stroke.line(to: NSPoint(x: 16, y: 15))
+                stroke.append(NSBezierPath(rect: NSRect(x: 4, y: 9, width: 11, height: 11)))
+
+            case .reattach:
+                stroke.move(to: NSPoint(x: 9.5, y: 4.5))
+                stroke.line(to: NSPoint(x: 4.5, y: 4.5))
+                stroke.line(to: NSPoint(x: 4.5, y: 9.5))
+                stroke.move(to: NSPoint(x: 4.5, y: 4.5))
+                stroke.line(to: NSPoint(x: 10.5, y: 10.5))
+                stroke.move(to: NSPoint(x: 14.5, y: 19.5))
+                stroke.line(to: NSPoint(x: 19.5, y: 19.5))
+                stroke.line(to: NSPoint(x: 19.5, y: 14.5))
+                stroke.move(to: NSPoint(x: 19.5, y: 19.5))
+                stroke.line(to: NSPoint(x: 13.5, y: 13.5))
+
+            case .desktop:
+                stroke.append(Self.roundedRect(x: 3.5, y: 4.5, width: 17, height: 12.5, radius: 0.7))
+                stroke.move(to: NSPoint(x: 12, y: 17))
+                stroke.line(to: NSPoint(x: 12, y: 20.2))
+                stroke.move(to: NSPoint(x: 8, y: 20.2))
+                stroke.line(to: NSPoint(x: 16, y: 20.2))
+
+            case .mobile:
+                stroke.append(Self.roundedRect(x: 7, y: 2.8, width: 10, height: 18.4, radius: 1.1))
+                stroke.move(to: NSPoint(x: 10.2, y: 5.8))
+                stroke.line(to: NSPoint(x: 13.8, y: 5.8))
+
+            case .tablet:
+                stroke.append(Self.roundedRect(x: 5, y: 2.8, width: 14, height: 18.4, radius: 0.9))
+                fill.appendOval(in: NSRect(x: 11.15, y: 17.45, width: 1.7, height: 1.7))
+
+            case .kindle:
+                stroke.append(Self.roundedRect(x: 4.5, y: 3.2, width: 15, height: 17.6, radius: 0.6))
+                stroke.move(to: NSPoint(x: 8.2, y: 4.3))
+                stroke.line(to: NSPoint(x: 8.2, y: 20.7))
+
+            case .pin, .pinFilled:
+                let body = NSBezierPath()
+                body.move(to: NSPoint(x: 9, y: 4))
+                body.line(to: NSPoint(x: 15, y: 4))
+                body.line(to: NSPoint(x: 14, y: 10))
+                body.line(to: NSPoint(x: 17, y: 13))
+                body.line(to: NSPoint(x: 17, y: 15))
+                body.line(to: NSPoint(x: 7, y: 15))
+                body.line(to: NSPoint(x: 7, y: 13))
+                body.line(to: NSPoint(x: 10, y: 10))
+                body.close()
+                if icon == .pinFilled {
+                    fill.append(body)
+                } else {
+                    stroke.append(body)
+                }
+                stroke.move(to: NSPoint(x: 12, y: 15))
+                stroke.line(to: NSPoint(x: 12, y: 20.5))
+
+            case .more:
+                fill.appendOval(in: NSRect(x: 3.5, y: 10.5, width: 3, height: 3))
+                fill.appendOval(in: NSRect(x: 10.5, y: 10.5, width: 3, height: 3))
+                fill.appendOval(in: NSRect(x: 17.5, y: 10.5, width: 3, height: 3))
+            }
+
+            let transform = NSAffineTransform()
+            transform.translateX(by: 0, yBy: size)
+            transform.scaleX(by: size / 24, yBy: -size / 24)
+            transform.concat()
+
+            NSColor.black.setFill()
+            NSColor.black.setStroke()
+            fill.fill()
+            stroke.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    private static func roundedRect(x: CGFloat, y: CGFloat, width: CGFloat,
+                                    height: CGFloat, radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(roundedRect: NSRect(x: x, y: y, width: width, height: height),
+                     xRadius: radius, yRadius: radius)
+    }
+}
+
 /// MenubarX 式常驻底部工具栏（1:1 复刻截图结构）：
 /// [🏠主页] [URL 左对齐可点击编辑] …… [‹][›][⟳][⧉摘下][📱设备][📌钉住*][⋯菜单]
 /// *钉住为 PinBar 自有扩展。图标按钮为自绘 hover/press 态（无系统 bezel）。
@@ -18,16 +153,69 @@ final class BottomToolbar: NSVisualEffectView {
     var menuAnchor: NSView { menuButton }
 
     private var fullURL = ""
-    private var stackTrailingConstraint: NSLayoutConstraint!
     private let urlField = NSTextField()
-    private let homeButton = IconButton(symbol: "house", tip: "toolbar.home")
-    private let backButton = IconButton(symbol: "chevron.left", tip: "toolbar.back")
-    private let forwardButton = IconButton(symbol: "chevron.right", tip: "toolbar.forward")
-    private let reloadButton = IconButton(symbol: "arrow.clockwise", tip: "toolbar.reload")
-    private let detachButton = IconButton(symbol: "macwindow.on.rectangle", tip: "toolbar.detach.tip")
-    private let deviceButton = IconButton(symbol: "iphone", fallback: "desktopcomputer", tip: "toolbar.device")
-    private let pinButton = IconButton(symbol: "pin", tip: "toolbar.pin")
-    private let menuButton = IconButton(symbol: "ellipsis", tip: "toolbar.menu")
+    private let homeButton = IconButton(icon: .home, tip: "toolbar.home")
+    private let backButton = IconButton(icon: .back, tip: "toolbar.back")
+    private let forwardButton = IconButton(icon: .forward, tip: "toolbar.forward")
+    private let reloadButton = IconButton(icon: .reload, tip: "toolbar.reload")
+    private let detachButton = IconButton(icon: .detach, tip: "toolbar.detach.tip")
+    private let deviceButton = IconButton(icon: .desktop, tip: "toolbar.device")
+    private let pinButton = IconButton(icon: .pin, tip: "toolbar.pin")
+    private let menuButton = IconButton(icon: .more, tip: "toolbar.menu")
+    private let customBackgroundView = NSView()
+    private let customScrimView = NSView()
+    private let separatorView = NSView()
+    private var palette = Palette.standard()
+    private var customColor: NSColor?
+    private var customImage: NSImage?
+    private var customLightContent = false
+    private var darkWebMode = false
+
+    struct Palette {
+        let normalForeground: NSColor
+        let emphasizedForeground: NSColor
+        let urlForeground: NSColor
+        let separator: NSColor
+        let hoverBackground: NSColor
+        let accent: NSColor
+        let accentBackground: NSColor
+
+        static func standard() -> Palette {
+            let accent = ThemeManager.accent
+            return Palette(
+                normalForeground: dynamicAlpha(.labelColor, alpha: 0.72),
+                emphasizedForeground: .labelColor,
+                urlForeground: .secondaryLabelColor,
+                separator: dynamicAlpha(.separatorColor, alpha: 0.4),
+                hoverBackground: dynamicAlpha(.labelColor, alpha: 0.06),
+                accent: accent,
+                accentBackground: dynamicAlpha(accent, alpha: 0.16)
+            )
+        }
+
+        /// withAlphaComponent 会解析动态系统色；必须保留 provider，避免在错误的外观下固化成白色。
+        private static func dynamicAlpha(_ color: NSColor, alpha: CGFloat) -> NSColor {
+            color.withDynamicAlphaComponent(alpha)
+        }
+
+        static func custom(lightContent: Bool) -> Palette {
+            let base: NSColor = lightContent ? .white : .black
+            let themeAccent = ThemeManager.accent.usingColorSpace(.sRGB) ?? ThemeManager.accent
+            let accent = themeAccent.blended(
+                withFraction: lightContent ? 0.35 : 0.12,
+                of: lightContent ? .white : .black
+            ) ?? themeAccent
+            return Palette(
+                normalForeground: base.withAlphaComponent(0.76),
+                emphasizedForeground: base,
+                urlForeground: base.withAlphaComponent(0.64),
+                separator: base.withAlphaComponent(0.18),
+                hoverBackground: base.withAlphaComponent(lightContent ? 0.12 : 0.07),
+                accent: accent,
+                accentBackground: accent.withAlphaComponent(0.18)
+            )
+        }
+    }
 
     // MARK: - Init
 
@@ -37,6 +225,28 @@ final class BottomToolbar: NSVisualEffectView {
         material = Glass.toolbar
         blendingMode = .withinWindow
         state = .active
+
+        customBackgroundView.wantsLayer = true
+        customBackgroundView.layer?.masksToBounds = true
+        customBackgroundView.layer?.contentsGravity = .resizeAspectFill
+        customBackgroundView.isHidden = true
+        customBackgroundView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(customBackgroundView)
+        customScrimView.wantsLayer = true
+        customScrimView.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.24).cgColor
+        customScrimView.isHidden = true
+        customScrimView.translatesAutoresizingMaskIntoConstraints = false
+        customBackgroundView.addSubview(customScrimView)
+        NSLayoutConstraint.activate([
+            customBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            customBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            customBackgroundView.topAnchor.constraint(equalTo: topAnchor),
+            customBackgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            customScrimView.leadingAnchor.constraint(equalTo: customBackgroundView.leadingAnchor),
+            customScrimView.trailingAnchor.constraint(equalTo: customBackgroundView.trailingAnchor),
+            customScrimView.topAnchor.constraint(equalTo: customBackgroundView.topAnchor),
+            customScrimView.bottomAnchor.constraint(equalTo: customBackgroundView.bottomAnchor)
+        ])
 
         wire(homeButton) { [weak self] in self?.emit(.home) }
         wire(backButton) { [weak self] in self?.emit(.back) }
@@ -62,34 +272,35 @@ final class BottomToolbar: NSVisualEffectView {
         urlField.widthAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
 
         // 分隔线（对标交互原型：导航组与视图组之间）
-        let separator = NSView()
-        separator.wantsLayer = true
-        separator.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.4).cgColor
-        separator.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        separator.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        separatorView.wantsLayer = true
+        separatorView.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        separatorView.heightAnchor.constraint(equalToConstant: 12).isActive = true
 
         let stack = NSStackView(views: [homeButton, urlField, backButton, forwardButton,
-                                        reloadButton, separator, detachButton, deviceButton,
+                                        reloadButton, separatorView, detachButton, deviceButton,
                                         pinButton, menuButton])
         stack.orientation = .horizontal
         stack.distribution = .fill
-        stack.spacing = 1
+        stack.spacing = 5
+        stack.setCustomSpacing(3, after: homeButton)
+        stack.setCustomSpacing(3, after: urlField)
         [homeButton, backButton, forwardButton, reloadButton, detachButton,
          deviceButton, pinButton, menuButton].forEach {
             $0.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 0)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        stackTrailingConstraint = stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stackTrailingConstraint,
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 1),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -1),
-            heightAnchor.constraint(equalToConstant: 26)
+            stack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
+            urlField.heightAnchor.constraint(equalToConstant: 14),
+            heightAnchor.constraint(equalToConstant: 27)
         ])
+        refreshPalette()
     }
 
     required init?(coder: NSCoder) {
@@ -115,21 +326,23 @@ final class BottomToolbar: NSVisualEffectView {
 
     func setPinned(_ pinned: Bool) {
         isPinned = pinned
-        pinButton.setSymbol(pinned ? "pin.fill" : "pin")
+        pinButton.setIcon(pinned ? .pinFilled : .pin)
         pinButton.setAccent(pinned)
     }
 
+    func setNavigation(backEnabled: Bool, forwardEnabled: Bool) {
+        backButton.isEnabled = backEnabled
+        forwardButton.isEnabled = forwardEnabled
+    }
+
     /// 设备档位图标（桌面/手机/平板）
-    func setDeviceSymbol(_ symbol: String) {
-        deviceButton.setSymbol(symbol)
+    func setDevice(_ icon: PinBarIcon) {
+        deviceButton.setIcon(icon)
     }
 
     /// Detach / 收回 双态：图标与提示同步切换
     func setDetached(_ detached: Bool) {
-        stackTrailingConstraint.constant = detached ? 0 : -20
-        detachButton.setSymbol(detached
-            ? "arrow.down.right.and.arrow.up.left"
-            : "macwindow.on.rectangle")
+        detachButton.setIcon(detached ? .reattach : .detach)
         detachButton.toolTip = L(detached ? "toolbar.reattach.tip" : "toolbar.detach.tip")
         detachButton.isEnabled = true
     }
@@ -139,15 +352,70 @@ final class BottomToolbar: NSVisualEffectView {
         urlField.isHidden = hidden
     }
 
+    func focusAddressBar() {
+        if urlField.isHidden {
+            setURLBarHidden(false)
+            Preferences.set(false, for: .hideURLBar)
+        }
+        window?.makeFirstResponder(urlField)
+        urlField.currentEditor()?.selectAll(nil)
+    }
+
     /// 菜单开启期间高亮（对标 subMenuButton 状态）
     func setMenuHighlight(_ on: Bool) {
         menuButton.setAccent(on)
     }
 
-    /// 主题切换：刷新所有图标按钮的 accent 色
+    /// 首页自定义背景与底栏连成一体；离开首页后恢复系统材质。
+    func setHomeBackground(color: NSColor?, image: NSImage?, lightContent: Bool) {
+        customColor = color
+        customImage = image
+        customLightContent = lightContent
+        let hasCustomBackground = color != nil || image != nil
+        customBackgroundView.isHidden = !hasCustomBackground
+        customScrimView.isHidden = image == nil
+        customBackgroundView.layer?.contents = image
+        customBackgroundView.layer?.backgroundColor = (color ?? .clear).cgColor
+        refreshPalette()
+    }
+
+    /// 网页深色模式只影响网页内容；底栏同步使用深色材质，避免浅色工具条割裂。
+    func setDarkWebMode(_ enabled: Bool) {
+        guard darkWebMode != enabled else { return }
+        darkWebMode = enabled
+        refreshPalette()
+    }
+
+    /// 主题或系统深浅色切换后，重新解析动态颜色。
     func applyTheme() {
+        refreshPalette()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshPalette()
+    }
+
+    private func refreshPalette() {
+        let hasCustomBackground = customColor != nil || customImage != nil
+        let forceDarkChrome = darkWebMode && !hasCustomBackground
+        if forceDarkChrome {
+            if appearance?.name != .darkAqua {
+                appearance = NSAppearance(named: .darkAqua)
+            }
+        } else if appearance != nil {
+            appearance = nil
+        }
+        palette = hasCustomBackground
+            ? .custom(lightContent: customLightContent)
+            : .standard()
+        urlField.textColor = isEditingURL ? palette.emphasizedForeground : palette.urlForeground
+        urlField.currentEditor()?.textColor = urlField.textColor
+        separatorView.layer?.backgroundColor = palette.separator.resolvedCGColor(
+            for: separatorView.effectiveAppearance
+        )
         [homeButton, backButton, forwardButton, reloadButton, detachButton,
-         deviceButton, pinButton, menuButton].forEach { $0.applyTheme() }
+         deviceButton, pinButton, menuButton].forEach { $0.setPalette(palette) }
     }
 }
 
@@ -156,12 +424,13 @@ final class BottomToolbar: NSVisualEffectView {
 extension BottomToolbar: NSTextFieldDelegate {
 
     func controlTextDidBeginEditing(_ obj: Notification) {
-        urlField.textColor = .textColor
+        urlField.textColor = palette.emphasizedForeground
+        urlField.currentEditor()?.textColor = urlField.textColor
         urlField.currentEditor()?.selectAll(nil)
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
-        urlField.textColor = .secondaryLabelColor
+        urlField.textColor = palette.urlForeground
         urlField.stringValue = fullURL
     }
 
@@ -189,27 +458,34 @@ final class IconButton: NSControl {
 
     var onTap: (() -> Void)?
 
+    override var isEnabled: Bool {
+        didSet { updateStyle() }
+    }
+
     private let imageView = NSImageView()
     private var trackingArea: NSTrackingArea?
-    private let fallbackName: String?
     private var isAccent = false
+    private var isHovered = false
+    private var palette = BottomToolbar.Palette.standard()
 
-    init(symbol: String, fallback: String? = nil, tip: String) {
-        fallbackName = fallback
+    init(icon: PinBarIcon, tip: String) {
         super.init(frame: .zero)
 
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 5
         layer?.backgroundColor = NSColor.clear.cgColor
 
-        imageView.image = resolveImage(symbol) ?? resolveImage(fallback ?? "circle")
-        imageView.contentTintColor = .secondaryLabelColor
+        imageView.image = PinBarIcon.image(icon)
+        imageView.contentTintColor = palette.normalForeground
+        imageView.imageScaling = .scaleProportionallyDown
         imageView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(imageView)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 22),
-            heightAnchor.constraint(equalToConstant: 22),
+            widthAnchor.constraint(equalToConstant: 16),
+            heightAnchor.constraint(equalToConstant: 16),
+            imageView.widthAnchor.constraint(equalToConstant: 16),
+            imageView.heightAnchor.constraint(equalToConstant: 16),
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
@@ -223,24 +499,19 @@ final class IconButton: NSControl {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func resolveImage(_ name: String) -> NSImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
-    }
-
-    func setSymbol(_ name: String) {
-        imageView.image = resolveImage(name) ?? resolveImage(fallbackName ?? name)
+    func setIcon(_ icon: PinBarIcon) {
+        imageView.image = PinBarIcon.image(icon)
     }
 
     /// accent 高亮态（钉住 / 菜单开启）
     func setAccent(_ on: Bool) {
         isAccent = on
-        updateStyle(hovered: layer?.backgroundColor != NSColor.clear.cgColor)
+        updateStyle()
     }
 
-    /// 主题切换后重绘当前态
-    func applyTheme() {
-        updateStyle(hovered: layer?.backgroundColor != NSColor.clear.cgColor)
+    func setPalette(_ palette: BottomToolbar.Palette) {
+        self.palette = palette
+        updateStyle()
     }
 
     override func updateTrackingAreas() {
@@ -254,14 +525,17 @@ final class IconButton: NSControl {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        updateStyle(hovered: true)
+        isHovered = true
+        updateStyle()
     }
 
     override func mouseExited(with event: NSEvent) {
-        updateStyle(hovered: false)
+        isHovered = false
+        updateStyle()
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
         // press 反馈：0.92 缩放回弹（Motion.fast）
         animateLayer(duration: Motion.fast) { [weak self] in
             self?.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.92, y: 0.92))
@@ -282,21 +556,25 @@ final class IconButton: NSControl {
         CATransaction.commit()
     }
 
-    private func updateStyle(hovered: Bool) {
+    private func updateStyle() {
         let target: NSColor
         let tint: NSColor
-        if isAccent {
-            target = ThemeManager.accent.withAlphaComponent(0.16)
-            tint = ThemeManager.accent
-        } else if hovered {
-            target = NSColor.labelColor.withAlphaComponent(0.06)
-            tint = .labelColor
+        if !isEnabled {
+            target = .clear
+            tint = palette.normalForeground.withAlphaComponent(0.32)
+        } else if isAccent {
+            target = palette.accentBackground
+            tint = palette.accent
+        } else if isHovered {
+            target = palette.hoverBackground
+            tint = palette.emphasizedForeground
         } else {
             target = .clear
-            tint = .secondaryLabelColor
+            tint = palette.normalForeground
         }
         animateLayer(duration: Motion.fast) { [weak self] in
-            self?.layer?.backgroundColor = target.cgColor
+            guard let self else { return }
+            self.layer?.backgroundColor = target.resolvedCGColor(for: self.effectiveAppearance)
         }
         imageView.contentTintColor = tint
     }

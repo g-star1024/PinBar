@@ -15,12 +15,11 @@ extension SettingsWindowController {
     }
 
     private func groupCard(rows: [NSView]) -> NSView {
-        let card = NSView()
-        card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        let card = DynamicColorView()
+        card.dynamicBackgroundColor = .controlBackgroundColor
         card.layer?.cornerRadius = Radius.card
         card.layer?.borderWidth = 0.5
-        card.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.22).cgColor
+        card.dynamicBorderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.22)
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -32,9 +31,8 @@ extension SettingsWindowController {
         for (index, row) in rows.enumerated() {
             stack.addArrangedSubview(row)
             if index < rows.count - 1 {
-                let line = NSView()
-                line.wantsLayer = true
-                line.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.18).cgColor
+                let line = DynamicColorView()
+                line.dynamicBackgroundColor = NSColor.separatorColor.withDynamicAlphaComponent(0.18)
                 line.translatesAutoresizingMaskIntoConstraints = false
                 line.heightAnchor.constraint(equalToConstant: 1).isActive = true
                 // 铁律：先入层级再激活相对父视图的约束，否则 no common ancestor 直接崩溃
@@ -131,9 +129,9 @@ extension SettingsWindowController {
     private func wireSwitches() {
         guard !switchesWired else { return }
         switchesWired = true
-        [loginSwitch, hoverSwitch, iconRoundedSwitch, newTabExternalSwitch,
+        [restoreSessionSwitch, hoverSwitch, iconRoundedSwitch, newTabExternalSwitch,
          bookmarksNewTabSwitch, adblockSwitch, inspectorSwitch, locationSwitch,
-         autoClearSwitch, autoDestroySwitch, darkModeSwitch, icloudSwitch,
+         autoClearSwitch, clearCacheOnQuitSwitch, autoDestroySwitch, darkModeSwitch, icloudSwitch,
          privacySwitch, antiTrackingSwitch, mobileOptSwitch].forEach {
             $0.target = self
             $0.action = #selector(switchChanged(_:))
@@ -143,7 +141,7 @@ extension SettingsWindowController {
         themePopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
         proxyTypePopup.target = self
         proxyTypePopup.action = #selector(proxyFieldEdited)
-        proxyTypePopup.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        proxyTypePopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
         proxyHostField.target = self
         proxyHostField.action = #selector(proxyFieldEdited)
         proxyHostField.widthAnchor.constraint(equalToConstant: 160).isActive = true
@@ -152,6 +150,7 @@ extension SettingsWindowController {
         proxyPortField.action = #selector(proxyFieldEdited)
         proxyPortField.widthAnchor.constraint(equalToConstant: 64).isActive = true
         proxyPortField.placeholderString = "8080"
+        homeField.delegate = self
         homeField.target = self
         homeField.action = #selector(saveHomeURL)
         homeField.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -180,7 +179,16 @@ extension SettingsWindowController {
         homeColorWell.action = #selector(homeColorChanged)
         homeColorWell.widthAnchor.constraint(equalToConstant: 48).isActive = true
         homeColorWell.heightAnchor.constraint(equalToConstant: 26).isActive = true
-        proxyTypePopup.addItems(withTitles: [L("proxy.http"), L("proxy.socks5")])
+        proxyTypePopup.addItems(withTitles: [L("proxy.system"), L("proxy.http"), L("proxy.socks5")])
+        cacheCleanupPopup.addItems(withTitles: [
+            L("settings.cache_cleanup.never"),
+            L("settings.cache_cleanup.daily"),
+            L("settings.cache_cleanup.weekly"),
+            L("settings.cache_cleanup.monthly")
+        ])
+        cacheCleanupPopup.target = self
+        cacheCleanupPopup.action = #selector(cacheCleanupChanged)
+        cacheCleanupPopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
         icloudSwitch.isEnabled = false   // 需 CloudKit entitlements
     }
 
@@ -195,23 +203,15 @@ extension SettingsWindowController {
     func buildGeneralPane() -> NSView {
         wireSwitches()
 
-        let hotkeyChip = NSTextField(labelWithString: "⌃X")
-        hotkeyChip.wantsLayer = true
-        hotkeyChip.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
-        hotkeyChip.layer?.cornerRadius = Radius.control
-        hotkeyChip.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        hotkeyChip.alignment = .center
-        hotkeyChip.translatesAutoresizingMaskIntoConstraints = false
+        let hotkeyChip = actionButton("settings.configure_shortcuts", #selector(showShortcuts))
         hotkeyChip.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        hotkeyChip.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        hotkeyChip.toolTip = L("settings.hotkey_hint")
 
         let version = metaText("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1")")
 
         return paneColumn([
             sectionTitle("settings.sec.launch"),
             groupCard(rows: [
-                settingRow(labelKey: "settings.session", control: loginSwitch),
+                settingRow(labelKey: "settings.session", control: restoreSessionSwitch),
                 settingRow(labelKey: "settings.show_hide", control: hotkeyChip,
                            hint: L("settings.hotkey_hint")),
                 settingRow(labelKey: "settings.hover_open", control: hoverSwitch),
@@ -232,6 +232,8 @@ extension SettingsWindowController {
                 settingRow(labelKey: "settings.newtab_external", control: newTabExternalSwitch,
                            hint: L("settings.newtab_hint")),
                 settingRow(labelKey: "settings.newtab_bookmark", control: bookmarksNewTabSwitch),
+                settingRow(labelKey: "settings.bookmarks.delete_all",
+                           control: actionButton("settings.bookmarks.delete_all", #selector(deleteAllBookmarks))),
             ]),
             sectionTitle("settings.sec.update"),
             groupCard(rows: [
@@ -287,6 +289,10 @@ extension SettingsWindowController {
             groupCard(rows: [
                 settingRow(labelKey: "settings.adblock", control: adblockSwitch,
                            meta: metaText(L("settings.adblock.meta"))),
+                settingRow(labelKey: "settings.adblock.manage",
+                           control: actionButton("settings.adblock.manage_button",
+                                                 #selector(showAdblockManager)),
+                           hint: L("settings.adblock.manage_hint")),
             ]),
             sectionTitle("settings.sec.privacy"),
             groupCard(rows: [
@@ -298,8 +304,17 @@ extension SettingsWindowController {
                            control: actionButton("settings.clear_cache", #selector(clearCacheOnly))),
                 settingRow(labelKey: "settings.data",
                            control: actionButton("settings.clear", #selector(clearBrowsingData))),
+                settingRow(labelKey: "site_data.manage",
+                           control: actionButton("site_data.manage", #selector(manageWebsiteData)),
+                           hint: L("site_data.manage_hint")),
                 settingRow(labelKey: "settings.autoclear", control: autoClearSwitch),
+                settingRow(labelKey: "settings.clear_on_quit", control: clearCacheOnQuitSwitch),
+                settingRow(labelKey: "settings.periodic_cleanup", control: cacheCleanupPopup),
                 settingRow(labelKey: "settings.autodestroy", control: autoDestroySwitch),
+                settingRow(labelKey: "settings.external_apps",
+                           control: actionButton("settings.external_apps.manage",
+                                                 #selector(manageExternalAppPermissions)),
+                           hint: L("settings.external_apps.hint")),
             ]),
             sectionTitle("settings.sec.proxy"),
             groupCard(rows: [
@@ -308,7 +323,7 @@ extension SettingsWindowController {
                 settingRow(labelKey: "settings.proxy_addr",
                            control: NSStackView(views: [proxyHostField, proxyPortField])),
                 settingRow(labelKey: "settings.proxy_apply",
-                           control: actionButton("settings.proxy_apply", #selector(applyProxy)),
+                           control: actionButton("settings.proxy_action", #selector(applyProxy)),
                            meta: proxyStatusField),
             ]),
         ])
@@ -324,6 +339,9 @@ extension SettingsWindowController {
             groupCard(rows: [
                 settingRow(labelKey: "settings.inspector", control: inspectorSwitch,
                            hint: L("settings.inspector_hint")),
+                settingRow(labelKey: "settings.downloads",
+                           control: actionButton("settings.downloads.open", #selector(showDownloadManager)),
+                           hint: L("settings.downloads.hint")),
                 settingRow(labelKey: "settings.scripts",
                            control: actionButton("settings.scripts.open", #selector(openScriptEditor)),
                            hint: L("settings.scripts.hint")),

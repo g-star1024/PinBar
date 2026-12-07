@@ -194,6 +194,10 @@ final class HomeGridView: NSVisualEffectView {
     private let backgroundShade = NSView()
     private var homeLabelColor = NSColor.secondaryLabelColor
     private var homeTertiaryColor = NSColor.tertiaryLabelColor
+    private(set) var hasCustomBackground = false
+    private(set) var customBackgroundColor: NSColor?
+    private(set) var customBackgroundImage: NSImage?
+    private(set) var usesLightContent = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -295,8 +299,10 @@ final class HomeGridView: NSVisualEffectView {
     }
 
     private func applyBackground() {
-        var hasCustomBackground = false
-        var usesLightContent = false
+        hasCustomBackground = false
+        customBackgroundColor = nil
+        customBackgroundImage = nil
+        usesLightContent = false
         var hasImage = false
 
         switch Preferences.homeBackgroundMode {
@@ -307,6 +313,7 @@ final class HomeGridView: NSVisualEffectView {
                 backgroundView.layer?.backgroundColor = color.cgColor
                 backgroundView.layer?.contents = nil
                 hasCustomBackground = true
+                customBackgroundColor = color
                 usesLightContent = luminance < 0.52
             }
         case "image":
@@ -314,6 +321,7 @@ final class HomeGridView: NSVisualEffectView {
                 backgroundView.layer?.backgroundColor = NSColor.black.cgColor
                 backgroundView.layer?.contents = image
                 hasCustomBackground = true
+                customBackgroundImage = image
                 usesLightContent = true
                 hasImage = true
             }

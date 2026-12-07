@@ -59,23 +59,47 @@ extension BrowserViewController: NSMenuDelegate {
     }
 
     private func handleKey(_ event: NSEvent) -> NSEvent? {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return event }
+
+        // 普通 Esc 单独放行，不再被 Command 前置条件挡住。
+        if key == "\u{1B}" && flags.isEmpty {
+            // 正在编辑地址栏时先把 Esc 交给文本框，用于取消输入。
+            if !toolbar.isEditingURL { onClose?(); return nil }
+            return event
+        }
+        if key == "\t" && (flags == [.control] || flags == [.control, .shift]) {
+            if flags.contains(.shift) { selectPreviousTab() } else { selectNextTab() }
+            return nil
+        }
+        if key == "n" && flags == [.command, .option] {
+            newInternalTab()
+            return nil
+        }
+
         let hasCmd = flags.contains(.command)
         let hasShift = flags.contains(.shift)
         guard hasCmd, flags.isSubset(of: [.command, .shift]) else { return event }
-        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return event }
+
+        if let number = Int(key), (1...9).contains(number), !hasShift {
+            selectTab(at: number - 1)
+            return nil
+        }
 
         switch (key, hasShift) {
         case ("r", false): reloadCurrentPage()
         case ("r", true): reloadWithClearedCache()
-        case ("=", false), ("+", true): zoomBy(1.25)
+        case ("=", false), ("+", _): zoomBy(1.25)
         case ("-", false): zoomBy(1 / 1.25)
         case ("0", false): resetZoom()
         case ("\u{F702}", false), ("[", false): webView.goBack()
         case ("\u{F703}", false), ("]", false): webView.goForward()
+        case ("[", true), ("{", true): selectPreviousTab()
+        case ("]", true), ("}", true): selectNextTab()
         case ("n", false): newTab()
         case ("w", true): closeTab(currentTabIndex)
         case ("b", true): toggleURLBar()
+        case ("l", false): toolbar.focusAddressBar(); return nil
         case ("p", true): performPinToggle()
         case ("d", true): onDetachToggle?()
         case ("m", true): menuMuteMedia()
@@ -91,7 +115,7 @@ extension BrowserViewController: NSMenuDelegate {
 
     private func zoomBy(_ factor: Double) {
         let next = min(max(webView.pageZoom * factor, 0.5), 3.0)
-        if let host = webView.url?.host {
+        if let host = currentSiteHost {
             SiteOverrides.setZoom(next, host: host)
         } else {
             Preferences.set(next, for: .zoomLevel)
@@ -100,7 +124,7 @@ extension BrowserViewController: NSMenuDelegate {
     }
 
     private func resetZoom() {
-        if let host = webView.url?.host {
+        if let host = currentSiteHost {
             SiteOverrides.setZoom(nil, host: host)
             webView.pageZoom = Preferences.zoomLevel
         } else {
@@ -119,7 +143,7 @@ extension BrowserViewController: NSMenuDelegate {
 
     /// 刷新 / 释放内存（对标 MenubarX：卸载页面后重载，回收 WebView 内存）
     @objc func menuReloadRelease() {
-        let currentURL = webView.url?.absoluteString == "about:blank" ? nil : webView.url?.absoluteString
+        let currentURL = effectiveCurrentURL?.absoluteString
         let tabURL = tabs.indices.contains(currentTabIndex) ? tabs[currentTabIndex].url : nil
         let url = currentURL ?? tabURL ?? Preferences.homeURL
         webView.loadHTMLString("<html><body></body></html>", baseURL: nil)
@@ -129,10 +153,7 @@ extension BrowserViewController: NSMenuDelegate {
     }
 
     private func performPinToggle() {
-        let pinned = !toolbar.isPinned
-        toolbar.setPinned(pinned)
-        Preferences.set(pinned, for: .pinned)
-        onPinToggle?(pinned)
+        togglePinned()
     }
 
     @objc func toggleURLBar() {
@@ -142,22 +163,18 @@ extension BrowserViewController: NSMenuDelegate {
     }
 
     @objc func openInSystemBrowser() {
-        if let url = webView.url {
+        if let url = effectiveCurrentURL {
             NSWorkspace.shared.open(url)
         }
     }
 
     /// 删除网站数据（对标 MenubarX：按当前站点 host 清数据）
     @objc func menuClearSiteData() {
-        guard let host = webView.url?.host else { return }
-        let store = WKWebsiteDataStore.default()
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        store.fetchDataRecords(ofTypes: types) { records in
-            let target = records.filter { record in
-                record.displayName.contains(host) || host.hasSuffix(record.displayName)
-            }
-            store.removeData(ofTypes: types, for: target) { }
-        }
+        guard let host = currentSiteHost else { return }
+        PrivacyDataManager.shared.clearSite(
+            host,
+            types: WKWebsiteDataStore.allWebsiteDataTypes()
+        )
     }
 
     // MARK: - 右键菜单（1:1 对齐 MenubarX chrome 菜单树）
@@ -205,6 +222,7 @@ extension BrowserViewController: NSMenuDelegate {
         menu.addItem(item(infoLine(), nil))
 
         // ② 用户代理 ›
+        refreshDeviceMenuState()
         let uaTitle = NSMenuItem(title: L("menu.user_agent"), action: nil, keyEquivalent: "")
         uaTitle.submenu = deviceMenu
         menu.addItem(uaTitle)
@@ -223,7 +241,7 @@ extension BrowserViewController: NSMenuDelegate {
         menu.addItem(sizeTitle)
 
         // ③b 本站设置 ›（P0：按站点覆盖 UA / 广告拦截）
-        if let host = webView.url?.host {
+        if let host = currentSiteHost {
             let siteTitle = NSMenuItem(title: L("menu.site"), action: nil, keyEquivalent: "")
             let siteMenu = NSMenu()
 
@@ -234,7 +252,8 @@ extension BrowserViewController: NSMenuDelegate {
             followUA.target = self
             followUA.tag = -1
             followUA.isEnabled = true
-            followUA.state = SiteOverrides.override(forHost: host)?.userAgent == nil ? .on : .off
+            let siteUA = SiteOverrides.override(forHost: host)
+            followUA.state = (siteUA?.userAgent == nil && siteUA?.forcesSafariUA != true) ? .on : .off
             uaSub.addItem(followUA)
             for (index, preset) in DevicePresets.all.enumerated() {
                 let it = NSMenuItem(title: preset.title,
@@ -242,7 +261,11 @@ extension BrowserViewController: NSMenuDelegate {
                 it.target = self
                 it.tag = index
                 it.isEnabled = true
-                it.state = SiteOverrides.override(forHost: host)?.userAgent == preset.userAgent ? .on : .off
+                if index == 0 {
+                    it.state = siteUA?.forcesSafariUA == true ? .on : .off
+                } else {
+                    it.state = siteUA?.userAgent == preset.userAgent ? .on : .off
+                }
                 uaSub.addItem(it)
             }
             uaItem.submenu = uaSub
@@ -264,6 +287,25 @@ extension BrowserViewController: NSMenuDelegate {
             adsItem.submenu = adsSub
             siteMenu.addItem(adsItem)
 
+            let openItem = NSMenuItem(title: L("menu.site_open_refresh"), action: nil, keyEquivalent: "")
+            let openSub = NSMenu()
+            let currentOpenMode = SiteOverrides.openReloadMode(forHost: host)
+            let modes: [(Int, String, OpenRefreshMode?)] = [
+                (0, "menu.site_open_default", nil),
+                (1, "menu.site_open_keep", .keep),
+                (2, "menu.site_open_reload", .reloadOnOpen),
+                (3, "menu.site_open_after_destroy", .reloadAfterDestroy)
+            ]
+            for (tag, key, mode) in modes {
+                let it = NSMenuItem(title: L(key), action: #selector(menuSiteOpenRefresh(_:)), keyEquivalent: "")
+                it.target = self
+                it.tag = tag
+                it.state = currentOpenMode == mode ? .on : .off
+                openSub.addItem(it)
+            }
+            openItem.submenu = openSub
+            siteMenu.addItem(openItem)
+
             siteTitle.submenu = siteMenu
             menu.addItem(siteTitle)
         }
@@ -278,8 +320,7 @@ extension BrowserViewController: NSMenuDelegate {
                                 isOn: Preferences.bool(.hideURLBar),
                                 selector: #selector(toggleURLBar)))
 
-        // ⑥ 透明度（滑块弹层）
-        menu.addItem(item("menu.opacity", #selector(showOpacitySlider)))
+        // 透明度入口固定在面板右上角，不再放入底栏菜单。
 
         // ⑦ 固定窗口（开关后置）
         menu.addItem(switchItem("toolbar.pin",
@@ -343,15 +384,19 @@ extension BrowserViewController: NSMenuDelegate {
         adMenu.addItem(switchItem("menu.adblock_enable",
                                   isOn: AdBlocker.shared.isEnabled,
                                   selector: #selector(menuToggleAdBlock)))
-        if let host = webView.url?.host {
+        if let host = currentSiteHost {
             adMenu.addItem(switchItem("menu.adblock_whitelist",
                                       isOn: AdBlocker.shared.isWhitelisted(host: host),
                                       selector: #selector(menuWhitelistCurrentSite)))
         }
+        adMenu.addItem(.separator())
+        adMenu.addItem(item("menu.adblock_pick_element", #selector(menuPickAdElement)))
+        adMenu.addItem(item("menu.adblock_manager", #selector(menuOpenAdblockManager)))
         adTitle.submenu = adMenu
         menu.addItem(adTitle)
 
-        // ⑬ 用户脚本
+        // ⑬ 下载与用户脚本
+        menu.addItem(item("menu.downloads", #selector(menuOpenDownloads)))
         menu.addItem(item("menu.scripts", #selector(menuOpenScriptEditor)))
 
         menu.addItem(.separator())
@@ -376,7 +421,7 @@ extension BrowserViewController: NSMenuDelegate {
     func infoLine() -> String {
         let size = "\(Int(view.bounds.width)) × \(Int(view.bounds.height))"
         let mode: String
-        switch effectiveUserAgent(forHost: webView.url?.host) {
+        switch effectiveUserAgent(forHost: currentSiteHost) {
         case nil: mode = L("mode.desktop")
         case let ua? where ua.contains("iPhone"): mode = "iPhone"
         case let ua? where ua.contains("iPad"): mode = "iPad"
@@ -398,34 +443,61 @@ extension BrowserViewController: NSMenuDelegate {
         ScriptEditorWindowController.shared.showEditor()
     }
 
+    @objc func menuOpenDownloads() {
+        DownloadManager.shared.showManager()
+    }
+
     /// 当前站点加入/移出广告白名单
     @objc func menuWhitelistCurrentSite() {
-        guard let host = webView.url?.host else { return }
+        guard let host = currentSiteHost else { return }
         AdBlocker.shared.toggleWhitelist(host)
         NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
     }
 
+    @objc func menuPickAdElement() {
+        webView.evaluateJavaScript(AdblockElementPicker.javaScript, completionHandler: nil)
+    }
+
+    @objc func menuOpenAdblockManager() {
+        SettingsWindowController.shared.showAdblockManager()
+    }
+
     /// 本站 UA 覆盖（tag -1 = 跟随全局）
     @objc func menuSiteUA(_ sender: NSMenuItem) {
-        guard let host = webView.url?.host else { return }
+        guard let host = currentSiteHost else { return }
         if sender.tag == -1 {
             SiteOverrides.clearUA(host: host)
-        } else if sender.tag >= 0, sender.tag < DevicePresets.all.count {
+        } else if sender.tag == 0 {
+            SiteOverrides.useSafariUA(host: host)
+        } else if sender.tag > 0, sender.tag < DevicePresets.all.count {
             SiteOverrides.setUA(DevicePresets.all[sender.tag].userAgent, host: host)
         }
         applySiteOverrides(forHost: host)
-        webView.reload()
+        updateDeviceIndicator(forHost: host)
+        reloadCurrentPage()
     }
 
     /// 本站广告拦截覆盖（tag 0 = 跟随全局 / 1 = 拦截 / 2 = 放行）
     @objc func menuSiteAds(_ sender: NSMenuItem) {
-        guard let host = webView.url?.host else { return }
+        guard let host = currentSiteHost else { return }
         switch sender.tag {
         case 1: SiteOverrides.setAds(true, host: host)
         case 2: SiteOverrides.setAds(false, host: host)
         default: SiteOverrides.clearAds(host: host)
         }
         rebuildWebView()
+    }
+
+    @objc func menuSiteOpenRefresh(_ sender: NSMenuItem) {
+        guard let host = currentSiteHost else { return }
+        let mode: OpenRefreshMode?
+        switch sender.tag {
+        case 1: mode = .keep
+        case 2: mode = .reloadOnOpen
+        case 3: mode = .reloadAfterDestroy
+        default: mode = nil
+        }
+        SiteOverrides.setOpenReloadMode(mode, host: host)
     }
 
     @objc func menuToggleCamera() {
@@ -438,7 +510,7 @@ extension BrowserViewController: NSMenuDelegate {
 
     @objc func menuSetSize(_ sender: NSMenuItem) {
         guard let size = sender.representedObject as? NSSize else { return }
-        onPanelResize?(size.width, size.height)
+        onPanelResize?(size.width, size.height, false)
     }
 
     // MARK: - 保留项（缩放/透明度三档/脚本/设置）
@@ -486,6 +558,23 @@ extension BrowserViewController: NSMenuDelegate {
                               action: #selector(tileOpen(_:)), keyEquivalent: "")
         open.target = self
         open.representedObject = bookmark.id.uuidString
+        let independent = NSMenuItem(title: L("menu.bookmark_open_panel"),
+                                     action: #selector(openInIndependentPanelFromMenu), keyEquivalent: "")
+        independent.target = self
+        independent.representedObject = bookmark.url
+        let internalTab = NSMenuItem(title: L("menu.bookmark_open_internal"),
+                                     action: #selector(openInInternalTabFromMenu), keyEquivalent: "")
+        internalTab.target = self
+        internalTab.representedObject = bookmark.url
+        let icon = NSMenuItem(title: L("menu.custom_icon"),
+                              action: #selector(chooseCustomBookmarkIcon(_:)), keyEquivalent: "")
+        icon.target = self
+        icon.representedObject = bookmark.id.uuidString
+        let resetIcon = NSMenuItem(title: L("menu.reset_icon"),
+                                   action: #selector(resetCustomBookmarkIcon(_:)), keyEquivalent: "")
+        resetIcon.target = self
+        resetIcon.representedObject = bookmark.id.uuidString
+        resetIcon.isEnabled = bookmark.customIconData != nil
         let pin = NSMenuItem(title: bookmark.pinnedToMenuBar ? L("menu.unpin") : L("menu.pin_menubar"),
                              action: #selector(tileTogglePin(_:)), keyEquivalent: "")
         pin.target = self
@@ -494,7 +583,7 @@ extension BrowserViewController: NSMenuDelegate {
                                 action: #selector(deleteBookmark(_:)), keyEquivalent: "")
         delete.target = self
         delete.representedObject = bookmark.id.uuidString
-        [open, pin, delete].forEach { menu.addItem($0) }
+        [open, independent, internalTab, icon, resetIcon, pin, delete].forEach { menu.addItem($0) }
         return menu
     }
 
@@ -512,6 +601,48 @@ extension BrowserViewController: NSMenuDelegate {
         guard let id = bookmarkID(from: sender),
               let bookmark = BookmarkManager.shared.bookmark(id: id) else { return }
         BookmarkManager.shared.setPinned(id: id, !bookmark.pinnedToMenuBar)
+    }
+
+    @objc func chooseCustomBookmarkIcon(_ sender: NSMenuItem) {
+        guard let id = bookmarkID(from: sender) else { return }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedFileTypes = NSImage.imageTypes
+        panel.message = L("menu.custom_icon")
+        guard panel.runModal() == .OK, let url = panel.url,
+              let image = NSImage(contentsOf: url), image.size.width > 0, image.size.height > 0,
+              let data = customIconPNGData(from: image) else {
+            if panel.url != nil { showToastMessage(L("menu.custom_icon_failed")) }
+            return
+        }
+        BookmarkManager.shared.setCustomIconData(data, id: id)
+    }
+
+    @objc func resetCustomBookmarkIcon(_ sender: NSMenuItem) {
+        guard let id = bookmarkID(from: sender) else { return }
+        BookmarkManager.shared.setCustomIconData(nil, id: id)
+    }
+
+    private func customIconPNGData(from image: NSImage) -> Data? {
+        let target = NSSize(width: 64, height: 64)
+        let resized = NSImage(size: target)
+        resized.lockFocus()
+        let aspect = image.size.width / max(image.size.height, 1)
+        var rect = NSRect(origin: .zero, size: target)
+        if aspect > 1 {
+            rect.size.height = target.height / aspect
+            rect.origin.y = (target.height - rect.height) / 2
+        } else if aspect < 1 {
+            rect.size.width = target.width * aspect
+            rect.origin.x = (target.width - rect.width) / 2
+        }
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+        resized.unlockFocus()
+        guard let tiff = resized.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
     }
 
     @objc func deleteBookmark(_ sender: NSMenuItem) {
@@ -536,13 +667,19 @@ extension BrowserViewController: NSMenuDelegate {
         let open = NSMenuItem(title: L("menu.bookmark_open"),
                               action: #selector(builtinOpen(_:)), keyEquivalent: "")
         open.target = self; open.representedObject = payload
+        let independent = NSMenuItem(title: L("menu.bookmark_open_panel"),
+                                     action: #selector(openInIndependentPanelFromMenu), keyEquivalent: "")
+        independent.target = self; independent.representedObject = site.url
+        let internalTab = NSMenuItem(title: L("menu.bookmark_open_internal"),
+                                     action: #selector(openInInternalTabFromMenu), keyEquivalent: "")
+        internalTab.target = self; internalTab.representedObject = site.url
         let pin = NSMenuItem(title: L("menu.pin_menubar"),
                              action: #selector(builtinPinToMenuBar(_:)), keyEquivalent: "")
         pin.target = self; pin.representedObject = payload
         let add = NSMenuItem(title: L("nav.add_to_custom"),
                              action: #selector(builtinAddToCustom(_:)), keyEquivalent: "")
         add.target = self; add.representedObject = payload
-        [open, pin, add].forEach { menu.addItem($0) }
+        [open, independent, internalTab, pin, add].forEach { menu.addItem($0) }
         return menu
     }
 
@@ -568,9 +705,10 @@ extension BrowserViewController: NSMenuDelegate {
 
     /// 将当前浏览站点添加到首页「自定义」区
     @objc func menuAddCurrentToHome() {
-        guard let url = webView.url?.absoluteString, !url.isEmpty, url != "about:blank" else { return }
+        guard let pageURL = effectiveCurrentURL else { return }
+        let url = pageURL.absoluteString
         let title = (webView.title.flatMap { $0.isEmpty ? nil : $0 })
-            ?? (webView.url?.host ?? url)
+            ?? (pageURL.host ?? url)
         BookmarkManager.shared.add(title: title, url: url)
     }
 

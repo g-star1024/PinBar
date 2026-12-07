@@ -8,28 +8,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         ProxySettings.startMonitoring()
         PanelManager.shared.installAll()
+        _ = WebsitePermissionBridge.shared
         registerURLSchemeHandler()
         NotificationCenter.default.addObserver(
             forName: .pinbarOpenSettings, object: nil, queue: .main
         ) { _ in
             SettingsWindowController.shared.showSettings()
         }
-        // 全局快捷键 ⌃X：显示/隐藏面板（对标 MenubarX 显示/隐藏快捷键）
-        GlobalHotKey.onToggle = { [weak self] in
-            self?.toggleMainPanel()
-        }
-        GlobalHotKey.register()
+        // 可录制的全局/站点快捷键
+        ShortcutCenter.shared.registerAll()
         // 自动清缓存（对标 MenubarX v1.6.6）：启动时清理，保留 Cookie 登录态
         if Preferences.bool(.autoClearCache) {
-            WKWebsiteDataStore.default().removeData(
-                ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache],
-                modifiedSince: .distantPast) { }
+            PrivacyDataManager.shared.clearCache()
         }
+        PrivacyDataManager.shared.schedulePeriodicCleanup()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if didReplyToTerminateRequest {
+            return .terminateNow
+        }
+        if isClearingCacheOnQuit {
+            // 清理期间再次询问也必须继续等待同一轮清理，不能直接终止。
+            return .terminateLater
+        }
+        guard Preferences.bool(.clearCacheOnQuit) else {
+            return .terminateNow
+        }
+        isClearingCacheOnQuit = true
+        PrivacyDataManager.shared.clearCache { [weak self] in
+            guard let self, self.isClearingCacheOnQuit,
+                  !self.didReplyToTerminateRequest else { return }
+            self.isClearingCacheOnQuit = false
+            self.didReplyToTerminateRequest = true
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         PanelManager.shared.uninstallAll()
     }
+
+    private var isClearingCacheOnQuit = false
+    private var didReplyToTerminateRequest = false
 
     // MARK: - URL Scheme（pinbar://open?url=...）
 
@@ -52,7 +74,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func toggleMainPanel() {
-        PanelManager.shared.mainPanel.toggleMainPanelFromHotKey()
-    }
 }

@@ -12,6 +12,7 @@ final class PanelManager {
     private var temporaryPanels: [UUID: StatusItemController] = [:]
     private var observer: NSObjectProtocol?
     private var faviconObserver: NSObjectProtocol?
+    private var preferencesImportObserver: NSObjectProtocol?
 
     private var allPanels: [StatusItemController] {
         var panels: [StatusItemController] = []
@@ -19,6 +20,24 @@ final class PanelManager {
         panels.append(contentsOf: sitePanels.values)
         panels.append(contentsOf: temporaryPanels.values)
         return panels
+    }
+
+    func notificationSource(for webView: AnyObject) -> (panelID: String, tabID: UUID?)? {
+        for panel in allPanels {
+            if let source = panel.notificationSource(for: webView) {
+                return source
+            }
+        }
+        return nil
+    }
+
+    @discardableResult
+    func presentNotificationPanel(identifier: String, tabID: UUID?) -> Bool {
+        guard let panel = allPanels.first(where: { $0.notificationPanelID == identifier }) else {
+            return false
+        }
+        panel.presentFromNotification(tabID: tabID)
+        return true
     }
 
     func installAll() {
@@ -41,6 +60,13 @@ final class PanelManager {
             guard let host = note.object as? String else { return }
             self?.allPanels.forEach { $0.refreshIcon(ifHost: host) }
         }
+
+        preferencesImportObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarPreferencesDidImport, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.applyPanelSize()
+            self?.applyHoverPreference()
+        }
     }
 
     func uninstallAll() {
@@ -49,11 +75,12 @@ final class PanelManager {
         sitePanels.removeAll()
         temporaryPanels.values.forEach { $0.uninstallAndClose() }
         temporaryPanels.removeAll()
-        [observer, faviconObserver].forEach { token in
+        [observer, faviconObserver, preferencesImportObserver].forEach { token in
             if let token { NotificationCenter.default.removeObserver(token) }
         }
         observer = nil
         faviconObserver = nil
+        preferencesImportObserver = nil
     }
 
     private func syncPinned() {
@@ -79,6 +106,18 @@ final class PanelManager {
 
     func applyHoverPreference() {
         allPanels.forEach { $0.applyHoverPreference() }
+    }
+
+    func performSiteHotkey(id: UUID) {
+        if let panel = sitePanels[id] {
+            panel.toggleMainPanelFromHotKey()
+            return
+        }
+        guard let bookmark = BookmarkManager.shared.bookmarks.first(where: { $0.id == id }) else {
+            return
+        }
+        addSitePanel(bookmark)
+        sitePanels[id]?.presentAfterCreation()
     }
 
     func openTemporaryPanel(url: String) {

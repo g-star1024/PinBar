@@ -2,10 +2,19 @@ import Foundation
 
 /// 按站点覆盖设置（P0）：每个 host 可覆盖 UA / 广告拦截开关 / 缩放；
 /// 未覆盖的字段沿用全局设置。存 UserDefaults JSON。
+enum OpenRefreshMode: String, Codable {
+    case keep
+    case reloadOnOpen
+    case reloadAfterDestroy
+}
+
 struct SiteOverride: Codable {
     var userAgent: String?
+    /// 与 nil 的“跟随全局”区分：显式使用 WKWebView 默认 Safari UA。
+    var forcesSafariUA: Bool?
     var blockAds: Bool?
     var zoom: Double?
+    var openRefreshMode: OpenRefreshMode?
     var enabled = true
 }
 
@@ -14,7 +23,7 @@ enum SiteOverrides {
     private static let key = "pinbar.siteOverrides"
     private static let defaults = UserDefaults.standard
 
-    private static var all: [String: SiteOverride] {
+    static var all: [String: SiteOverride] {
         get {
             guard let data = defaults.data(forKey: key),
                   let map = try? JSONDecoder().decode([String: SiteOverride].self, from: data)
@@ -26,8 +35,13 @@ enum SiteOverrides {
 
     static func override(forHost host: String?) -> SiteOverride? {
         guard let host else { return nil }
-        let value = all[host] ?? all[host.dropFirst(4).description]   // www. 归一
-        return value?.enabled == true ? value : nil
+        let normalized = host.lowercased()
+        let bare = normalized.hasPrefix("www.") ? String(normalized.dropFirst(4)) : normalized
+        let candidates = [normalized, bare, "www.\(bare)"]
+        for key in candidates {
+            if let value = all[key], value.enabled { return value }
+        }
+        return nil
     }
 
     static func set(_ value: SiteOverride?, forHost host: String) {
@@ -40,13 +54,25 @@ enum SiteOverrides {
 /// 让 KeyPath 写 nil 可用（UA/blockAds/zoom 都是 Optional 字段）
 extension SiteOverrides {
     static func clearUA(host: String) {
-        mutate(host) { $0.userAgent = nil }
+        mutate(host) {
+            $0.userAgent = nil
+            $0.forcesSafariUA = nil
+        }
     }
     static func clearAds(host: String) {
         mutate(host) { $0.blockAds = nil }
     }
     static func setUA(_ ua: String?, host: String) {
-        mutate(host) { $0.userAgent = ua }
+        mutate(host) {
+            $0.userAgent = ua
+            $0.forcesSafariUA = nil
+        }
+    }
+    static func useSafariUA(host: String) {
+        mutate(host) {
+            $0.userAgent = nil
+            $0.forcesSafariUA = true
+        }
     }
     static func setAds(_ block: Bool?, host: String) {
         mutate(host) { $0.blockAds = block }
@@ -54,11 +80,25 @@ extension SiteOverrides {
     static func setZoom(_ zoom: Double?, host: String) {
         mutate(host) { $0.zoom = zoom }
     }
+    static func replaceAll(_ overrides: [String: SiteOverride]) {
+        all = overrides
+    }
+    static func merge(_ overrides: [String: SiteOverride]) {
+        all = all.merging(overrides) { _, imported in imported }
+    }
+    static func openReloadMode(forHost host: String?) -> OpenRefreshMode? {
+        override(forHost: host)?.openRefreshMode
+    }
+    static func setOpenReloadMode(_ mode: OpenRefreshMode?, host: String) {
+        mutate(host) { $0.openRefreshMode = mode }
+    }
     private static func mutate(_ host: String, _ change: (inout SiteOverride) -> Void) {
         var map = all
         var value = map[host] ?? SiteOverride()
         change(&value)
-        let empty = value.userAgent == nil && value.blockAds == nil && value.zoom == nil
+        let empty = value.userAgent == nil && value.forcesSafariUA != true
+            && value.blockAds == nil && value.zoom == nil
+            && value.openRefreshMode == nil && value.enabled
         if empty { map.removeValue(forKey: host) } else { map[host] = value }
         all = map
     }

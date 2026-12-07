@@ -19,12 +19,16 @@ enum Preferences {
         case hoverToOpen = "pinbar.hoverToOpen"
         case darkMode = "pinbar.darkMode"
         case autoClearCache = "pinbar.autoClearCache"
+        case clearCacheOnQuit = "pinbar.clearCacheOnQuit"
+        case periodicCacheCleanupDays = "pinbar.periodicCacheCleanupDays"
         case autoDestroy = "pinbar.autoDestroy"
         case hideURLBar = "pinbar.hideURLBar"
         case permissionCamera = "pinbar.permissionCamera"
         case permissionMic = "pinbar.permissionMic"
         case quickSearchEngine = "pinbar.quickSearchEngine"
-        case openNewTabInBrowser = "pinbar.openNewTabInBrowser"
+        case openNewTabInPanel = "pinbar.openNewTabInPanel"
+        // 旧键 on 表示“交给默认浏览器”，与新键语义相反，仅在新键缺失时兼容读取。
+        case legacyOpenNewTabInBrowser = "pinbar.openNewTabInBrowser"
         case openBookmarksInNewTab = "pinbar.openBookmarksInNewTab"
         case iconRounded = "pinbar.iconRounded"
         case allowInspector = "pinbar.allowInspector"
@@ -65,9 +69,31 @@ enum Preferences {
         defaults.set(value, forKey: key.rawValue)
     }
 
+    static func integer(_ key: Key) -> Int {
+        defaults.integer(forKey: key.rawValue)
+    }
+
+    static func set(_ value: Int, for key: Key) {
+        defaults.set(value, forKey: key.rawValue)
+    }
+
     static var homeURL: String {
         get { string(.homeURL) ?? "https://www.google.com" }
         set { set(newValue, for: .homeURL) }
+    }
+
+    /// 网页新窗口默认交给独立菜单栏面板；旧版 on 表示外部浏览器，因此反向兼容。
+    static var openNewTabInPanel: Bool {
+        get {
+            if defaults.object(forKey: Key.openNewTabInPanel.rawValue) != nil {
+                return bool(.openNewTabInPanel)
+            }
+            if defaults.object(forKey: Key.legacyOpenNewTabInBrowser.rawValue) != nil {
+                return !bool(.legacyOpenNewTabInBrowser)
+            }
+            return true
+        }
+        set { set(newValue, for: .openNewTabInPanel) }
     }
 
     /// 网页内容透明度（0.3–1.0，未设置时默认 1）
@@ -142,7 +168,7 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.homeBackgroundImagePath.rawValue) }
     }
 
-    /// 隐私保护默认开启（指纹保护 + 跟踪参数清洗 + referrer 收敛）
+    /// 隐私保护默认开启（指纹保护 + 跟踪参数清洗 + 网页内 DNT）
     static var privacyProtectionEnabled: Bool {
         get {
             guard defaults.object(forKey: Key.privacyProtection.rawValue) != nil else { return true }

@@ -1,5 +1,4 @@
 import Cocoa
-import ServiceManagement
 import WebKit
 
 extension Notification.Name {
@@ -8,12 +7,12 @@ extension Notification.Name {
 }
 
 /// 设置窗口：左侧分类列表 + 右侧滚动内容，窗口标题跟随当前分栏
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, NSWindowDelegate {
 
     static let shared = SettingsWindowController()
 
     // 通用
-    let loginSwitch = NSSwitch()
+    let restoreSessionSwitch = NSSwitch()
     let hoverSwitch = NSSwitch()
     let homeField = NSTextField()
     let iconRoundedSwitch = NSSwitch()
@@ -29,6 +28,8 @@ final class SettingsWindowController: NSWindowController {
     // 高级
     let locationSwitch = NSSwitch()
     let autoClearSwitch = NSSwitch()
+    let clearCacheOnQuitSwitch = NSSwitch()
+    let cacheCleanupPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let autoDestroySwitch = NSSwitch()
     let darkModeSwitch = NSSwitch()
     // v0.3.0：外观主题 / 隐私 / 移动端优化 / 代理
@@ -70,6 +71,7 @@ final class SettingsWindowController: NSWindowController {
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 720, height: 480)
         super.init(window: window)
+        window.delegate = self
         buildChrome()
         selectTab("general")
         themeObserver = NotificationCenter.default.addObserver(
@@ -100,9 +102,8 @@ final class SettingsWindowController: NSWindowController {
     // MARK: - 左侧列表 + 右侧滚动内容
 
     private func buildChrome() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 780, height: 540))
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let container = DynamicColorView(frame: NSRect(x: 0, y: 0, width: 780, height: 540))
+        container.dynamicBackgroundColor = .windowBackgroundColor
 
         // 左侧 sidebar 使用系统材质，自动适配深浅色，避免半透明灰色叠成重底
         let sidebar = NSVisualEffectView()
@@ -128,9 +129,8 @@ final class SettingsWindowController: NSWindowController {
             sidebarButtons.append((def.id, row))
         }
 
-        let separator = NSView()
-        separator.wantsLayer = true
-        separator.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.28).cgColor
+        let separator = DynamicColorView()
+        separator.dynamicBackgroundColor = NSColor.separatorColor.withDynamicAlphaComponent(0.28)
         separator.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(separator)
 
@@ -225,12 +225,22 @@ final class SettingsWindowController: NSWindowController {
     private func sessionStateSync() {
         hoverSwitch.state = Preferences.bool(.hoverToOpen) ? .on : .off
         iconRoundedSwitch.state = Preferences.bool(.iconRounded) ? .on : .off
-        newTabExternalSwitch.state = Preferences.bool(.openNewTabInBrowser) ? .on : .off
+        newTabExternalSwitch.state = Preferences.openNewTabInPanel ? .on : .off
         bookmarksNewTabSwitch.state = Preferences.bool(.openBookmarksInNewTab) ? .on : .off
         adblockSwitch.state = AdBlocker.shared.isEnabled ? .on : .off
+        #if DEBUG
+        inspectorSwitch.isEnabled = true
         inspectorSwitch.state = Preferences.bool(.allowInspector) ? .on : .off
+        #else
+        inspectorSwitch.isEnabled = false
+        inspectorSwitch.state = .off
+        #endif
         locationSwitch.state = Preferences.bool(.locationOverride) ? .on : .off
         autoClearSwitch.state = Preferences.bool(.autoClearCache) ? .on : .off
+        clearCacheOnQuitSwitch.state = Preferences.bool(.clearCacheOnQuit) ? .on : .off
+        let cleanupDays = Preferences.integer(.periodicCacheCleanupDays)
+        let cleanupOptions = [0, 1, 7, 30]
+        cacheCleanupPopup.selectItem(at: cleanupOptions.firstIndex(of: cleanupDays) ?? 0)
         autoDestroySwitch.state = Preferences.bool(.autoDestroy) ? .on : .off
         darkModeSwitch.state = Preferences.bool(.darkMode) ? .on : .off
         // v0.3.0
@@ -241,9 +251,13 @@ final class SettingsWindowController: NSWindowController {
             $0.id == (Preferences.string(.themeID) ?? "indigo")
         } ?? 0))
         let proxy = ProxySettings.current
-        proxyTypePopup.selectItem(at: proxy.type == "socks5" ? 1 : 0)
+        let proxyMode = Preferences.bool(.proxyEnabled) ? (proxy.type == "socks5" ? 2 : 1) : 0
+        proxyTypePopup.selectItem(at: proxyMode)
+        updateProxyFieldStates()
         proxyHostField.stringValue = proxy.host
         proxyPortField.stringValue = proxy.port > 0 ? String(proxy.port) : ""
+        proxyStatusField.stringValue = proxy.enabled && !ProxySettings.supportsCustomWebProxy
+            ? L("proxy.err_requires_macos14") : ""
         homeField.stringValue = Preferences.homeURL
         homeBackgroundPopup.selectItem(at: homeBackgroundIndex())
         homeColorWell.color = Self.homeBackgroundColor()
@@ -251,13 +265,8 @@ final class SettingsWindowController: NSWindowController {
 
         searchPopup.selectItem(withTitle: searchEngineTitle())
         uaPopup.selectItem(at: uaIndex())
-        sizePopup.selectItem(at: sizeIndex())
-        if #available(macOS 13.0, *) {
-            loginSwitch.isEnabled = true
-            loginSwitch.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        } else {
-            loginSwitch.isEnabled = false
-        }
+        selectCurrentSize()
+        restoreSessionSwitch.state = Preferences.bool(.restoreLastSession) ? .on : .off
     }
 
     private func searchEngineTitle() -> String {
@@ -283,7 +292,22 @@ final class SettingsWindowController: NSWindowController {
         if let idx = sizes.firstIndex(where: {
             abs($0.1 - Preferences.panelWidth) < 1 && abs($0.2 - Preferences.panelHeight) < 1
         }) { return idx }
-        return 1
+        return -1
+    }
+
+    private func selectCurrentSize() {
+        if let index = sizePopup.menu?.items.firstIndex(where: { $0.tag == 9001 }) {
+            sizePopup.removeItem(at: index)
+        }
+        let index = sizeIndex()
+        guard index < 0 else {
+            sizePopup.selectItem(at: index)
+            return
+        }
+        let title = "\(Int(Preferences.panelWidth))×\(Int(Preferences.panelHeight))（\(L("settings.size.custom"))）"
+        sizePopup.addItem(withTitle: title)
+        sizePopup.lastItem?.tag = 9001
+        sizePopup.selectItem(at: sizePopup.numberOfItems - 1)
     }
 
     /// 与 MenubarX 设备矩阵一致（REA 提取的 8 档 UA）
@@ -308,7 +332,7 @@ final class SettingsWindowController: NSWindowController {
         case iconRoundedSwitch:
             Preferences.set(on, for: .iconRounded)
             NotificationCenter.default.post(name: .pinbarBookmarksChanged, object: nil)
-        case newTabExternalSwitch: Preferences.set(on, for: .openNewTabInBrowser)
+        case newTabExternalSwitch: Preferences.openNewTabInPanel = on
         case bookmarksNewTabSwitch: Preferences.set(on, for: .openBookmarksInNewTab)
         case adblockSwitch:
             AdBlocker.shared.isEnabled = on
@@ -320,6 +344,7 @@ final class SettingsWindowController: NSWindowController {
             Preferences.set(on, for: .locationOverride)
             notifyWebConfig()
         case autoClearSwitch: Preferences.set(on, for: .autoClearCache)
+        case clearCacheOnQuitSwitch: Preferences.set(on, for: .clearCacheOnQuit)
         case autoDestroySwitch: Preferences.set(on, for: .autoDestroy)
         case darkModeSwitch:
             Preferences.set(on, for: .darkMode)
@@ -333,7 +358,7 @@ final class SettingsWindowController: NSWindowController {
         case mobileOptSwitch:
             Preferences.mobileOptimizeEnabled = on
             notifyWebConfig()
-        case loginSwitch:
+        case restoreSessionSwitch:
             Preferences.set(on, for: .restoreLastSession)
         default: break
         }
@@ -341,11 +366,25 @@ final class SettingsWindowController: NSWindowController {
 
     @objc func saveHomeURL() {
         var value = homeField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        guard !value.isEmpty else {
+            homeField.stringValue = Preferences.homeURL
+            return
+        }
         if !(value.hasPrefix("http://") || value.hasPrefix("https://")) {
             value = "https://" + value
         }
+        guard let url = URL(string: value), url.host != nil else {
+            homeField.stringValue = Preferences.homeURL
+            return
+        }
+        value = url.absoluteString
         Preferences.set(value, for: .homeURL)
+        homeField.stringValue = value
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard let field = obj.object as? NSTextField, field === homeField else { return }
+        saveHomeURL()
     }
 
     @objc func searchChanged() {
@@ -362,10 +401,21 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc func sizeChanged() {
-        let option = Self.sizeOptions[sizePopup.indexOfSelectedItem]
+        let index = sizePopup.indexOfSelectedItem
+        guard Self.sizeOptions.indices.contains(index) else { return }
+        if let index = sizePopup.menu?.items.firstIndex(where: { $0.tag == 9001 }) {
+            sizePopup.removeItem(at: index)
+        }
+        let option = Self.sizeOptions[index]
         Preferences.panelWidth = option.1
         Preferences.panelHeight = option.2
         PanelManager.shared.applyPanelSize()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        window?.makeFirstResponder(nil)
+        saveHomeURL()
+        return true
     }
 
     /// v0.3.0：主题切换（accent 即时刷新，全窗口生效）
@@ -378,29 +428,26 @@ final class SettingsWindowController: NSWindowController {
     /// v0.3.0：代理表单修改 / 应用
     @objc func proxyFieldEdited() {
         proxyStatusField.stringValue = ""
+        updateProxyFieldStates()
+    }
+
+    private func updateProxyFieldStates() {
+        let customProxy = proxyTypePopup.indexOfSelectedItem > 0
+        proxyHostField.isEnabled = customProxy
+        proxyPortField.isEnabled = customProxy
     }
 
     @objc func applyProxy() {
+        let mode = proxyTypePopup.indexOfSelectedItem
         let config = ProxySettings.Config(
-            enabled: true,
-            type: proxyTypePopup.indexOfSelectedItem == 1 ? "socks5" : "http",
+            enabled: mode > 0,
+            type: mode == 2 ? "socks5" : "http",
             host: proxyHostField.stringValue.trimmingCharacters(in: .whitespaces),
             port: Int(proxyPortField.stringValue.trimmingCharacters(in: .whitespaces)) ?? 0)
-        // 再次点击 = 关闭自定义代理，恢复跟随系统代理
-        if Preferences.bool(.proxyEnabled) {
-            var off = config
-            off.enabled = false
-            if let err = ProxySettings.apply(off) {
-                proxyStatusField.stringValue = err
-            } else {
-                proxyStatusField.stringValue = L("proxy.status_off")
-            }
-            return
-        }
         if let err = ProxySettings.apply(config) {
             proxyStatusField.stringValue = err
         } else {
-            proxyStatusField.stringValue = L("proxy.status_on")
+            proxyStatusField.stringValue = L(mode == 0 ? "proxy.status_off" : "proxy.status_on")
         }
     }
 
@@ -411,6 +458,10 @@ final class SettingsWindowController: NSWindowController {
     /// 打开用户脚本编辑器（v2）
     @objc func openScriptEditor() {
         ScriptEditorWindowController.shared.showEditor()
+    }
+
+    @objc func showDownloadManager() {
+        DownloadManager.shared.showManager()
     }
 
     func homeBackgroundIndex() -> Int {
@@ -502,44 +553,20 @@ final class SettingsWindowController: NSWindowController {
 
     /// 配置导出（本站设置 + 脚本 + 白名单）
     @objc func exportConfig() {
-        guard let window else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "PinBar-config.json"
-        panel.beginSheetModal(for: window) { [weak self, weak window] response in
-            guard response == .OK, let url = panel.url, let window else { return }
-            do {
-                guard let data = ConfigTransfer.exportData() else {
-                    self?.presentMessage(L("settings.config_export_failed"), in: window)
-                    return
-                }
-                try data.write(to: url, options: .atomic)
-                self?.presentMessage(L("settings.config_exported"), in: window)
-            } catch {
-                self?.presentMessage(error.localizedDescription, in: window)
-            }
-        }
+        BackupManagerUI.presentExport()
     }
 
-    /// 配置导入
+    /// 配置导入：先选择文件，再勾选恢复类别。
     @objc func importConfig() {
-        guard let window else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
-        panel.beginSheetModal(for: window) { [weak self, weak window] response in
-            guard response == .OK, let url = panel.url, let window else { return }
-            do {
-                let data = try Data(contentsOf: url)
-                guard ConfigTransfer.importData(data) else {
-                    self?.presentMessage(L("settings.config_import_failed"), in: window)
-                    return
-                }
-                self?.presentMessage(L("settings.config_imported"), in: window)
-            } catch {
-                self?.presentMessage(error.localizedDescription, in: window)
-            }
+        guard let window else { return }
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let url = panel.url,
+                  let data = try? Data(contentsOf: url) else { return }
+            BackupManagerUI.presentImport(data: data)
         }
     }
 
@@ -600,16 +627,78 @@ final class SettingsWindowController: NSWindowController {
         alert.addButton(withTitle: L("dialog.cancel"))
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
-            let store = WKWebsiteDataStore.default()
-            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-                             modifiedSince: .distantPast) { }
+            PrivacyDataManager.shared.clearAllWebsiteData { [weak self] in
+                guard let self, let window = self.window else { return }
+                self.presentMessage(L("settings.data_cleared"), in: window)
+            }
+        }
+    }
+
+    @objc func deleteAllBookmarks() {
+        let alert = NSAlert()
+        alert.messageText = L("bookmarks.delete_all_confirm_title")
+        alert.informativeText = L("bookmarks.delete_all_confirm_message")
+        alert.alertStyle = .critical
+        alert.addButton(withTitle: L("bookmarks.delete_all_confirm"))
+        alert.addButton(withTitle: L("dialog.cancel"))
+        guard let window else {
+            if alert.runModal() == .alertFirstButtonReturn {
+                BookmarkManager.shared.removeAll()
+            }
+            return
+        }
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn {
+                BookmarkManager.shared.removeAll()
+            }
         }
     }
 
     @objc func clearCacheOnly() {
-        WKWebsiteDataStore.default().removeData(
-            ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache],
-            modifiedSince: .distantPast) { }
+        PrivacyDataManager.shared.clearCache { [weak self] in
+            guard let self, let window = self.window else { return }
+            self.presentMessage(L("settings.cache_cleared"), in: window)
+        }
+    }
+
+    @objc func cacheCleanupChanged() {
+        let options = [0, 1, 7, 30]
+        let index = cacheCleanupPopup.indexOfSelectedItem
+        guard options.indices.contains(index) else { return }
+        Preferences.set(options[index], for: .periodicCacheCleanupDays)
+        PrivacyDataManager.shared.schedulePeriodicCleanup()
+    }
+}
+
+/// 卡片、分隔线等使用 CALayer 背景的视图；在系统深浅色切换后重新解析动态颜色。
+final class DynamicColorView: NSView {
+    var dynamicBackgroundColor: NSColor? { didSet { updateColors() } }
+    var dynamicBorderColor: NSColor? { didSet { updateColors() } }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        layer?.backgroundColor = (dynamicBackgroundColor ?? .clear).resolvedCGColor(
+            for: effectiveAppearance
+        )
+        layer?.borderColor = dynamicBorderColor?.resolvedCGColor(for: effectiveAppearance)
     }
 }
 
@@ -670,14 +759,20 @@ final class SidebarRowView: NSControl {
         applyTheme()
     }
 
-    /// 主题切换后重绘选中态
+    /// 主题或系统外观切换后重绘选中态
     func applyTheme() {
-        layer?.backgroundColor = selected
-            ? ThemeManager.accent.withAlphaComponent(0.16).cgColor
-            : NSColor.clear.cgColor
+        let background = selected
+            ? ThemeManager.accent.withDynamicAlphaComponent(0.16)
+            : NSColor.clear
+        layer?.backgroundColor = background.resolvedCGColor(for: effectiveAppearance)
         icon.contentTintColor = selected ? ThemeManager.accent : .secondaryLabelColor
         label.textColor = selected ? ThemeManager.accent : .labelColor
         label.font = selected ? .systemFont(ofSize: 13, weight: .medium) : .systemFont(ofSize: 13)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyTheme()
     }
 
     override func mouseDown(with event: NSEvent) {

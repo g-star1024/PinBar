@@ -1,8 +1,8 @@
 import Cocoa
 
-/// 面板边缘拖拽改尺寸（对标 MenubarX PopoverResize）：
-/// 覆盖整个面板的透明视图，仅在右边缘、右下角和可见缩放手柄内参与命中，
-/// 悬浮显示缩放光标、拖动实时改 Popover 尺寸；其余区域的点击/滚动正常穿透到网页。
+/// 面板边缘拖拽改尺寸（对标 MenubarX）：
+/// 透明覆盖层仅在右边缘和右下角参与命中；右下角显示双向斜箭头，
+/// 按住后实时修改 Popover 尺寸，其余区域的点击/滚动正常交给网页和工具栏。
 final class PopoverResizeView: NSView {
 
     /// 拖拽回调（宽、高，未 clamp —— clamp 由调用方处理）
@@ -12,13 +12,18 @@ final class PopoverResizeView: NSView {
 
     /// 常驻控件不参与窗口边缘缩放，避免覆盖层截获按钮点击。
     weak var excludedView: NSView?
-    /// 可见的右下角手柄；即使它不在边缘窄条内，也必须接收拖拽。
-    weak var gripView: NSView?
+
+    /// 右下角最靠近边缘的按钮；其可见区域始终优先响应点击，不显示缩放光标。
+    weak var cornerControlView: NSView?
 
     /// Detach 后交给 NSWindow 原生缩放，此处停用
     var isActive = true {
         didSet {
-            if !isActive { activeEdges = [] }
+            if !isActive {
+                activeEdges = []
+                startMouse = nil
+                startSize = nil
+            }
             window?.invalidateCursorRects(for: self)
         }
     }
@@ -29,68 +34,78 @@ final class PopoverResizeView: NSView {
         static let bottom = Edges(rawValue: 1 << 1)
     }
 
-    private let band: CGFloat = 10        // v0.3.0：5 → 10pt，边缘更容易命中
+    private let band: CGFloat = 10
     private let corner: CGFloat = 20
     private var activeEdges: Edges = []
     private var startMouse: NSPoint?
     private var startSize: NSSize?
     /// Intel 稳定档拖拽节流（蓝图 §05）：每 2 帧更新一次
     private var lastDragTime: TimeInterval = 0
-    /// 角落专用对角光标（替代十字 crosshair，语义更清晰）
+    /// 右下角双向斜箭头，不使用 X 形图案。
     private static let diagonalCursor: NSCursor = {
         NSCursor(image: PopoverResizeView.diagonalImage(), hotSpot: NSPoint(x: 8, y: 8))
     }()
 
     private static func diagonalImage() -> NSImage {
-        let img = NSImage(size: NSSize(width: 16, height: 16))
-        img.lockFocus()
-        let p = NSBezierPath()
-        p.move(to: NSPoint(x: 3, y: 3));   p.line(to: NSPoint(x: 13, y: 13))
-        p.move(to: NSPoint(x: 13, y: 3));  p.line(to: NSPoint(x: 3, y: 13))
-        p.lineWidth = 1.6
+        let image = NSImage(size: NSSize(width: 16, height: 16))
+        image.lockFocus()
+        let path = NSBezierPath()
+        path.lineCapStyle = .square
+        path.lineJoinStyle = .miter
+        path.move(to: NSPoint(x: 3, y: 9))
+        path.line(to: NSPoint(x: 3, y: 13))
+        path.line(to: NSPoint(x: 7, y: 13))
+        path.move(to: NSPoint(x: 3, y: 13))
+        path.line(to: NSPoint(x: 13, y: 3))
+        path.move(to: NSPoint(x: 9, y: 3))
+        path.line(to: NSPoint(x: 13, y: 3))
+        path.line(to: NSPoint(x: 13, y: 7))
+        path.lineWidth = 2.4
         NSColor.white.setStroke()
-        p.stroke()
-        p.lineWidth = 0.8
+        path.stroke()
+        path.lineWidth = 1.2
         NSColor.black.setStroke()
-        p.stroke()
-        img.unlockFocus()
-        return img
+        path.stroke()
+        image.unlockFocus()
+        return image
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard isActive, !isHidden, let superview else { return nil }
+        guard isActive, !isHidden, superview != nil else { return nil }
         let local = convert(point, from: superview)
         guard bounds.contains(local) else { return nil }
         let active = edges(at: local)
+        guard !active.isEmpty else { return nil }
         if let excludedView {
-            let excludedPoint = excludedView.convert(point, from: superview)
+            let excludedPoint = convert(local, to: excludedView)
             if excludedView.bounds.contains(excludedPoint) {
-                // 工具栏默认不参与缩放，但最右下角保留完整的对角缩放热区。
-                return active == [.right, .bottom] ? self : nil
+                if let cornerControlView {
+                    let controlPoint = convert(local, to: cornerControlView)
+                    if cornerControlView.bounds.contains(controlPoint) {
+                        return nil
+                    }
+                }
+                // 工具栏默认不参与缩放，只保留最右下角的斜向缩放热区。
+                return active.contains([.right, .bottom]) ? self : nil
             }
         }
-        return active.isEmpty ? nil : self
-    }
-
-    /// 手柄的可命中区域：向左、右、上放宽，但不向下侵入工具栏按钮。
-    private var gripRect: NSRect? {
-        guard let gripView, !gripView.isHidden, !gripView.bounds.isEmpty else { return nil }
-        let base = gripView.convert(gripView.bounds, to: self)
-        guard !base.isEmpty else { return nil }
-        return NSRect(x: base.minX - 6,
-                      y: base.minY,
-                      width: base.width + 12,
-                      height: base.height + 6)
+        return self
     }
 
     private func edges(at point: NSPoint) -> Edges {
         var edges: Edges = []
-        if let gripRect, gripRect.contains(point) {
-            return [.right, .bottom]
-        }
         if point.x >= bounds.maxX - band { edges.insert(.right) }
         if point.y <= band { edges.insert(.bottom) }
-        // 右下角放大热区，方便命中
         if point.x >= bounds.maxX - corner && point.y <= corner {
             edges.formUnion([.right, .bottom])
         }
@@ -98,20 +113,62 @@ final class PopoverResizeView: NSView {
     }
 
     override func resetCursorRects() {
-        guard isActive else { return }
-        // 右下角用对角箭头光标（用户反馈：不要十字按钮/十字光标）
-        addCursorRect(NSRect(x: bounds.maxX - corner, y: 0,
-                             width: corner, height: corner),
-                      cursor: Self.diagonalCursor)
-        addCursorRect(NSRect(x: bounds.maxX - band, y: corner,
-                             width: band, height: max(bounds.height - corner, 0)),
-                      cursor: .resizeLeftRight)
-        addCursorRect(NSRect(x: 0, y: 0,
-                             width: max(bounds.width - corner, 0), height: band),
-                      cursor: .resizeUpDown)
-        if let gripRect {
-            addCursorRect(gripRect, cursor: Self.diagonalCursor)
+        guard isActive, !bounds.isEmpty else { return }
+        let cornerRect = NSRect(x: bounds.maxX - corner, y: 0,
+                                width: corner, height: corner)
+        let controlRect: NSRect
+        if let cornerControlView {
+            controlRect = cornerControlView.convert(cornerControlView.bounds, to: self)
+        } else {
+            controlRect = .null
         }
+        for rect in Self.rects(cornerRect, subtracting: controlRect) {
+            addCursorRect(rect, cursor: Self.diagonalCursor)
+        }
+
+        let toolbarTop: CGFloat
+        if let excludedView {
+            toolbarTop = excludedView.convert(excludedView.bounds, to: self).maxY
+        } else {
+            toolbarTop = 0
+        }
+        let rightStart = max(corner, toolbarTop)
+        if rightStart < bounds.maxY {
+            addCursorRect(NSRect(x: bounds.maxX - band, y: rightStart,
+                                 width: band, height: bounds.maxY - rightStart),
+                          cursor: .resizeLeftRight)
+        }
+        // 底部工具栏覆盖整条底边时，只开放右下角，避免在按钮区域显示上下缩放光标。
+        if toolbarTop <= band {
+            addCursorRect(NSRect(x: 0, y: 0,
+                                 width: max(bounds.width - corner, 0), height: band),
+                          cursor: .resizeUpDown)
+        }
+    }
+
+    /// 从缩放热区中挖掉按钮 frame，避免在菜单按钮上显示缩放光标。
+    private static func rects(_ rect: NSRect, subtracting hole: NSRect) -> [NSRect] {
+        guard !hole.isEmpty, rect.intersects(hole) else { return [rect] }
+        let clipped = rect.intersection(hole)
+        guard !clipped.isNull, !clipped.isEmpty else { return [rect] }
+
+        var result: [NSRect] = []
+        func append(_ piece: NSRect) {
+            if piece.width > 0, piece.height > 0 { result.append(piece) }
+        }
+        append(NSRect(x: rect.minX, y: rect.minY,
+                      width: clipped.minX - rect.minX, height: rect.height))
+        append(NSRect(x: clipped.maxX, y: rect.minY,
+                      width: rect.maxX - clipped.maxX, height: rect.height))
+        append(NSRect(x: clipped.minX, y: rect.minY,
+                      width: clipped.width, height: clipped.minY - rect.minY))
+        append(NSRect(x: clipped.minX, y: clipped.maxY,
+                      width: clipped.width, height: rect.maxY - clipped.maxY))
+        return result
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -120,6 +177,7 @@ final class PopoverResizeView: NSView {
         guard isActive, !activeEdges.isEmpty else { return }
         startMouse = NSEvent.mouseLocation
         startSize = bounds.size
+        lastDragTime = 0
         super.mouseDown(with: event)
     }
 
@@ -143,7 +201,7 @@ final class PopoverResizeView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         if !activeEdges.isEmpty {
-            onResizing?(.zero, .zero)   // 通知隐藏 toast
+            onResizing?(.zero, .zero)
         }
         activeEdges = []
         startMouse = nil

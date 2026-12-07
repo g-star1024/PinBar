@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.0 — 2026-12-07
+
+### 新增 / Added
+- 下载管理器接入真实 WKDownload 流程，支持进度、历史、取消与重试；新增外部链接、网站权限、隐私数据清理和本地备份恢复。
+- Added a download manager with real WKDownload handling, progress, history, cancellation and retry, plus external-link policies, website permissions, privacy cleanup and local backup/restore.
+- 用户脚本支持 GM API、元数据编辑、站点匹配和 ZIP 导入；广告拦截新增规则订阅与页面元素选择；快捷键中心集中管理常用操作。
+- User scripts now support GM APIs, metadata editing, site matching and ZIP import; ad blocking adds rule subscriptions and element picking, while the shortcut center centralizes common actions.
+
+### 优化与修复 / Improved & Fixed
+- 透明度入口移至面板右上角并使用竖向滑块；改进深色底栏、图标、边距、主题适配、右下角缩放和实时尺寸提示。
+- Moved opacity controls to the top-right corner with a vertical slider; improved the dark toolbar, icons, margins, themes, bottom-right resizing and live size feedback.
+- 修复下载回调、错误页地址、主页地址同步、导航状态、设备模拟、代理设置和多项偏好持久化问题。
+- Fixed download callbacks, error-page URLs, home URL synchronization, navigation state, device simulation, proxy settings and multiple preference persistence issues.
+
+---
+
 ## v0.3.4 — 2026-12-06
 
 ### 修复 / Fixed

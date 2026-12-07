@@ -39,7 +39,7 @@ enum Spacing {
 }
 
 enum Metrics {
-    static let toolbarHeight: CGFloat = 38
+    static let toolbarHeight: CGFloat = 27
     static let tabbarHeight: CGFloat = 28
     static let progressHeight: CGFloat = 2
     static let panelMinWidth: CGFloat = 320

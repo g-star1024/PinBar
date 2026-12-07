@@ -19,6 +19,12 @@ enum ProxySettings {
 
     static let didChangeNotification = Notification.Name("pinbarProxySettingsChanged")
 
+    /// WKWebView 的按应用代理配置仅在 macOS 14+ 开放；旧系统只能跟随系统代理。
+    static var supportsCustomWebProxy: Bool {
+        if #available(macOS 14.0, *) { return true }
+        return false
+    }
+
     private static var dynamicStore: SCDynamicStore?
 
     static var current: Config {
@@ -39,6 +45,7 @@ enum ProxySettings {
                 return L("proxy.err_host")
             }
             guard (1...65535).contains(config.port) else { return L("proxy.err_port") }
+            guard supportsCustomWebProxy else { return L("proxy.err_requires_macos14") }
         }
         Preferences.set(config.enabled, for: .proxyEnabled)
         Preferences.set(config.type, for: .proxyType)

@@ -11,18 +11,22 @@ struct Bookmark: Codable, Identifiable, Equatable {
     var isBuiltin: Bool
     /// 钉到菜单栏成为独立图标（对标 MenubarX 多站点多图标）
     var pinnedToMenuBar: Bool
+    /// 用户选择的 64×64 PNG；为空时使用 favicon / 字母图标。
+    var customIconData: Data?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, url, isBuiltin, pinnedToMenuBar
+        case id, title, url, isBuiltin, pinnedToMenuBar, customIconData
     }
 
     init(id: UUID = UUID(), title: String, url: String,
-         isBuiltin: Bool = false, pinnedToMenuBar: Bool = false) {
+         isBuiltin: Bool = false, pinnedToMenuBar: Bool = false,
+         customIconData: Data? = nil) {
         self.id = id
         self.title = title
         self.url = url
         self.isBuiltin = isBuiltin
         self.pinnedToMenuBar = pinnedToMenuBar
+        self.customIconData = customIconData
     }
 
     /// 兼容旧版数据（无 pinnedToMenuBar 字段）
@@ -33,6 +37,7 @@ struct Bookmark: Codable, Identifiable, Equatable {
         url = try container.decode(String.self, forKey: .url)
         isBuiltin = try container.decodeIfPresent(Bool.self, forKey: .isBuiltin) ?? false
         pinnedToMenuBar = try container.decodeIfPresent(Bool.self, forKey: .pinnedToMenuBar) ?? false
+        customIconData = try container.decodeIfPresent(Data.self, forKey: .customIconData)
     }
 }
 
@@ -109,6 +114,28 @@ final class BookmarkManager {
         bookmarks.removeAll { $0.id == id }
         guard bookmarks.count != before else { return }
         save()
+        postChange()
+    }
+
+    func setCustomIconData(_ data: Data?, id: UUID) {
+        guard let index = bookmarks.firstIndex(where: { $0.id == id }) else { return }
+        bookmarks[index].customIconData = data
+        save()
+        postChange()
+    }
+
+    func removeAll() {
+        bookmarks.removeAll()
+        save()
+        UserDefaults.standard.set(true, forKey: seededKey)
+        postChange()
+    }
+
+    /// 备份恢复：保留导入顺序，并确保恢复后的钉选状态能重建菜单栏图标。
+    func replaceForBackup(_ newBookmarks: [Bookmark]) {
+        bookmarks = newBookmarks
+        save()
+        UserDefaults.standard.set(true, forKey: seededKey)
         postChange()
     }
 

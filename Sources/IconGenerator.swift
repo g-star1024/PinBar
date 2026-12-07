@@ -4,17 +4,46 @@ import Cocoa
 /// 命中缓存用真实 favicon（圆角裁切），否则字母徽章兜底并触发后台抓取。
 enum IconGenerator {
 
-    static func statusIcon(for bookmark: Bookmark) -> NSImage {
-        statusIcon(url: bookmark.url, title: bookmark.title)
+    static func statusIcon(for bookmark: Bookmark, badge: Int = 0) -> NSImage {
+        if let data = bookmark.customIconData, let image = NSImage(data: data) {
+            return applyingBadge(badge, to: roundedIcon(from: image, size: NSSize(width: 18, height: 18)))
+        }
+        return statusIcon(url: bookmark.url, title: bookmark.title, badge: badge)
     }
 
-    static func statusIcon(url urlString: String, title: String) -> NSImage {
+    static func statusIcon(url urlString: String, title: String, badge: Int = 0) -> NSImage {
+        let base: NSImage
         if let favicon = FaviconCache.shared.cached(for: urlString) {
-            return roundedIcon(from: favicon, size: NSSize(width: 18, height: 18))
+            base = roundedIcon(from: favicon, size: NSSize(width: 18, height: 18))
+        } else {
+            // 未命中：预热缓存，抓取完成后由 PanelManager 监听通知刷新图标
+            FaviconCache.shared.warm(urlString)
+            base = letterIcon(url: urlString, title: title)
         }
-        // 未命中：预热缓存，抓取完成后由 PanelManager 监听通知刷新图标
-        FaviconCache.shared.warm(urlString)
-        return letterIcon(url: urlString, title: title)
+        return applyingBadge(badge, to: base)
+    }
+
+    private static func applyingBadge(_ count: Int, to base: NSImage) -> NSImage {
+        guard count > 0 else { return base }
+        let size = NSSize(width: 23, height: 18)
+        let image = NSImage(size: size, flipped: false) { _ in
+            base.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18))
+            let text = count > 99 ? "99+" : "\(count)"
+            let badgeRect = NSRect(x: 12, y: 0, width: 11, height: 11)
+            NSColor.systemRed.setFill()
+            NSBezierPath(ovalIn: badgeRect).fill()
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: text.count > 2 ? 5.5 : 6.5, weight: .bold),
+                .foregroundColor: NSColor.white
+            ]
+            let textSize = text.size(withAttributes: attributes)
+            text.draw(at: NSPoint(x: badgeRect.midX - textSize.width / 2,
+                                  y: badgeRect.midY - textSize.height / 2),
+                      withAttributes: attributes)
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 
     /// 真实 favicon → 18×18 圆角图标（等比居中，超出部分裁切）

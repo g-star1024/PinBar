@@ -1,72 +1,52 @@
+import Foundation
 import WebKit
+import CryptoKit
 
-/// 用户脚本模型（对标 MenubarX ScriptModel：JS/CSS 各一段 + 独立开关）
-struct UserScript: Codable {
-    var id = UUID()
-    var name: String
-    var js: String = ""
-    var css: String = ""
-    var enabled = true
-    /// true = documentStart（页面开始前注入）；false = documentEnd
-    var runAtStart = false
-    /// host 通配模式（支持 *），空 = 所有站点。来源 @match/@include
-    var matchPatterns: [String] = []
-    /// 安装来源（greasyfork / openuserjs / 任意 user.js），用于更新检查
-    var sourceURL: String?
-    var installedAt = Date()
-    var updatedAt: Date?
-}
-
-/// 脚本仓库 v2（对标 MenubarX ScriptModel/EditScript）：
-/// - JSON 持久化（Application Support/PinBar/scripts.json）
-/// - URL 直接安装：greasyfork.org/.../scripts/{id} → update.greasyfork.org/{id}.user.js
-///   openuserjs.org/scripts/{a}/{b} → openuserjs.org/install/{a}/{b}.user.js
-/// - 元数据解析 @name/@match/@include/@run-at
-/// - 注入采用「运行时 host 自门控」包裹：一份 WebView 配置即可按站点生效
 final class ScriptStore {
-
     static let shared = ScriptStore()
     static let bridgeName = "pinbar"
+    static let configChangedNotification = Notification.Name("pinbar.webConfigChanged")
+    private static let assetWarningsKey = "pinbarAssetWarnings"
+    private static let assetFailuresKey = "pinbarAssetFailures"
 
     private(set) var scripts: [UserScript] = []
     private let fileURL: URL
-    private var session: URLSession
+    private let session: URLSession
+    private let maxScriptBytes = 5 * 1024 * 1024
+    private let maxRequireBytes = 1 * 1024 * 1024
+    private let maxResourceBytes = 2 * 1024 * 1024
+    private let maxAssetTotalBytes = 8 * 1024 * 1024
+    private let maxAssetCount = 20
 
     private init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PinBar", isDirectory: true)
-        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        fileURL = base.appendingPathComponent("scripts.json")
-        if let data = try? Data(contentsOf: fileURL),
-           let list = try? JSONDecoder().decode([UserScript].self, from: data) {
-            scripts = list
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let directory = support.appendingPathComponent("PinBar", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        fileURL = directory.appendingPathComponent("scripts.json")
+        let configuration = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 45
+        session = URLSession(configuration: configuration)
+        load()
+    }
+
+    // MARK: - Persistence
+
+    func load() {
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode([UserScript].self, from: data) else {
+            scripts = []
+            return
         }
-        let config = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
-        config.timeoutIntervalForRequest = 15
-        session = URLSession(configuration: config)
-        NotificationCenter.default.addObserver(
-            forName: ProxySettings.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            let config = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
-            config.timeoutIntervalForRequest = 15
-            self?.session = URLSession(configuration: config)
-        }
+        scripts = decoded
     }
 
     func save() {
-        if let data = try? JSONEncoder().encode(scripts) {
-            try? data.write(to: fileURL, options: .atomic)
-        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(scripts) else { return }
+        try? data.write(to: fileURL, options: .atomic)
     }
-
-    /// 整表替换（配置导入用）
-    func replaceScripts(_ list: [UserScript]) {
-        scripts = list
-        save()
-        NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
-    }
-
-    // MARK: - 增删改
 
     func upsert(_ script: UserScript) {
         if let index = scripts.firstIndex(where: { $0.id == script.id }) {
@@ -75,332 +55,685 @@ final class ScriptStore {
             scripts.append(script)
         }
         save()
-        NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
+        NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
+    }
+
+    func replaceScripts(_ newScripts: [UserScript]) {
+        let oldIDs = Set(scripts.map(\.id))
+        let newIDs = Set(newScripts.map(\.id))
+        for removedID in oldIDs.subtracting(newIDs) {
+            ScriptGM.shared.revokeConnectGrants(for: removedID)
+        }
+        scripts = newScripts
+        save()
+        NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
     }
 
     func remove(_ id: UUID) {
-        let oldCount = scripts.count
         scripts.removeAll { $0.id == id }
-        guard scripts.count != oldCount else { return }
+        ScriptGMStorage.shared.removeValues(for: id)
+        ScriptGM.shared.revokeConnectGrants(for: id)
         save()
-        NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
+        NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
     }
 
-    // MARK: - URL 安装 / 更新
+    // MARK: - Install
 
-    /// 支持直接 .user.js 地址，以及 GreasyFork / OpenUserJS / UserScript Zone 页面地址。
-    static func normalizeInstallURL(_ urlString: String) -> URL? {
-        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard var components = URLComponents(string: candidate),
-              let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = components.host?.lowercased(), !host.isEmpty else { return nil }
-        components.scheme = scheme
-
-        // 兼容旧版本错误保存的 update.www.greasyfork.org。
-        if host == "update.www.greasyfork.org" {
-            components.host = "update.greasyfork.org"
-        }
-        // OpenUserJS 页面路径可以直接、稳定地映射到安装路径。
-        if host == "openuserjs.org" || host == "www.openuserjs.org" {
-            let parts = components.path.split(separator: "/").map(String.init)
-            if parts.count >= 3, parts[0] == "scripts" {
-                components.host = "openuserjs.org"
-                components.path = "/install/\(parts[1])/\(parts[2]).user.js"
-                components.query = nil
-            }
-        }
-        return components.url
-    }
-
-    func install(from urlString: String,
-                 completion: @escaping (UserScript?, String?) -> Void) {
-        guard let url = Self.normalizeInstallURL(urlString) else {
-            completion(nil, "无效 URL")
+    func install(from urlString: String, completion: @escaping (UserScript?, String?) -> Void) {
+        guard let url = Self.normalizedHTTPURL(urlString) else {
+            completion(nil, scriptLocalized("script.install.invalidURL", fallback: "请输入有效的 http(s) 地址"))
             return
         }
-        fetchScriptSource(url) { [weak self] result in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                switch result {
-                case .failure(let error):
-                    completion(nil, error.message)
-                case .success(let source):
-                    let parsed = Self.parseMetadata(source)
-                    var script: UserScript
-                    if let existing = self.scripts.first(where: {
-                        $0.sourceURL == url.absoluteString
-                    }) {
-                        script = existing
-                        script.js = parsed.body
-                        script.css = ""
-                        script.name = parsed.meta["name"] ?? existing.name
-                        script.runAtStart = parsed.runAtStart
-                        script.matchPatterns = parsed.patterns
-                        script.updatedAt = Date()
-                    } else {
-                        script = UserScript(
-                            name: parsed.meta["name"] ?? url.host ?? "Script",
-                            js: parsed.body,
-                            css: "",
-                            runAtStart: parsed.runAtStart,
-                            matchPatterns: parsed.patterns,
-                            sourceURL: url.absoluteString)
-                    }
+
+        fetchUserScript(from: url, depth: 0) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let error):
+                completion(nil, error.localizedDescription)
+            case .success(let downloaded):
+                let parsed = ScriptMetadataParser.parse(downloaded.source)
+                let fallbackName = url.deletingPathExtension().lastPathComponent
+                let existing = self.scripts.first(where: {
+                    $0.sourceURL == url.absoluteString || $0.downloadURL == url.absoluteString
+                })
+                var script = existing ?? UserScript(name: fallbackName, sourceURL: url.absoluteString)
+                script.js = parsed.body
+                script.apply(parsed, baseURL: downloaded.finalURL, fallbackName: fallbackName)
+                if existing == nil {
+                    script.enabled = true
+                    script.installedAt = Date()
+                } else {
+                    script.updatedAt = Date()
+                }
+
+                self.fetchAssets(for: script, previous: existing) { requireAssets, resourceAssets, warnings, failedURLs in
+                    script.requireAssets = requireAssets
+                    script.resourceAssets = resourceAssets
+                    self.storeAssetFailures(failedURLs, into: &script)
                     self.upsert(script)
-                    completion(script, nil)
+                    let warning = warnings.isEmpty ? nil : warnings.joined(separator: "\n")
+                    completion(script, warning)
                 }
             }
         }
     }
 
-    /// 全部检查更新，返回实际更新数量与失败数量。
+    // MARK: - Updates
+
     func updateAll(completion: @escaping (Int, Int) -> Void) {
-        let pending = scripts.filter { $0.sourceURL != nil }
-        guard !pending.isEmpty else { completion(0, 0); return }
+        updateAllDetailed { updated, failed, _ in completion(updated, failed) }
+    }
+
+    func updateAllDetailed(completion: @escaping (Int, Int, [String]) -> Void) {
+        let pending = scripts.filter { $0.canUpdate }
+        guard !pending.isEmpty else {
+            completion(0, 0, [])
+            return
+        }
+
         let group = DispatchGroup()
         var updated = 0
         var failed = 0
-        let queue = DispatchQueue(label: "pinbar.script.update")
+        var warnings: [String] = []
+
         for script in pending {
-            guard let urlString = script.sourceURL, let url = Self.normalizeInstallURL(urlString) else {
-                failed += 1
+            group.enter()
+            checkUpdate(for: script) { result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .failure(let error):
+                        failed += 1
+                        warnings.append(scriptLocalizedFormat(
+                            "script.update.failed",
+                            fallback: "“%@”更新失败：%@",
+                            script.name, error.localizedDescription))
+                    case .success(let maybeUpdated):
+                        if var updatedScript = maybeUpdated,
+                           let index = self.scripts.firstIndex(where: { $0.id == updatedScript.id }) {
+                            if let assetWarnings = updatedScript.metadata.removeValue(forKey: Self.assetWarningsKey) {
+                                warnings.append(contentsOf: assetWarnings)
+                            }
+                            self.scripts[index] = updatedScript
+                            updated += 1
+                        }
+                    }
+                    group.leave()
+                }
+            }
+        }
+
+        group.notify(queue: .main) {
+            if updated > 0 {
+                self.save()
+                NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
+            }
+            completion(updated, failed, warnings)
+        }
+    }
+
+    private func checkUpdate(for original: UserScript,
+                             completion: @escaping (Result<UserScript?, Error>) -> Void) {
+        let sourceBase = URL(string: original.sourceURL ?? "")
+        guard let checkString = original.updateCheckURL,
+              let resolvedCheckString = UserScript.resolved(checkString, relativeTo: sourceBase),
+              let checkURL = Self.normalizedHTTPURL(resolvedCheckString) else {
+            completion(.failure(ScriptStoreError.invalidURL))
+            return
+        }
+
+        fetchUserScript(from: checkURL, depth: 0) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let checkDownloaded):
+                let remote = ScriptMetadataParser.parse(checkDownloaded.source)
+                if let comparison = UserScript.compareVersions(remote.meta["version"], original.version),
+                   comparison == .orderedAscending {
+                    completion(.success(nil))
+                    return
+                }
+                let bothVersionsPresent = original.version?.nonEmpty != nil && remote.meta["version"]?.nonEmpty != nil
+                let comparison = UserScript.compareVersions(remote.meta["version"], original.version)
+                if bothVersionsPresent, comparison == .orderedSame {
+                    guard self.needsAssetRepair(original) else {
+                        completion(.success(nil))
+                        return
+                    }
+                    self.repairAssets(for: original, completion: completion)
+                    return
+                }
+
+                let newer = comparison == .orderedDescending
+                let metadataOnly = remote.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let downloadString = remote.meta["downloadurl"]
+                    ?? original.downloadURL
+                    ?? (metadataOnly && newer ? original.sourceURL : nil)
+                let downloadURL = downloadString.flatMap { URL(string: $0, relativeTo: checkDownloaded.finalURL)?.absoluteURL }
+                if let downloadURL,
+                   (newer || metadataOnly),
+                   downloadURL.absoluteString != checkDownloaded.finalURL.absoluteString {
+                    self.fetchUserScript(from: downloadURL, depth: 0) { downloadResult in
+                        switch downloadResult {
+                        case .failure(let error): completion(.failure(error))
+                        case .success(let downloaded):
+                            self.finishUpdate(original: original,
+                                              source: downloaded.source,
+                                              finalURL: downloaded.finalURL,
+                                              completion: completion)
+                        }
+                    }
+                } else {
+                    if metadataOnly, !newer, downloadURL == nil {
+                        completion(.success(nil))
+                        return
+                    }
+                    if metadataOnly, !original.js.isEmpty, downloadURL == nil {
+                        completion(.failure(ScriptStoreError.metadataOnlyWithoutDownload))
+                        return
+                    }
+                    self.finishUpdate(original: original,
+                                      source: checkDownloaded.source,
+                                      finalURL: checkDownloaded.finalURL,
+                                      completion: completion)
+                }
+            }
+        }
+    }
+
+    private func finishUpdate(original: UserScript,
+                              source: String,
+                              finalURL: URL,
+                              completion: @escaping (Result<UserScript?, Error>) -> Void) {
+        let parsed = ScriptMetadataParser.parse(source)
+        if parsed.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !original.js.isEmpty {
+            completion(.failure(ScriptStoreError.emptyDownloadedScript))
+            return
+        }
+
+        var candidate = original
+        candidate.js = parsed.body
+        candidate.apply(parsed, baseURL: finalURL, fallbackName: original.name)
+        if candidate.sourceURL == nil { candidate.sourceURL = finalURL.absoluteString }
+        candidate.updatedAt = original.updatedAt
+
+        if candidate == original, !needsAssetRepair(original) {
+            completion(.success(nil))
+            return
+        }
+
+        fetchAssets(for: candidate, previous: original) { requireAssets, resourceAssets, warnings, failedURLs in
+            candidate.requireAssets = requireAssets
+            candidate.resourceAssets = resourceAssets
+            if warnings.isEmpty {
+                candidate.metadata.removeValue(forKey: Self.assetWarningsKey)
+            } else {
+                candidate.metadata[Self.assetWarningsKey] = warnings
+            }
+            self.storeAssetFailures(failedURLs, into: &candidate)
+            candidate.updatedAt = Date()
+            completion(.success(candidate))
+        }
+    }
+
+    private func repairAssets(for original: UserScript,
+                              completion: @escaping (Result<UserScript?, Error>) -> Void) {
+        var candidate = original
+        fetchAssets(for: original, previous: original, onlyMissing: true) {
+            requireAssets, resourceAssets, warnings, failedURLs in
+            candidate.requireAssets = requireAssets
+            candidate.resourceAssets = resourceAssets
+            if warnings.isEmpty {
+                candidate.metadata.removeValue(forKey: Self.assetWarningsKey)
+            } else {
+                candidate.metadata[Self.assetWarningsKey] = warnings
+            }
+            self.storeAssetFailures(failedURLs, into: &candidate)
+            completion(.success(candidate))
+        }
+    }
+
+    private func needsAssetRepair(_ script: UserScript) -> Bool {
+        let requires = Array(script.require.prefix(maxAssetCount))
+        let resources = Array(script.resource.prefix(maxAssetCount))
+        let declaredURLs = Set(requires + resources.map(\.url))
+        guard !declaredURLs.isEmpty else { return false }
+
+        let failedURLs = Set(script.metadata[Self.assetFailuresKey] ?? [])
+        if !failedURLs.isDisjoint(with: declaredURLs) { return true }
+        if let warnings = script.metadata[Self.assetWarningsKey], !warnings.isEmpty { return true }
+
+        for urlString in requires {
+            guard let asset = script.requireAssets.first(where: { $0.url == urlString }),
+                  Self.assetFileExists(scriptID: script.id, asset: asset) else { return true }
+        }
+        for resource in resources {
+            guard let asset = script.resourceAssets[resource.name],
+                  asset.url == resource.url,
+                  Self.assetFileExists(scriptID: script.id, asset: asset) else { return true }
+        }
+        return false
+    }
+
+    private func storeAssetFailures(_ failedURLs: [String], into script: inout UserScript) {
+        let uniqueURLs = Array(Set(failedURLs)).sorted()
+        if uniqueURLs.isEmpty {
+            script.metadata.removeValue(forKey: Self.assetFailuresKey)
+        } else {
+            script.metadata[Self.assetFailuresKey] = uniqueURLs
+        }
+    }
+
+    // MARK: - Dependencies
+
+    private func fetchAssets(for script: UserScript,
+                             previous: UserScript?,
+                             onlyMissing: Bool = false,
+                             completion: @escaping ([ScriptAsset], [String: ScriptAsset], [String], [String]) -> Void) {
+        let requires = Array(script.require.prefix(maxAssetCount))
+        let resources = Array(script.resource.prefix(maxAssetCount))
+        guard !requires.isEmpty || !resources.isEmpty else {
+            completion([], [:], [], [])
+            return
+        }
+
+        let group = DispatchGroup()
+        var requireByURL: [String: ScriptAsset] = [:]
+        var resourceByName: [String: ScriptAsset] = [:]
+        var warnings: [String] = []
+        var failedURLs: [String] = []
+        var totalBytes = 0
+        let previouslyFailedURLs = Set(previous?.metadata[Self.assetFailuresKey] ?? [])
+        let retryAllAfterWarning = onlyMissing
+            && !(previous?.metadata[Self.assetWarningsKey] ?? []).isEmpty
+
+        func canReuseCachedAsset(url: String, asset: ScriptAsset?) -> Bool {
+            guard onlyMissing,
+                  !retryAllAfterWarning,
+                  !previouslyFailedURLs.contains(url),
+                  let asset,
+                  Self.assetFileExists(scriptID: script.id, asset: asset) else { return false }
+            return true
+        }
+
+        func handleResult(url: String,
+                          result: Result<(Data, HTTPURLResponse?), Error>,
+                          maxBytes: Int,
+                          previousAsset: ScriptAsset?,
+                          assign: @escaping (ScriptAsset) -> Void) {
+            switch result {
+            case .success((let data, let response)):
+                guard data.count <= maxBytes else {
+                    warnings.append(scriptLocalizedFormat("script.asset.tooLarge", fallback: "依赖过大：%@", url))
+                    failedURLs.append(url)
+                    if let previousAsset { assign(previousAsset) }
+                    return
+                }
+                guard totalBytes + data.count <= maxAssetTotalBytes else {
+                    warnings.append(scriptLocalizedFormat("script.asset.totalLimit", fallback: "依赖总大小超限：%@", url))
+                    failedURLs.append(url)
+                    if let previousAsset { assign(previousAsset) }
+                    return
+                }
+                totalBytes += data.count
+                let fileName = Self.assetFileName(for: url)
+                if Self.writeAsset(data, scriptID: script.id, fileName: fileName) {
+                    let asset = ScriptAsset(url: url,
+                                            file: fileName,
+                                            mimeType: response?.mimeType)
+                    assign(asset)
+                } else {
+                    warnings.append(scriptLocalizedFormat("script.asset.writeFailed", fallback: "依赖缓存写入失败：%@", url))
+                    failedURLs.append(url)
+                    if let previousAsset { assign(previousAsset) }
+                }
+            case .failure(let error):
+                warnings.append(scriptLocalizedFormat(
+                    "script.asset.fetchFailed",
+                    fallback: "依赖下载失败：%@（%@）", url, error.localizedDescription))
+                failedURLs.append(url)
+                if let previousAsset { assign(previousAsset) }
+            }
+        }
+
+        for urlString in requires {
+            guard let url = Self.normalizedHTTPURL(urlString) else {
+                warnings.append(scriptLocalizedFormat("script.asset.invalid", fallback: "无效 @require：%@", urlString))
+                failedURLs.append(urlString)
+                continue
+            }
+            let previousAsset = previous?.requireAssets.first { $0.url == urlString }
+            if canReuseCachedAsset(url: urlString, asset: previousAsset) {
+                requireByURL[urlString] = previousAsset
                 continue
             }
             group.enter()
-            fetchScriptSource(url) { [weak self] result in
-                switch result {
-                case .failure:
-                    queue.sync { failed += 1 }
-                case .success(let source):
-                    let parsed = ScriptStore.parseMetadata(source)
-                    queue.sync {
-                        guard let self,
-                              let index = self.scripts.firstIndex(where: { $0.id == script.id }) else { return }
-                        let current = self.scripts[index]
-                        let name = parsed.meta["name"] ?? current.name
-                        guard current.js != parsed.body || current.name != name
-                                || current.runAtStart != parsed.runAtStart
-                                || current.matchPatterns != parsed.patterns else { return }
-                        self.scripts[index].js = parsed.body
-                        self.scripts[index].name = name
-                        self.scripts[index].runAtStart = parsed.runAtStart
-                        self.scripts[index].matchPatterns = parsed.patterns
-                        self.scripts[index].updatedAt = Date()
-                        updated += 1
-                    }
+            fetchData(from: url, maxBytes: maxRequireBytes) { result in
+                handleResult(url: urlString, result: result, maxBytes: self.maxRequireBytes,
+                             previousAsset: previousAsset) { asset in
+                    requireByURL[urlString] = asset
                 }
                 group.leave()
             }
         }
-        group.notify(queue: .main) { [weak self] in
-            if updated > 0 {
-                self?.save()
-                NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
-            }
-            completion(updated, failed)
-        }
-    }
 
-    /// 脚本拉取错误（Result 的 Failure 需 Error 类型）
-    enum FetchError: Error {
-        case downloadFailed
-        case notAScript
-        case httpStatus(Int)
-
-        var message: String {
-            switch self {
-            case .downloadFailed: return "下载失败，请检查网络与脚本地址"
-            case .notAScript: return "页面中未找到有效的 UserScript 安装链接或元数据"
-            case .httpStatus(let code): return "脚本下载失败（HTTP \(code)）"
+        for resource in resources {
+            guard let url = Self.normalizedHTTPURL(resource.url) else {
+                warnings.append(scriptLocalizedFormat("script.asset.invalidResource",
+                                                       fallback: "无效 @resource：%@", resource.url))
+                failedURLs.append(resource.url)
+                continue
             }
-        }
-    }
-
-    private static func isHTML(_ text: String) -> Bool {
-        let head = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500).lowercased()
-        return head.hasPrefix("<!doctype html") || head.hasPrefix("<html")
-    }
-
-    /// 从脚本详情页提取真实 .user.js 地址，优先官方更新/安装链接。
-    private static func installURL(in html: String, pageURL: URL) -> URL? {
-        let pattern = #"(?i)["']([^"']+\.user\.js(?:\?[^"']*)?)["']"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let range = NSRange(html.startIndex..., in: html)
-        var candidates: [URL] = []
-        for match in regex.matches(in: html, range: range) {
-            guard match.numberOfRanges > 1,
-                  let linkRange = Range(match.range(at: 1), in: html) else { continue }
-            let link = String(html[linkRange]).replacingOccurrences(of: "&amp;", with: "&")
-            guard let url = URL(string: link, relativeTo: pageURL)?.absoluteURL,
-                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                  url != pageURL, !candidates.contains(url) else { continue }
-            if url.host?.contains("update.greasyfork.org") == true
-                || url.host?.contains("update.sleazyfork.org") == true
-                || url.path.contains("/install/") {
-                return url
+            let previousAsset = previous?.resourceAssets[resource.name]
+            let matchingPreviousAsset = previousAsset?.url == resource.url ? previousAsset : nil
+            if canReuseCachedAsset(url: resource.url, asset: matchingPreviousAsset) {
+                resourceByName[resource.name] = matchingPreviousAsset
+                continue
             }
-            candidates.append(url)
-        }
-        return candidates.first
-    }
-
-    private func fetchScriptSource(_ url: URL, resolveHTML: Bool = true,
-                                   completion: @escaping (Result<String, FetchError>) -> Void) {
-        session.dataTask(with: url) { data, response, error in
-            guard error == nil, let data else {
-                completion(.failure(.downloadFailed))
-                return
-            }
-            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                completion(.failure(.httpStatus(http.statusCode)))
-                return
-            }
-            guard let text = String(data: data, encoding: .utf8)
-                    ?? String(data: data, encoding: .isoLatin1), !text.isEmpty else {
-                completion(.failure(.downloadFailed))
-                return
-            }
-            if Self.isHTML(text) {
-                let pageURL = response?.url ?? url
-                if resolveHTML, let installURL = Self.installURL(in: text, pageURL: pageURL) {
-                    self.fetchScriptSource(installURL, resolveHTML: false, completion: completion)
-                } else {
-                    completion(.failure(.notAScript))
+            group.enter()
+            fetchData(from: url, maxBytes: maxResourceBytes) { result in
+                handleResult(url: resource.url, result: result, maxBytes: self.maxResourceBytes,
+                             previousAsset: matchingPreviousAsset) { asset in
+                    resourceByName[resource.name] = asset
                 }
-                return
+                group.leave()
             }
-            guard text.contains("==UserScript==") else {
-                completion(.failure(.notAScript))
-                return
+        }
+
+        if script.require.count > maxAssetCount || script.resource.count > maxAssetCount {
+            warnings.append(scriptLocalized("script.asset.countLimit", fallback: "依赖数量超过 20，多余项目未下载"))
+        }
+
+        group.notify(queue: .main) {
+            var requireAssets: [ScriptAsset] = []
+            var seen = Set<String>()
+            for urlString in script.require where seen.insert(urlString).inserted {
+                if let asset = requireByURL[urlString] { requireAssets.append(asset) }
             }
-            completion(.success(text))
-        }.resume()
-    }
-
-    // MARK: - userscript 元数据解析
-
-    struct ParsedMeta {
-        var meta: [String: String]   // name / description 等单值键
-        var patterns: [String]
-        var runAtStart: Bool
-        var body: String
-    }
-
-    static func parseMetadata(_ source: String) -> ParsedMeta {
-        var meta: [String: String] = [:]
-        var patterns: [String] = []
-        var runAtStart = false
-        var body = source
-        var inBlock = false
-        var outLines: [String] = []
-        let blockKeys = ["match", "include"]
-
-        for line in source.components(separatedBy: .newlines) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("// ==UserScript==") { inBlock = true; continue }
-            if trimmed.hasPrefix("// ==/UserScript==") { inBlock = false; continue }
-            if inBlock, trimmed.hasPrefix("//") {
-                let content = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
-                guard content.hasPrefix("@") else { continue }
-                let body = content.dropFirst()
-                let spaceIndex = body.firstIndex(where: { $0 == " " || $0 == "\t" })
-                let key = String(body[body.startIndex..<(spaceIndex ?? body.endIndex)]).lowercased()
-                let value = spaceIndex.map {
-                    String(body[body.index(after: $0)...]).trimmingCharacters(in: .whitespaces)
-                } ?? ""
-                if blockKeys.contains(key), !value.isEmpty {
-                    patterns.append(value)
-                } else if key == "run-at" {
-                    runAtStart = value.contains("document-start")
-                } else if !value.isEmpty, meta[key] == nil {
-                    meta[key] = value
+            var resourceAssets: [String: ScriptAsset] = [:]
+            for resource in script.resource {
+                if let asset = resourceByName[resource.name] {
+                    resourceAssets[resource.name] = asset
                 }
-            } else if !inBlock {
-                outLines.append(line)
             }
+            completion(requireAssets, resourceAssets, warnings, failedURLs)
         }
-        body = outLines.joined(separator: "\n")
-        return ParsedMeta(meta: meta, patterns: patterns, runAtStart: runAtStart, body: body)
     }
 
-    /// host 通配（支持 *，可带 scheme 与 path，仅取 host 部分）→ JS 正则源
-    static func hostPatternRegex(_ pattern: String) -> String? {
-        var p = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
-        if p == "<all_urls>" { return "^.*$" }
-        if let range = p.range(of: "://") { p = String(p[range.upperBound...]) }
-        if let slash = p.firstIndex(of: "/") { p = String(p[..<slash]) }
-        let matchesRoot = p.hasPrefix("*.")
-        if matchesRoot { p = String(p.dropFirst(2)) }
-        guard !p.isEmpty else { return nil }
-        var escaped = ""
-        for character in p {
-            escaped += character == "*"
-                ? ".*"
-                : NSRegularExpression.escapedPattern(for: String(character))
+    private static func assetFileExists(scriptID: UUID, asset: ScriptAsset) -> Bool {
+        guard let url = assetURL(scriptID: scriptID, asset: asset) else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    private static func assetFileName(for url: String) -> String {
+        let digest = SHA256.hash(data: Data(url.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func assetDirectory(for scriptID: UUID) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("PinBar/script-assets/\(scriptID.uuidString)", isDirectory: true)
+    }
+
+    static func assetURL(scriptID: UUID, asset: ScriptAsset) -> URL? {
+        let name = asset.file
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"),
+              name == (name as NSString).lastPathComponent else { return nil }
+        return assetDirectory(for: scriptID).appendingPathComponent(name)
+    }
+
+    private static func assetURL(scriptID: UUID, fileName: String) -> URL? {
+        guard !fileName.isEmpty, !fileName.contains("/") else { return nil }
+        return assetDirectory(for: scriptID).appendingPathComponent(fileName)
+    }
+
+    private static func writeAsset(_ data: Data, scriptID: UUID, fileName: String) -> Bool {
+        let directory = assetDirectory(for: scriptID)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+            return true
+        } catch {
+            return false
         }
-        return "^" + (matchesRoot ? "(?:.+\\.)?" : "") + escaped + "$"
     }
 
-    // MARK: - 注入（运行时 host 自门控）
+    // MARK: - Injection
 
-    /// 生成门控守卫 JS：patterns 为 JS 正则源数组
-    private static func guardJS(patterns: [String]) -> String {
-        guard !patterns.isEmpty else { return "" }
-        let list = patterns.compactMap { hostPatternRegex($0) }
-            .map { $0.replacingOccurrences(of: "'", with: "\\'") }
-        let array = "[" + list.map { "'\($0)'" }.joined(separator: ", ") + "]"
-        // 有匹配规则但全部无效时禁止注入，不能退化为允许所有站点。
-        return "const patterns = \(array); const host = location.host; "
-            + "const ok = patterns.some(p => "
-            + "{ try { return new RegExp(p).test(host); } catch (e) { return false; } }); "
-            + "if (!ok) return; "
+    /// scripts.json 中的脚本优先；目录脚本只是本次注入的临时补充，绝不写回 scripts。
+    /// 完全相同的源码视为同一脚本，避免用户把同一文件同时放入目录和脚本库后执行两次。
+    var scriptsForInjection: [UserScript] {
+        let storedJS = Set(scripts.compactMap { $0.js.isEmpty ? nil : $0.js })
+        let storedCSS = Set(scripts.compactMap { $0.css.isEmpty ? nil : $0.css })
+        var seenIDs = Set(scripts.map(\.id))
+        let directoryScripts = ScriptManager.directoryScripts().filter { script in
+            guard seenIDs.insert(script.id).inserted else { return false }
+            if !script.js.isEmpty && storedJS.contains(script.js) { return false }
+            if !script.css.isEmpty && storedCSS.contains(script.css) { return false }
+            return true
+        }
+        return scripts + directoryScripts
     }
 
-    /// 构建全部生效的 WKUserScript（含文件夹遗留脚本）
+    func injectionScript(id: UUID) -> UserScript? {
+        if let script = scripts.first(where: { $0.id == id }) { return script }
+        return ScriptManager.directoryScripts().first(where: { $0.id == id })
+    }
+
     func injectedScripts() -> [WKUserScript] {
         var result: [WKUserScript] = []
-        for script in scripts where script.enabled {
-            if !script.js.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let safeName = script.name.replacingOccurrences(of: "'", with: "\\'")
-                let wrapped = "(() => { " + Self.guardJS(patterns: script.matchPatterns)
-                    + "try {\n" + script.js
-                    + "\n} catch (e) { window.webkit?.messageHandlers?.\(Self.bridgeName)?"
-                    + ".postMessage({ type: 'script-error', script: '" + safeName + "', "
-                    + "message: String(e) }); } })();"
-                result.append(WKUserScript(
-                    source: wrapped,
-                    injectionTime: script.runAtStart ? .atDocumentStart : .atDocumentEnd,
-                    forMainFrameOnly: false))
+        for script in scriptsForInjection where script.enabled {
+            let guardJS = ScriptMatching.guardJavaScript(
+                matchPatterns: script.matchPatterns,
+                includes: script.includePatterns,
+                excludeMatches: script.excludeMatchPatterns,
+                excludes: script.excludePatterns,
+                noframes: script.noframes)
+
+            var requireJS = ""
+            var seenRequireURLs = Set<String>()
+            for requiredURL in script.require where seenRequireURLs.insert(requiredURL).inserted {
+                guard let asset = script.requireAssets.first(where: { $0.url == requiredURL }),
+                      let url = Self.assetURL(scriptID: script.id, asset: asset),
+                      let source = try? String(contentsOf: url, encoding: .utf8) else {
+                    let message = scriptLocalizedFormat(
+                        "script.require.missing",
+                        fallback: "@require 缓存缺失或无法读取：%@", requiredURL)
+                    requireJS += "\nthrow new Error(\(Self.jsString(message)));\n"
+                    continue
+                }
+                requireJS += "\n;\n" + source
             }
-            if !script.css.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let escaped = script.css
-                    .replacingOccurrences(of: "\\", with: "\\\\")
-                    .replacingOccurrences(of: "`", with: "\\`")
-                    .replacingOccurrences(of: "$", with: "\\$")
-                let wrapped = "(() => { " + Self.guardJS(patterns: script.matchPatterns)
-                    + "const css = `\(escaped)`; const apply = () => { "
-                    + "const s = document.createElement('style'); s.textContent = css; "
-                    + "(document.head || document.documentElement).appendChild(s); }; "
-                    + "if (document.head) { apply(); } else { "
-                    + "document.addEventListener('DOMContentLoaded', apply, { once: true }); } })();"
-                result.append(WKUserScript(
-                    source: wrapped,
-                    injectionTime: .atDocumentEnd,
-                    forMainFrameOnly: true))
+
+            let bootstrap = ScriptGM.shared.bootstrapSource(for: script)
+            let source = """
+            (() => {
+            \(guardJS)
+            \(bootstrap)
+            try {
+            \(requireJS)
+            \(script.js)
+            } catch (error) {
+            console.error('[PinBar] userscript error:', error);
+            try {
+              window.webkit?.messageHandlers?.pinbar?.postMessage({
+                type: 'script-error', name: \(Self.jsString(script.name)),
+                message: String(error && error.message ? error.message : error)
+              });
+            } catch (_) {}
+            }
+            })();
+            """
+            result.append(WKUserScript(source: source,
+                                        injectionTime: script.runAtStart ? .atDocumentStart : .atDocumentEnd,
+                                        forMainFrameOnly: script.noframes,
+                                        in: ScriptGM.contentWorld(for: script.id)))
+
+            if !script.css.isEmpty {
+                let cssSource = """
+                (() => {
+                \(guardJS)
+                const style = document.createElement('style');
+                style.textContent = \(Self.jsString(script.css));
+                const parent = document.head || document.documentElement;
+                if (parent) parent.appendChild(style);
+                else document.addEventListener('DOMContentLoaded', () => {
+                  (document.head || document.documentElement).appendChild(style);
+                }, { once: true });
+                })();
+                """
+                result.append(WKUserScript(source: cssSource,
+                                            injectionTime: .atDocumentStart,
+                                            forMainFrameOnly: script.noframes,
+                                            in: ScriptGM.contentWorld(for: script.id)))
             }
         }
-        result.append(contentsOf: ScriptManager.userScripts())
         return result
+    }
+
+    static func parseMetadata(_ source: String) -> ScriptParsedMetadata {
+        ScriptMetadataParser.parse(source)
+    }
+
+    private static func jsString(_ value: String) -> String {
+        guard let data = try? JSONEncoder().encode(value),
+              let text = String(data: data, encoding: .utf8) else { return "\"\"" }
+        return text
+    }
+
+    // MARK: - Downloading
+
+    private struct DownloadedUserScript {
+        let source: String
+        let finalURL: URL
+    }
+
+    private func fetchUserScript(from url: URL,
+                                 depth: Int,
+                                 completion: @escaping (Result<DownloadedUserScript, Error>) -> Void) {
+        fetchData(from: url, maxBytes: maxScriptBytes) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success((let data, let response)):
+                let finalURL = response?.url ?? url
+                guard let source = String(data: data, encoding: .utf8)
+                        ?? String(data: data, encoding: .isoLatin1) else {
+                    completion(.failure(ScriptStoreError.invalidEncoding))
+                    return
+                }
+                if source.contains("==UserScript==") {
+                    completion(.success(DownloadedUserScript(source: source, finalURL: finalURL)))
+                    return
+                }
+                if depth == 0,
+                   let destination = Self.userScriptLink(inHTML: source, baseURL: finalURL) {
+                    self.fetchUserScript(from: destination, depth: depth + 1, completion: completion)
+                    return
+                }
+                completion(.failure(ScriptStoreError.notUserScript))
+            }
+        }
+    }
+
+    private func fetchData(from url: URL,
+                           maxBytes: Int,
+                           completion: @escaping (Result<(Data, HTTPURLResponse?), Error>) -> Void) {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) PinBar",
+                         forHTTPHeaderField: "User-Agent")
+        let task = session.dataTask(with: request) { data, response, error in
+            DispatchQueue.main.async {
+                if let error {
+                    completion(.failure(error))
+                    return
+                }
+                if let http = response as? HTTPURLResponse,
+                   !(200...299).contains(http.statusCode) {
+                    completion(.failure(ScriptStoreError.httpStatus(http.statusCode)))
+                    return
+                }
+                if let expected = response?.expectedContentLength, expected > maxBytes {
+                    completion(.failure(ScriptStoreError.tooLarge))
+                    return
+                }
+                let data = data ?? Data()
+                guard data.count <= maxBytes else {
+                    completion(.failure(ScriptStoreError.tooLarge))
+                    return
+                }
+                completion(.success((data, response as? HTTPURLResponse)))
+            }
+        }
+        task.resume()
+    }
+
+    private static func normalizedHTTPURL(_ value: String) -> URL? {
+        var raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.hasPrefix("greasyfork.org/") { raw = "https://" + raw }
+        guard var components = URLComponents(string: raw),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              components.host?.isEmpty == false else { return nil }
+
+        if components.host?.hasSuffix("greasyfork.org") == true,
+           components.path.contains("/scripts/"),
+           !components.path.hasSuffix(".user.js") {
+            components.path += ".user.js"
+        }
+        return components.url
+    }
+
+    private static func userScriptLink(inHTML html: String, baseURL: URL) -> URL? {
+        let pattern = #"href\s*=\s*["']([^"']+\.user\.js(?:\?[^"']*)?)["']"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return nil
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        guard let match = regex.firstMatch(in: html, options: [], range: range),
+              let linkRange = Range(match.range(at: 1), in: html) else { return nil }
+        let link = String(html[linkRange])
+        return URL(string: link, relativeTo: baseURL)?.absoluteURL
     }
 }
 
-/// WKScriptMessageHandler 弱引用盒：userContentController 持有 handler，
-/// 用它持有弱目标避免 controller→BrowserViewController 保留环
-final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+private enum ScriptStoreError: LocalizedError {
+    case invalidURL
+    case invalidEncoding
+    case notUserScript
+    case tooLarge
+    case httpStatus(Int)
+    case metadataOnlyWithoutDownload
+    case emptyDownloadedScript
 
-    weak var target: WKScriptMessageHandler?
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            return scriptLocalized("script.error.invalidURL", fallback: "无效的下载地址")
+        case .invalidEncoding:
+            return scriptLocalized("script.error.encoding", fallback: "脚本编码无法识别")
+        case .notUserScript:
+            return scriptLocalized("script.error.notUserScript", fallback: "下载内容不是用户脚本")
+        case .tooLarge:
+            return scriptLocalized("script.error.tooLarge", fallback: "下载内容超过大小限制")
+        case .httpStatus(let code):
+            return scriptLocalizedFormat("script.error.http", fallback: "HTTP \(code)", code)
+        case .metadataOnlyWithoutDownload:
+            return scriptLocalized("script.error.metadataOnly", fallback: "更新地址仅含元数据，但未提供 @downloadURL")
+        case .emptyDownloadedScript:
+            return scriptLocalized("script.error.empty", fallback: "更新内容没有脚本主体，已阻止覆盖")
+        }
+    }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var target: WKScriptMessageHandler?
 
     init(target: WKScriptMessageHandler) {
         self.target = target

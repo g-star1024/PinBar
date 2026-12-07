@@ -10,7 +10,7 @@ struct DevicePreset {
 
     let id: String
     let title: String
-    let symbol: String
+    let icon: PinBarIcon
     let group: Group
     let userAgent: String?
     let size: NSSize
@@ -45,27 +45,27 @@ enum DevicePresets {
 
     static let all: [DevicePreset] = [
         // 桌面端浏览器
-        DevicePreset(id: "desktop.safari", title: "Safari · macOS", symbol: "desktopcomputer",
+        DevicePreset(id: "desktop.safari", title: "Safari · macOS", icon: .desktop,
                      group: .desktop, userAgent: nil, size: NSSize(width: 420, height: 560)),
-        DevicePreset(id: "desktop.chrome", title: "Chrome · macOS", symbol: "desktopcomputer",
+        DevicePreset(id: "desktop.chrome", title: "Chrome · macOS", icon: .desktop,
                      group: .desktop, userAgent: mac, size: NSSize(width: 1024, height: 768)),
-        DevicePreset(id: "desktop.windows", title: "Chrome · Windows", symbol: "desktopcomputer",
+        DevicePreset(id: "desktop.windows", title: "Chrome · Windows", icon: .desktop,
                      group: .desktop, userAgent: windows, size: NSSize(width: 1024, height: 768)),
-        DevicePreset(id: "desktop.edge", title: "Edge · macOS", symbol: "desktopcomputer",
+        DevicePreset(id: "desktop.edge", title: "Edge · macOS", icon: .desktop,
                      group: .desktop, userAgent: edge, size: NSSize(width: 1024, height: 768)),
-        DevicePreset(id: "desktop.linux", title: "Chrome · Linux", symbol: "desktopcomputer",
+        DevicePreset(id: "desktop.linux", title: "Chrome · Linux", icon: .desktop,
                      group: .desktop, userAgent: linux, size: NSSize(width: 1024, height: 768)),
         // 手机
-        DevicePreset(id: "mobile.iphone", title: "iPhone 14 Pro Max", symbol: "iphone",
+        DevicePreset(id: "mobile.iphone", title: "iPhone 14 Pro Max", icon: .mobile,
                      group: .mobile, userAgent: iphone, size: NSSize(width: 430, height: 932)),
-        DevicePreset(id: "mobile.iphone_se", title: "iPhone SE", symbol: "iphone",
+        DevicePreset(id: "mobile.iphone_se", title: "iPhone SE", icon: .mobile,
                      group: .mobile, userAgent: iphone, size: NSSize(width: 375, height: 667)),
-        DevicePreset(id: "mobile.android", title: "Android · Chrome", symbol: "iphone",
+        DevicePreset(id: "mobile.android", title: "Android · Chrome", icon: .mobile,
                      group: .mobile, userAgent: android, size: NSSize(width: 412, height: 915)),
         // 平板 / 阅读器
-        DevicePreset(id: "tablet.ipad", title: "iPad mini", symbol: "ipad",
+        DevicePreset(id: "tablet.ipad", title: "iPad mini", icon: .tablet,
                      group: .tablet, userAgent: ipad, size: NSSize(width: 768, height: 1024)),
-        DevicePreset(id: "tablet.kindle", title: "Kindle", symbol: "book",
+        DevicePreset(id: "tablet.kindle", title: "Kindle", icon: .kindle,
                      group: .tablet, userAgent: kindle, size: NSSize(width: 600, height: 800))
     ]
 

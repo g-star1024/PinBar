@@ -68,3 +68,25 @@ enum ThemeManager {
         NotificationCenter.default.post(name: .pinbarThemeChanged, object: id)
     }
 }
+
+extension NSColor {
+    /// 保留动态系统色的外观 provider；直接 withAlphaComponent 会按当前外观固化。
+    func withDynamicAlphaComponent(_ alpha: CGFloat) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var resolved = self
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = self.withAlphaComponent(alpha)
+            }
+            return resolved
+        }
+    }
+
+    /// CGColor 不会跟随 NSColor 的动态 provider，需按视图当前外观解析后再交给 CALayer。
+    func resolvedCGColor(for appearance: NSAppearance) -> CGColor {
+        var result: CGColor?
+        appearance.performAsCurrentDrawingAppearance {
+            result = self.cgColor
+        }
+        return result ?? cgColor
+    }
+}

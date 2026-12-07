@@ -25,22 +25,50 @@ enum TweakJS {
     })();
     """
 
-    /// 地理位置模拟（对标 MenubarX location-override，固定坐标上海）
+    /// 站点授权后的固定坐标模拟；不提供真实定位或完整系统地理定位授权。
     static let locationOverride = """
     (() => {
-      const pos = {
+      if (!navigator.geolocation) return;
+      let nextWatchID = 0;
+      const activeWatches = new Set();
+      const position = () => ({
         coords: { latitude: 31.2304, longitude: 121.4737, accuracy: 30,
                   altitude: null, altitudeAccuracy: null, heading: null, speed: null },
         timestamp: Date.now()
+      });
+      const denied = error => {
+        if (typeof error !== 'function') return;
+        setTimeout(() => error({
+          code: 1, message: 'User denied Geolocation',
+          PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3
+        }), 0);
       };
-      navigator.geolocation.getCurrentPosition = (success, error, options) => {
-        setTimeout(() => success(pos), 0);
+      const locate = (success, error, isActive) => {
+        const deliver = allowed => {
+          if (!allowed) { denied(error); return; }
+          setTimeout(() => {
+            if (isActive && !isActive()) return;
+            if (typeof success === 'function') success(position());
+          }, 0);
+        };
+        if (typeof window.__pinbarWebsitePermissionRequest === 'function') {
+          window.__pinbarWebsitePermissionRequest('location', decision => {
+            deliver(decision === 'granted');
+          });
+        } else {
+          deliver(true);
+        }
       };
-      navigator.geolocation.watchPosition = (success, error, options) => {
-        setTimeout(() => success(pos), 0);
-        return 1;
+      navigator.geolocation.getCurrentPosition = (success, error) => {
+        locate(success, error, null);
       };
-      navigator.geolocation.clearWatch = () => {};
+      navigator.geolocation.watchPosition = (success, error) => {
+        const id = ++nextWatchID;
+        activeWatches.add(id);
+        locate(success, error, () => activeWatches.has(id));
+        return id;
+      };
+      navigator.geolocation.clearWatch = id => { activeWatches.delete(id); };
     })();
     """
 
@@ -149,6 +177,111 @@ enum TweakJS {
       narrowQuery.addEventListener('change', update);
       document.addEventListener('DOMContentLoaded', update, { once: true });
       update();
+    })();
+    """
+
+    /// 移动 UA 下的基础触摸事件桥：把鼠标按下/拖动/抬起转成 touchstart/move/end。
+    /// 注意：JS 合成事件不能驱动系统级惯性滚动或多点触控，这里只覆盖常见单击/滑动监听。
+    static let mobileTouch = """
+    (() => {
+      if (window.__pinbarMobileTouch) return;
+      if (!/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent)) return;
+      window.__pinbarMobileTouch = true;
+      try {
+        Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
+          configurable: true, get: () => 5
+        });
+      } catch (_) {}
+      try {
+        if (!('ontouchstart' in window)) {
+          Object.defineProperty(window, 'ontouchstart', {
+            configurable: true, writable: true, value: null
+          });
+        }
+      } catch (_) {}
+
+      let active = null;
+      let blockClick = false;
+
+      const makeTouch = (target, event) => {
+        const init = {
+          identifier: 1, target: target,
+          clientX: event.clientX, clientY: event.clientY,
+          screenX: event.screenX, screenY: event.screenY,
+          pageX: event.clientX + window.scrollX,
+          pageY: event.clientY + window.scrollY,
+          radiusX: 1, radiusY: 1, force: 1
+        };
+        if (window.Touch) {
+          try { return new Touch(init); } catch (_) {}
+        }
+        return init;
+      };
+
+      const dispatchTouch = (type, target, touch, touching) => {
+        const list = touching ? [touch] : [];
+        let event;
+        try {
+          event = new TouchEvent(type, {
+            bubbles: true, cancelable: true, composed: true,
+            touches: list, targetTouches: list, changedTouches: [touch]
+          });
+        } catch (_) {
+          event = new Event(type, { bubbles: true, cancelable: true });
+        }
+        if (!('touches' in event)) {
+          try {
+            Object.defineProperties(event, {
+              touches: { value: list },
+              targetTouches: { value: list },
+              changedTouches: { value: [touch] }
+            });
+          } catch (_) {}
+        }
+        target.dispatchEvent(event);
+        return event;
+      };
+
+      const cancelMouse = (original, touchEvent) => {
+        if (!touchEvent.defaultPrevented) return;
+        original.preventDefault();
+        original.stopPropagation();
+        blockClick = true;
+      };
+
+      document.addEventListener('mousedown', event => {
+        if (event.button !== 0 || active) return;
+        active = { target: event.target };
+        const touch = makeTouch(event.target, event);
+        const touchEvent = dispatchTouch('touchstart', event.target, touch, true);
+        cancelMouse(event, touchEvent);
+      }, true);
+
+      document.addEventListener('mousemove', event => {
+        if (!active) return;
+        const touch = makeTouch(active.target, event);
+        const touchEvent = dispatchTouch('touchmove', active.target, touch, true);
+        cancelMouse(event, touchEvent);
+      }, true);
+
+      const finish = (event, cancelled) => {
+        if (!active) return;
+        const touch = makeTouch(active.target, event);
+        const touchEvent = dispatchTouch(cancelled ? 'touchcancel' : 'touchend',
+                                         active.target, touch, false);
+        cancelMouse(event, touchEvent);
+        active = null;
+        window.setTimeout(() => { blockClick = false; }, 0);
+      };
+      document.addEventListener('mouseup', event => finish(event, false), true);
+      window.addEventListener('blur', event => finish(event, true), true);
+
+      document.addEventListener('click', event => {
+        if (!blockClick) return;
+        event.preventDefault();
+        event.stopPropagation();
+        blockClick = false;
+      }, true);
     })();
     """
 }
