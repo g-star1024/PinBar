@@ -158,8 +158,19 @@ extension BrowserViewController: NSMenuDelegate {
 
     @objc func toggleURLBar() {
         let next = !Preferences.bool(.hideURLBar)
+        let oldFrame = view.window?.frame
+        let oldSize = view.bounds.size
         Preferences.set(next, for: .hideURLBar)
         toolbar.setURLBarHidden(next)
+        toolbar.layoutSubtreeIfNeeded()
+
+        // 隐藏地址栏只改变工具栏内部布局，不能让 fitting size 顺手改掉面板尺寸。
+        if !isDetached {
+            onPanelResize?(oldSize.width, oldSize.height, false)
+        }
+        if let oldFrame {
+            view.window?.setFrame(oldFrame, display: true, animate: false)
+        }
     }
 
     @objc func openInSystemBrowser() {
@@ -320,7 +331,7 @@ extension BrowserViewController: NSMenuDelegate {
                                 isOn: Preferences.bool(.hideURLBar),
                                 selector: #selector(toggleURLBar)))
 
-        // 透明度入口固定在面板右上角，不再放入底栏菜单。
+        menu.addItem(item("menu.opacity", #selector(showOpacitySlider)))
 
         // ⑦ 固定窗口（开关后置）
         menu.addItem(switchItem("toolbar.pin",
@@ -415,6 +426,9 @@ extension BrowserViewController: NSMenuDelegate {
         // ⑰ 在浏览器中打开 ⇧⌘O
         menu.addItem(item("menu.open_in_browser", #selector(openInSystemBrowser),
                           key: "O", mask: [.command, .shift]))
+
+        menu.addItem(.separator())
+        menu.addItem(item("menu.settings", #selector(menuOpenSettings), key: ",", mask: [.command]))
     }
 
     /// 「587 × 993 | 手机」样式信息行
@@ -433,14 +447,20 @@ extension BrowserViewController: NSMenuDelegate {
     }
 
     @objc func menuReload() { reloadCurrentPage() }
-    @objc func menuHome() { homeGridVisible ? hideHomeGrid() : showHomeGrid() }
+    @objc func menuHome() {
+        guard homeGridVisible else {
+            showHomeGrid()
+            return
+        }
+        if canReturnFromHome { hideHomeGrid() }
+    }
     @objc func menuZoomReset() { resetZoom() }
     @objc func menuPinToggleAction() { performPinToggle() }
     @objc func menuDetachAction() { onDetachToggle?() }
 
-    /// 用户脚本编辑器（对标 MenubarX EditScript）
+    /// 用户脚本管理已嵌入设置中心。
     @objc func menuOpenScriptEditor() {
-        ScriptEditorWindowController.shared.showEditor()
+        SettingsWindowController.shared.showScripts()
     }
 
     @objc func menuOpenDownloads() {

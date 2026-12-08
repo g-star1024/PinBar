@@ -190,6 +190,9 @@ final class HomeGridView: NSVisualEffectView {
     private let column = NSStackView()
     private var gridColumnCount = 4
     private var pendingColumnCount: Int?
+    private var collapsedCategoryIDs = Set(Preferences.collapsedNavCategories)
+    private var categoryGrids: [String: NSView] = [:]
+    private var categoryChevrons: [String: NSImageView] = [:]
     private let backgroundView = NSView()
     private let backgroundShade = NSView()
     private var homeLabelColor = NSColor.secondaryLabelColor
@@ -230,6 +233,7 @@ final class HomeGridView: NSVisualEffectView {
         column.orientation = .vertical
         column.spacing = 12
         column.alignment = .leading
+        column.detachesHiddenViews = true
         column.edgeInsets = NSEdgeInsets(top: 16, left: 14, bottom: 28, right: 14)
         column.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(column)
@@ -356,6 +360,8 @@ final class HomeGridView: NSVisualEffectView {
         gridColumnCount = responsiveColumnCount(width: layoutWidth)
         applyBackground()
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        categoryGrids.removeAll()
+        categoryChevrons.removeAll()
         addCustomSection()
         for cat in SiteNav.categories {
             addSection(cat)
@@ -374,20 +380,22 @@ final class HomeGridView: NSVisualEffectView {
     // MARK: - 分区
 
     private func addCustomSection() {
-        column.addArrangedSubview(sectionHeader(title: L("nav.custom"), symbol: "star.fill"))
+        addSectionHeader(id: "custom", title: L("nav.custom"), symbol: "star.fill")
         var tiles: [NSView] = BookmarkManager.shared.bookmarks.map { tile(for: $0) }
         tiles.append(addCustomTile())
-        addGrid(with: tiles)
+        addGrid(with: tiles, categoryID: "custom")
     }
 
     private func addSection(_ cat: NavCategory) {
-        column.addArrangedSubview(sectionHeader(title: L(cat.titleKey), symbol: cat.symbol))
+        addSectionHeader(id: cat.id, title: L(cat.titleKey), symbol: cat.symbol)
         let tiles = cat.sites.map { tile(for: $0) }
-        addGrid(with: tiles)
+        addGrid(with: tiles, categoryID: cat.id)
     }
 
-    private func addGrid(with tiles: [NSView]) {
+    private func addGrid(with tiles: [NSView], categoryID: String) {
         let grid = grid(with: tiles)
+        grid.isHidden = collapsedCategoryIDs.contains(categoryID)
+        categoryGrids[categoryID] = grid
         column.addArrangedSubview(grid)
         grid.widthAnchor.constraint(
             equalTo: column.widthAnchor,
@@ -395,26 +403,80 @@ final class HomeGridView: NSVisualEffectView {
         ).isActive = true
     }
 
-    private func sectionHeader(title: String, symbol: String) -> NSView {
+    private func addSectionHeader(id: String, title: String, symbol: String) {
+        let collapsed = collapsedCategoryIDs.contains(id)
+        let header = ClosureControl()
+        header.hoverBackground = true
+        header.setAccessibilityRole(.button)
+        header.setAccessibilityLabel(title)
+        header.setAccessibilityValue(L(collapsed ? "nav.expand" : "nav.collapse"))
+        header.onTap = { [weak self] in self?.toggleCategory(id) }
+
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
             ?? NSImage(systemSymbolName: "circle", accessibilityDescription: nil)
         icon.contentTintColor = homeLabelColor
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 14).isActive = true
 
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = homeLabelColor
 
-        let row = NSStackView(views: [icon, label])
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let chevron = NSImageView()
+        chevron.image = NSImage(
+            systemSymbolName: collapsed ? "chevron.right" : "chevron.down",
+            accessibilityDescription: nil
+        )?.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        chevron.contentTintColor = homeTertiaryColor
+        categoryChevrons[id] = chevron
+
+        let row = NSStackView(views: [icon, label, spacer, chevron])
         row.orientation = .horizontal
         row.spacing = 6
         row.alignment = .centerY
-        row.edgeInsets = NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 0)
-        return row
+        row.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 6),
+            row.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -6),
+            row.topAnchor.constraint(equalTo: header.topAnchor, constant: 3),
+            row.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -3),
+            icon.widthAnchor.constraint(equalToConstant: 14),
+            icon.heightAnchor.constraint(equalToConstant: 14),
+            chevron.widthAnchor.constraint(equalToConstant: 10),
+            chevron.heightAnchor.constraint(equalToConstant: 10)
+        ])
+
+        column.addArrangedSubview(header)
+        header.widthAnchor.constraint(
+            equalTo: column.widthAnchor,
+            constant: -(column.edgeInsets.left + column.edgeInsets.right)
+        ).isActive = true
+    }
+
+    private func toggleCategory(_ id: String) {
+        let collapsing = !collapsedCategoryIDs.contains(id)
+        if collapsing {
+            collapsedCategoryIDs.insert(id)
+        } else {
+            collapsedCategoryIDs.remove(id)
+        }
+        Preferences.collapsedNavCategories = collapsedCategoryIDs
+        categoryGrids[id]?.isHidden = collapsing
+        categoryChevrons[id]?.image = NSImage(
+            systemSymbolName: collapsing ? "chevron.right" : "chevron.down",
+            accessibilityDescription: nil
+        )?.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.16
+            context.allowsImplicitAnimation = true
+            column.layoutSubtreeIfNeeded()
+        }
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     private func grid(with tiles: [NSView]) -> NSView {

@@ -9,6 +9,8 @@ final class PopoverResizeView: NSView {
     var onResize: ((CGFloat, CGFloat) -> Void)?
     /// 拖拽中回调（用于显示尺寸 toast；传入 .zero 表示结束）
     var onResizing: ((CGFloat, CGFloat) -> Void)?
+    /// 手势结束，用于把最终尺寸同步给 NSPopover。
+    var onResizeEnded: ((CGFloat, CGFloat) -> Void)?
 
     /// 常驻控件不参与窗口边缘缩放，避免覆盖层截获按钮点击。
     weak var excludedView: NSView?
@@ -202,6 +204,16 @@ final class PopoverResizeView: NSView {
     override func mouseUp(with event: NSEvent) {
         if !activeEdges.isEmpty {
             onResizing?(.zero, .zero)
+            var finalSize = bounds.size
+            if let startMouse, let startSize {
+                let now = NSEvent.mouseLocation
+                var width = startSize.width
+                var height = startSize.height
+                if activeEdges.contains(.right) { width += now.x - startMouse.x }
+                if activeEdges.contains(.bottom) { height -= now.y - startMouse.y }
+                finalSize = NSSize(width: width, height: height)
+            }
+            onResizeEnded?(finalSize.width, finalSize.height)
         }
         activeEdges = []
         startMouse = nil

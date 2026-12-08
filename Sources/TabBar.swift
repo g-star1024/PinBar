@@ -69,8 +69,7 @@ final class TabBar: NSView {
             scrollView.centerYAnchor.constraint(equalTo: centerYAnchor),
             scrollView.heightAnchor.constraint(equalToConstant: 22),
 
-            // 右上角透明度按钮常驻，新建标签按钮为它预留空间。
-            newButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -38),
+            newButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             newButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             newButton.widthAnchor.constraint(equalToConstant: 22),
             newButton.heightAnchor.constraint(equalToConstant: 20)

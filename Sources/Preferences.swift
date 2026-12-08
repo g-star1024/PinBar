@@ -35,6 +35,7 @@ enum Preferences {
         case devicePreset = "pinbar.devicePreset"
         // v0.3.0 新增
         case themeID = "pinbar.themeID"
+        case collapsedNavCategories = "pinbar.collapsedNavCategories"
         case homeBackgroundMode = "pinbar.homeBackgroundMode"
         case homeBackgroundColor = "pinbar.homeBackgroundColor"
         case homeBackgroundImagePath = "pinbar.homeBackgroundImagePath"
@@ -77,8 +78,9 @@ enum Preferences {
         defaults.set(value, forKey: key.rawValue)
     }
 
+    /// 空字符串表示内置导航页；非空值完全尊重用户设置。
     static var homeURL: String {
-        get { string(.homeURL) ?? "https://www.google.com" }
+        get { string(.homeURL) ?? "" }
         set { set(newValue, for: .homeURL) }
     }
 
@@ -151,6 +153,11 @@ enum Preferences {
             return bool(.mobileOptimize)
         }
         set { defaults.set(newValue, forKey: Key.mobileOptimize.rawValue) }
+    }
+
+    static var collapsedNavCategories: Set<String> {
+        get { Set(defaults.stringArray(forKey: Key.collapsedNavCategories.rawValue) ?? []) }
+        set { defaults.set(Array(newValue).sorted(), forKey: Key.collapsedNavCategories.rawValue) }
     }
 
     static var homeBackgroundMode: String {

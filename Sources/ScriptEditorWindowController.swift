@@ -7,6 +7,7 @@ final class ScriptEditorWindowController: NSWindowController {
 
     static let shared = ScriptEditorWindowController()
 
+    private let editorRootView = NSView(frame: NSRect(x: 0, y: 0, width: 780, height: 560))
     private var listTable: NSTableView!
     private var nameField: NSTextField!
     private var sourceField: NSTextField!
@@ -63,17 +64,32 @@ final class ScriptEditorWindowController: NSWindowController {
     }
 
     func showEditor() {
-        guard let window else { return }
-        showWindow(nil)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        SettingsWindowController.shared.showScripts()
+    }
+
+    /// 设置中心复用同一份脚本管理界面与控制器。
+    var settingsContentView: NSView {
+        editorRootView
+    }
+
+    func prepareForSettingsDisplay(shouldReload: Bool) {
+        guard shouldReload, listTable != nil else { return }
+        if isDirty {
+            refreshTableKeepingSelection()
+        } else {
+            reloadList(selecting: selectedID)
+        }
+    }
+
+    func confirmBeforeSettingsClose() -> Bool {
+        confirmDiscardChanges()
     }
 
     // MARK: - UI
 
     private func buildUI() {
         guard let window else { return }
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 780, height: 560))
+        let root = editorRootView
         window.contentView = root
 
         // ---- 左列：列表 + 工具条 ----
@@ -148,10 +164,14 @@ final class ScriptEditorWindowController: NSWindowController {
         runAtPopup.target = self
         runAtPopup.action = #selector(runAtChanged)
 
-        let metaRow = NSStackView(views: [nameField, enabledLabel, enabledSwitch, runAtPopup])
+        let metaRow = NSStackView(views: [nameField, enabledLabel, enabledSwitch])
         metaRow.orientation = .horizontal
         metaRow.spacing = 8
         nameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let sourceRow = NSStackView(views: [sourceField, runAtPopup])
+        sourceRow.orientation = .horizontal
+        sourceRow.spacing = 8
+        sourceField.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let matchHint = NSTextField(labelWithString: L("script.match.hint"))
         matchHint.font = .systemFont(ofSize: 10)
@@ -187,7 +207,7 @@ final class ScriptEditorWindowController: NSWindowController {
         bottomRow.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let editColumn = NSStackView(views: [metaRow, sourceField,
+        let editColumn = NSStackView(views: [metaRow, sourceRow,
                                              matchLabel, matchField, matchHint,
                                              jsLabel, jsScroll,
                                              cssLabel, cssScroll])
@@ -348,7 +368,16 @@ final class ScriptEditorWindowController: NSWindowController {
         alert.addButton(withTitle: scriptLocalized("script.unsaved.save", fallback: "保存并继续"))
         alert.addButton(withTitle: scriptLocalized("script.unsaved.discard", fallback: "不保存"))
         alert.addButton(withTitle: scriptLocalized("script.unsaved.cancel", fallback: "取消"))
-        switch alert.runModal() {
+        let response: NSApplication.ModalResponse
+        if let hostWindow = editorRootView.window, hostWindow.isVisible {
+            alert.beginSheetModal(for: hostWindow) { modalResponse in
+                NSApp.stopModal(withCode: modalResponse)
+            }
+            response = NSApp.runModal(for: hostWindow)
+        } else {
+            response = alert.runModal()
+        }
+        switch response {
         case .alertFirstButtonReturn:
             guard persistCurrentScript() != nil else { return false }
             statusLabel.stringValue = L("script.saved")
@@ -496,13 +525,14 @@ final class ScriptEditorWindowController: NSWindowController {
     // MARK: - ZIP 导入
 
     @objc private func importZIP() {
-        guard confirmDiscardChanges(), let window else { return }
+        guard confirmDiscardChanges() else { return }
+        guard let hostWindow = editorRootView.window ?? window else { return }
         let panel = NSOpenPanel()
         panel.allowedFileTypes = ["zip"]
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.message = scriptLocalized("script.zip.openMessage", fallback: "选择 Tampermonkey / ScriptCat 脚本 ZIP 备份")
-        panel.beginSheetModal(for: window) { [weak self] response in
+        panel.beginSheetModal(for: hostWindow) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
             do {
                 let controller = try ScriptZipImportWindowController(archiveURL: url)
@@ -513,13 +543,46 @@ final class ScriptEditorWindowController: NSWindowController {
                 controller.showWindow(nil)
                 NSApp.activate(ignoringOtherApps: true)
             } catch {
-                let alert = NSAlert()
-                alert.messageText = scriptLocalized("script.zip.openFailed", fallback: "无法导入 ZIP")
-                alert.informativeText = error.localizedDescription
-                alert.addButton(withTitle: scriptLocalized("script.ok", fallback: "好"))
-                alert.runModal()
+                self.showZIPImportError(error)
             }
         }
+    }
+
+    private func showZIPImportError(_ error: Error) {
+        let detail = error.localizedDescription
+        let alert = NSAlert()
+        alert.messageText = scriptLocalized("script.zip.openFailed", fallback: "无法导入 ZIP")
+        alert.addButton(withTitle: scriptLocalized("script.ok", fallback: "好"))
+
+        if detail.count > 240 || detail.contains("\n") {
+            alert.informativeText = scriptLocalized("script.zip.errorDetails", fallback: "详细信息如下。")
+
+            let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 180))
+            scrollView.hasVerticalScroller = true
+            scrollView.hasHorizontalScroller = false
+            scrollView.autohidesScrollers = true
+            scrollView.borderType = .bezelBorder
+
+            let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 178))
+            textView.isEditable = false
+            textView.isSelectable = true
+            textView.isRichText = false
+            textView.drawsBackground = false
+            textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            textView.textContainerInset = NSSize(width: 6, height: 6)
+            textView.isVerticallyResizable = true
+            textView.isHorizontallyResizable = false
+            textView.autoresizingMask = [.width]
+            textView.textContainer?.widthTracksTextView = true
+            textView.textContainer?.containerSize = NSSize(
+                width: 500, height: CGFloat.greatestFiniteMagnitude)
+            textView.string = detail
+            scrollView.documentView = textView
+            alert.accessoryView = scrollView
+        } else {
+            alert.informativeText = detail
+        }
+        alert.runModal()
     }
 
     private func finishZIPImport(_ entries: [ScriptZipEntry], mode: ScriptZipConflictMode) {

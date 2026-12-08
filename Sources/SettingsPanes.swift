@@ -343,7 +343,7 @@ extension SettingsWindowController {
                            control: actionButton("settings.downloads.open", #selector(showDownloadManager)),
                            hint: L("settings.downloads.hint")),
                 settingRow(labelKey: "settings.scripts",
-                           control: actionButton("settings.scripts.open", #selector(openScriptEditor)),
+                           control: actionButton("settings.scripts.open", #selector(showScripts)),
                            hint: L("settings.scripts.hint")),
                 settingRow(labelKey: "settings.config",
                            control: NSStackView(views: [

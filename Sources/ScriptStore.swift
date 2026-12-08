@@ -640,7 +640,7 @@ final class ScriptStore {
     private func fetchData(from url: URL,
                            maxBytes: Int,
                            completion: @escaping (Result<(Data, HTTPURLResponse?), Error>) -> Void) {
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 20
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) PinBar",
                          forHTTPHeaderField: "User-Agent")

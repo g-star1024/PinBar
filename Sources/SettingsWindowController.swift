@@ -59,6 +59,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         ("appearance", "pane.appearance", "paintbrush", "paintbrush"),
         ("privacy", "pane.privacy", "shield", "shield"),
         ("features", "pane.features", "square.grid.2x2", "square.grid.2x2"),
+        ("scripts", "pane.scripts", "chevron.left.forwardslash.chevron.right", "doc.text"),
         ("pro", "pane.pro", "crown", "star"),
         ("about", "pane.about", "info.circle", "info.circle"),
         ("news", "pane.news", "sparkles", "sparkles")
@@ -94,6 +95,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     func showSettings(pane: String = "general") {
         syncState()
         selectTab(pane)
+        if window?.isVisible == false {
+            window?.center()
+        }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -184,16 +188,21 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         if let def = Self.tabs.first(where: { $0.id == id }) {
             window?.title = L(def.title)
         }
+        let wasCached = paneCache[id] != nil
         let pane = cachedPane(id)
+        let isScriptsPane = id == "scripts"
         contentHost.subviews.forEach { $0.removeFromSuperview() }
         pane.translatesAutoresizingMaskIntoConstraints = false
         contentHost.addSubview(pane)
         NSLayoutConstraint.activate([
-            pane.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: 18),
-            pane.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: 24),
-            pane.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -24),
-            pane.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: -18)
+            pane.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: isScriptsPane ? 0 : 18),
+            pane.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: isScriptsPane ? 0 : 24),
+            pane.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: isScriptsPane ? 0 : -24),
+            pane.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: isScriptsPane ? 0 : -18)
         ])
+        if isScriptsPane {
+            ScriptEditorWindowController.shared.prepareForSettingsDisplay(shouldReload: wasCached)
+        }
         // FlippedContentView 以左上角为原点，切换分栏后回到顶部
         contentScroll.contentView.scroll(to: .zero)
         contentScroll.reflectScrolledClipView(contentScroll.contentView)
@@ -207,6 +216,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         case "appearance": view = buildAppearancePane()
         case "privacy": view = buildPrivacyPane()
         case "features": view = buildFeaturesPane()
+        case "scripts": view = ScriptEditorWindowController.shared.settingsContentView
         case "pro": view = buildProPane()
         case "about": view = buildAboutPane()
         case "news": view = buildNewsPane()
@@ -259,6 +269,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         proxyStatusField.stringValue = proxy.enabled && !ProxySettings.supportsCustomWebProxy
             ? L("proxy.err_requires_macos14") : ""
         homeField.stringValue = Preferences.homeURL
+        homeField.placeholderString = L("settings.home.placeholder")
         homeBackgroundPopup.selectItem(at: homeBackgroundIndex())
         homeColorWell.color = Self.homeBackgroundColor()
         updateHomeBackgroundControls()
@@ -367,7 +378,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     @objc func saveHomeURL() {
         var value = homeField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
-            homeField.stringValue = Preferences.homeURL
+            Preferences.homeURL = ""
+            homeField.stringValue = ""
             return
         }
         if !(value.hasPrefix("http://") || value.hasPrefix("https://")) {
@@ -415,6 +427,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         window?.makeFirstResponder(nil)
         saveHomeURL()
+        if paneCache["scripts"] != nil,
+           !ScriptEditorWindowController.shared.confirmBeforeSettingsClose() {
+            return false
+        }
         return true
     }
 
@@ -455,9 +471,14 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         NSWorkspace.shared.open(ScriptManager.folderURL)
     }
 
-    /// 打开用户脚本编辑器（v2）
+    /// 在设置中心打开完整脚本管理器。
+    @objc func showScripts() {
+        showSettings(pane: "scripts")
+    }
+
+    /// 兼容旧调用点。
     @objc func openScriptEditor() {
-        ScriptEditorWindowController.shared.showEditor()
+        showScripts()
     }
 
     @objc func showDownloadManager() {

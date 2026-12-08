@@ -1,10 +1,11 @@
 import Cocoa
 
-/// 外部 App / URI Scheme 授权。按“来源站点 + 协议”持久化允许记录；
-/// 拒绝仅对本次生效，避免网页通过反复拒绝形成难以理解的黑名单。
+/// 外部 App / URI Scheme 授权。新的“始终允许”按协议全局生效；
+/// 旧版本保存的“来源站点 + 协议”规则继续有效。拒绝仅对本次生效。
 final class ExternalAppPolicy {
     static let shared = ExternalAppPolicy()
     static let permissionsChanged = Notification.Name("pinbarExternalAppPermissionsChanged")
+    static let allSites = "*"
 
     struct Rule: Codable, Equatable {
         let site: String
@@ -36,15 +37,24 @@ final class ExternalAppPolicy {
     }
 
     func isAllowed(site: String?, scheme: String?) -> Bool {
-        guard let site = Self.normalizedSite(site), let scheme = normalizedScheme(scheme) else {
-            return false
+        guard let scheme = normalizedScheme(scheme) else { return false }
+        if rules.contains(where: { $0.site == Self.allSites && $0.scheme == scheme }) {
+            return true
         }
+        guard let site = Self.normalizedSite(site) else { return false }
         return rules.contains { $0.site == site && $0.scheme == scheme }
     }
 
-    /// 已授权直接回调；否则显示原生确认框。completion 始终在主线程执行。
+    /// 已授权直接回调；否则显示居中确认框。completion 始终在主线程执行。
     func requestPermission(url: URL, sourceSite: String?,
+                           presentingWindow: NSWindow? = nil,
+                           presentingView: NSView? = nil,
                            completion: @escaping (Bool) -> Void) {
+        if Self.isWebURL(url) {
+            NSWorkspace.shared.open(url)
+            completion(true)
+            return
+        }
         let scheme = normalizedScheme(url.scheme) ?? "unknown"
         let site = Self.normalizedSite(sourceSite)
         if isAllowed(site: site, scheme: scheme) {
@@ -52,33 +62,121 @@ final class ExternalAppPolicy {
             return
         }
 
-        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L("external.open_title", scheme)
         alert.informativeText = L("external.open_message", site ?? L("external.unknown_site"),
                                   url.absoluteString)
         alert.addButton(withTitle: L("external.allow_once"))
-        alert.addButton(withTitle: L("external.always_allow_site"))
+        alert.addButton(withTitle: L("external.always_allow"))
         alert.addButton(withTitle: L("external.deny"))
-        let response = alert.runModal()
-
-        switch response {
-        case .alertFirstButtonReturn:
-            completion(true)
-        case .alertSecondButtonReturn:
-            if let site {
-                allow(site: site, scheme: scheme)
+        presentAlert(alert, for: presentingWindow, in: presentingView) { response in
+            switch response {
+            case .alertFirstButtonReturn:
+                completion(true)
+            case .alertSecondButtonReturn:
+                self.allowAlways(scheme: scheme)
+                completion(true)
+            default:
+                completion(false)
             }
-            completion(true)
-        default:
-            completion(false)
         }
     }
 
-    func allow(site: String, scheme: String) {
-        guard let site = Self.normalizedSite(site), let scheme = normalizedScheme(scheme) else { return }
-        let rule = Rule(site: site, scheme: scheme)
+    /// 网页地址交给默认浏览器；自定义协议没有 App 时也显式交给默认浏览器，
+    /// 避免 LaunchServices 弹出“选择应用”或含义不清的系统错误。
+    func open(url: URL, presentingWindow: NSWindow?, presentingView: NSView? = nil) {
+        if Self.isWebURL(url) {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        if NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            NSWorkspace.shared.open(url, configuration: configuration) { [weak self] _, error in
+                guard let error else { return }
+                self?.openInDefaultBrowser(
+                    url,
+                    fallbackMessage: L("external.open_error_message", error.localizedDescription),
+                    presentingWindow: presentingWindow,
+                    presentingView: presentingView
+                )
+            }
+            return
+        }
+        openInDefaultBrowser(
+            url,
+            fallbackMessage: L("external.no_handler_message", url.scheme ?? ""),
+            presentingWindow: presentingWindow,
+            presentingView: presentingView
+        )
+    }
+
+    private static func isWebURL(_ url: URL) -> Bool {
+        ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+    }
+
+    private func openInDefaultBrowser(_ url: URL, fallbackMessage: String,
+                                      presentingWindow: NSWindow?, presentingView: NSView?) {
+        let browserURL = NSWorkspace.shared.urlForApplication(
+            toOpen: URL(string: "https://pinbar.invalid/")!
+        )
+        guard let browserURL else {
+            DispatchQueue.main.async {
+                self.showOpenFailure(message: fallbackMessage,
+                                     presentingWindow: presentingWindow,
+                                     presentingView: presentingView)
+            }
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open(
+            [url], withApplicationAt: browserURL, configuration: configuration
+        ) { [weak self] _, error in
+            guard let error else { return }
+            DispatchQueue.main.async {
+                self?.showOpenFailure(
+                    message: L("external.open_error_message", error.localizedDescription),
+                    presentingWindow: presentingWindow,
+                    presentingView: presentingView
+                )
+            }
+        }
+    }
+
+    private func showOpenFailure(message: String,
+                                 presentingWindow: NSWindow?,
+                                 presentingView: NSView?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L("external.open_failed_title")
+        alert.informativeText = message
+        alert.addButton(withTitle: L("external.close"))
+        presentAlert(alert, for: presentingWindow, in: presentingView) { _ in }
+    }
+
+    private func presentAlert(_ alert: NSAlert, for window: NSWindow?, in view: NSView?,
+                              completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let view, view.window != nil {
+            PageAlertOverlayView.show(alert: alert, in: view) { index in
+                let response = NSApplication.ModalResponse(
+                    rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + index)
+                completion(response)
+            }
+            return
+        }
+        guard let window, window.isVisible else {
+            completion(alert.runModal())
+            return
+        }
+        alert.beginSheetModal(for: window, completionHandler: completion)
+    }
+
+    func allowAlways(scheme: String) {
+        guard let scheme = normalizedScheme(scheme) else { return }
+        let rule = Rule(site: Self.allSites, scheme: scheme)
         guard !rules.contains(rule) else { return }
         rules.append(rule)
         save()
@@ -132,6 +230,179 @@ final class ExternalAppPolicy {
     }
 }
 
+/// 覆盖在网页区域内的确认框，避免 NSPopover 的 sheet 出现在窗口顶部或屏幕其他位置。
+private final class PageAlertOverlayView: NSView {
+    private let choose: (Int) -> Void
+    private let card = NSVisualEffectView()
+    private let icon = NSImageView()
+    private let title = NSTextField(labelWithString: "")
+    private let message = NSTextField(wrappingLabelWithString: "")
+    private var buttons: [NSButton] = []
+
+    private weak var previousFirstResponder: NSResponder?
+
+    static func show(alert: NSAlert, in host: NSView, choose: @escaping (Int) -> Void) {
+        let overlay = PageAlertOverlayView(alert: alert, choose: choose)
+        overlay.previousFirstResponder = host.window?.firstResponder
+
+        // WKWebView 会遮蔽其子视图的无障碍元素，键盘事件也可能继续交给网页。
+        // 覆盖层作为 webView 的兄弟视图添加到父容器，并与网页区域对齐。
+        if let container = host.superview {
+            overlay.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(overlay, positioned: .above, relativeTo: host)
+            NSLayoutConstraint.activate([
+                overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                overlay.topAnchor.constraint(equalTo: host.topAnchor),
+                overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+            ])
+        } else {
+            overlay.autoresizingMask = [.width, .height]
+            overlay.frame = host.bounds
+            host.addSubview(overlay)
+        }
+        overlay.needsLayout = true
+        DispatchQueue.main.async { [weak overlay] in
+            guard let overlay, overlay.window != nil else { return }
+            overlay.window?.makeFirstResponder(overlay.buttons.first)
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let cardWidth = min(400, max(0, bounds.width - 32))
+        guard cardWidth > 0 else { return }
+
+        // 全部使用明确 frame，避免固定宽度或 stack view 的固有宽度反向影响
+        // WKWebView / NSPopover，也保证窄面板中标题、URL 和按钮不会溢出卡片。
+        let titleWidth = max(0, cardWidth - 78)
+        title.preferredMaxLayoutWidth = titleWidth
+        let titleFit = title.sizeThatFits(NSSize(width: titleWidth, height: 44))
+        let titleHeight = min(40, ceil(titleFit.height))
+        let headerHeight = max(28, titleHeight)
+
+        let messageWidth = max(0, cardWidth - 40)
+        message.preferredMaxLayoutWidth = messageWidth
+        let messageFit = message.sizeThatFits(
+            NSSize(width: messageWidth, height: max(0, bounds.height - 160)))
+        let messageHeight = ceil(messageFit.height)
+
+        let buttonHeight: CGFloat = 30
+        let buttonSpacing: CGFloat = 8
+        let buttonWidths = buttons.map {
+            ceil($0.sizeThatFits(NSSize(width: 1000, height: buttonHeight)).width + 8)
+        }
+        let horizontalButtonsWidth = buttonWidths.reduce(0, +)
+            + CGFloat(max(0, buttons.count - 1)) * buttonSpacing
+        let useHorizontalButtons = horizontalButtonsWidth <= cardWidth - 36
+        let buttonsHeight = useHorizontalButtons
+            ? buttonHeight
+            : CGFloat(buttons.count) * buttonHeight
+                + CGFloat(max(0, buttons.count - 1)) * buttonSpacing
+
+        let cardHeight = 20 + headerHeight + 12 + messageHeight + 18
+            + buttonsHeight + 18
+        card.frame = NSRect(
+            x: floor((bounds.width - cardWidth) / 2),
+            y: floor((bounds.height - cardHeight) / 2),
+            width: cardWidth,
+            height: cardHeight
+        )
+
+        let headerTop = cardHeight - 20
+        icon.frame = NSRect(x: 20, y: headerTop - 28, width: 28, height: 28)
+        title.frame = NSRect(
+            x: 58,
+            y: headerTop - (headerHeight + titleHeight) / 2,
+            width: titleWidth,
+            height: titleHeight
+        )
+
+        let messageTop = headerTop - headerHeight - 12
+        message.frame = NSRect(
+            x: 20, y: messageTop - messageHeight,
+            width: messageWidth, height: messageHeight
+        )
+
+        let buttonsTop = messageTop - messageHeight - 18
+        if useHorizontalButtons {
+            var x = cardWidth - 18 - horizontalButtonsWidth
+            for (index, button) in buttons.enumerated() {
+                let width = buttonWidths[index]
+                button.frame = NSRect(x: x, y: buttonsTop - buttonHeight,
+                                      width: width, height: buttonHeight)
+                x += width + buttonSpacing
+            }
+        } else {
+            for (index, button) in buttons.enumerated() {
+                let y = buttonsTop - buttonHeight
+                    - CGFloat(index) * (buttonHeight + buttonSpacing)
+                button.frame = NSRect(x: 18, y: y,
+                                      width: cardWidth - 36, height: buttonHeight)
+            }
+        }
+    }
+
+    private init(alert: NSAlert, choose: @escaping (Int) -> Void) {
+        self.choose = choose
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.16).cgColor
+
+        card.material = .popover
+        card.blendingMode = .withinWindow
+        card.state = .active
+        card.wantsLayer = true
+        card.layer?.cornerRadius = 14
+        card.layer?.masksToBounds = true
+        card.layer?.borderWidth = 0.5
+        card.layer?.borderColor = NSColor.separatorColor.cgColor
+        addSubview(card)
+
+        icon.image = NSApp.applicationIconImage
+        card.addSubview(icon)
+
+        title.stringValue = alert.messageText
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        title.lineBreakMode = .byTruncatingTail
+        title.maximumNumberOfLines = 2
+        card.addSubview(title)
+
+        message.stringValue = alert.informativeText
+        message.font = .systemFont(ofSize: 12)
+        message.textColor = .secondaryLabelColor
+        message.maximumNumberOfLines = 12
+        message.lineBreakMode = .byCharWrapping
+        card.addSubview(message)
+
+        buttons = alert.buttons.enumerated().map { index, source -> NSButton in
+            let button = NSButton(title: source.title, target: nil, action: nil)
+            button.tag = index
+            button.target = self
+            button.action = #selector(buttonClicked(_:))
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 12)
+            if index == 0 { button.keyEquivalent = "\r" }
+            card.addSubview(button)
+            return button
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func buttonClicked(_ sender: NSButton) {
+        let index = sender.tag
+        let window = self.window
+        let previousFirstResponder = self.previousFirstResponder
+        removeFromSuperview()
+        if let previousFirstResponder {
+            window?.makeFirstResponder(previousFirstResponder)
+        }
+        choose(index)
+    }
+}
+
 /// 设置页中的授权管理：查看站点与协议/权限、撤销单条或全部。
 final class ExternalAppAuthorizationWindowController: NSWindowController,
                                                        NSTableViewDataSource,
@@ -144,7 +415,9 @@ final class ExternalAppAuthorizationWindowController: NSWindowController,
 
         var site: String {
             switch self {
-            case .externalApp(let rule): return rule.site
+            case .externalApp(let rule):
+                return rule.site == ExternalAppPolicy.allSites
+                    ? L("external.all_sites") : rule.site
             case .website(let rule): return rule.site
             }
         }

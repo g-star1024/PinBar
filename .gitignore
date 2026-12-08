@@ -6,6 +6,9 @@ build/
 DerivedData/
 *.xcarchive
 
+# 本地 Agent / 计划文档
+.trae/
+
 # 系统噪音
 .DS_Store
 *.swp

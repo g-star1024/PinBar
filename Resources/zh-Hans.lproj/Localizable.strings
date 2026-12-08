@@ -12,6 +12,7 @@
 "toolbar.device" = "设备模拟";
 "toolbar.detach.tip" = "分离为独立窗口";
 "toolbar.reattach.tip" = "收回菜单栏面板";
+"toolbar.url_placeholder" = "搜索或输入网址";
 
 /* 右键菜单 */
 "menu.reload_hard" = "清缓存刷新";
@@ -76,6 +77,7 @@
 "menu.window_options" = "窗口选项";
 "menu.reorder_hint" = "调整图标顺序?";
 "pane.features" = "功能";
+"pane.scripts" = "脚本";
 "pane.pro" = "Pro";
 "pane.news" = "新鲜事";
 "settings.show_hide" = "显示 / 隐藏 PinBar:";
@@ -163,6 +165,7 @@ v0.1.0
 "settings.location" = "模拟地理位置";
 "settings.login" = "登录时启动";
 "settings.home" = "默认主页";
+"settings.home.placeholder" = "留空使用内置导航页";
 "settings.scripts_label" = "自定义脚本";
 "settings.data" = "浏览数据";
 "settings.clear" = "清除…";
@@ -215,8 +218,8 @@ v0.1.0
 "download.done" = "下载完成 ✓";
 "download.failed" = "下载失败：";
 "settings.scripts" = "用户脚本";
-"settings.scripts.open" = "打开编辑器…";
-"settings.scripts.hint" = "支持 greasyfork / openuserjs 链接直接安装";
+"settings.scripts.open" = "管理脚本";
+"settings.scripts.hint" = "编辑脚本、导入 ZIP，或通过 greasyfork / openuserjs 链接安装";
 "settings.config" = "配置传输";
 "settings.export" = "导出";
 "settings.import" = "导入";
@@ -232,18 +235,24 @@ v0.1.0
 "menu.save" = "保存";
 "menu.cancel" = "取消";
 "menu.add_to_home" = "把当前站点加入首页";
-"nav.common" = "常用";
+"nav.featured" = "精选";
 "nav.search" = "搜索";
 "nav.ai" = "AI 工具";
+"nav.aiImage" = "AI 图片生成";
+"nav.aiVideo" = "AI 视频生成";
+"nav.collapse" = "折叠分类";
+"nav.expand" = "展开分类";
 "nav.social" = "社交";
-"nav.video" = "视频";
-"nav.music" = "音乐";
+"nav.media" = "影音";
+"nav.productivity" = "效率";
+"nav.read" = "阅读";
+"nav.games" = "游戏";
 "nav.shopping" = "购物";
-"nav.news" = "资讯";
 "nav.dev" = "开发者";
 "nav.design" = "设计";
-"nav.tools" = "效率工具";
+"nav.tools" = "工具";
 "nav.learn" = "学习";
+"nav.other" = "其他";
 
 "theme.indigo" = "靛蓝";
 "theme.blue" = "湛蓝";
@@ -296,13 +305,18 @@ v0.1.0
 /* 外部 App 授权 */
 "settings.external_apps" = "外部应用与 URI Scheme:";
 "settings.external_apps.manage" = "管理授权…";
-"settings.external_apps.hint" = "未知协议默认询问；允许记录按来源站点和协议保存";
+"settings.external_apps.hint" = "未知协议默认询问；“始终允许”按协议对所有网站生效，旧的站点规则继续保留";
 "external.open_title" = "允许打开“%@”？";
 "external.open_message" = "站点 %@ 请求启动外部应用。\n\n%@";
 "external.unknown_site" = "未知站点";
 "external.allow_once" = "本次允许";
+"external.always_allow" = "始终允许";
 "external.always_allow_site" = "始终允许此站点";
+"external.all_sites" = "所有网站";
 "external.deny" = "拒绝";
+"external.open_failed_title" = "无法打开外部链接";
+"external.no_handler_message" = "未找到可处理“%@”链接的应用，也无法交给默认浏览器。当前网页已保留。";
+"external.open_error_message" = "无法打开外部链接。\n\n%@";
 "external.manager_title" = "外部应用授权";
 "external.site" = "站点";
 "external.scheme" = "协议";
@@ -558,7 +572,7 @@ v0.1.0
 "script.update.failed" = "“%@”更新失败：%@";
 "script.update.warningsTitle" = "部分依赖未能更新";
 "script.zip.allSites" = "所有站点（空规则）";
-"script.zip.archiveLimit" = "ZIP 文件超过 50 MB 限制";
+"script.zip.archiveLimit" = "ZIP 文件超过 100 MB 限制";
 "script.zip.button" = "导入 ZIP";
 "script.zip.conflict" = "重名冲突：";
 "script.zip.conflict.duplicate" = "保留两者";
@@ -567,7 +581,7 @@ v0.1.0
 "script.zip.conflictDetected" = "与现有脚本重名或来源相同";
 "script.zip.entryLimit" = "ZIP 条目超过 %d 个";
 "script.zip.extractFailed" = "ZIP 解压失败：%@";
-"script.zip.fileLimit" = "单文件超过 5 MB 限制：%@";
+"script.zip.fileLimit" = "单文件超过 50 MB 限制：%@";
 "script.zip.import" = "导入所选";
 "script.zip.importResult" = "ZIP 导入：新增 %d，替换 %d，跳过 %d；新导入脚本默认停用";
 "script.zip.invalid" = "无法读取 ZIP 中央目录，文件可能已损坏";
@@ -575,11 +589,12 @@ v0.1.0
 "script.zip.noPermissions" = "无额外权限声明";
 "script.zip.noScripts" = "未找到可导入的 .user.js 或 manifest 脚本源码";
 "script.zip.openFailed" = "无法导入 ZIP";
+"script.zip.errorDetails" = "详细信息如下。";
 "script.zip.openMessage" = "选择 Tampermonkey / ScriptCat 脚本 ZIP 备份";
 "script.zip.selectAll" = "全选";
 "script.zip.selectedCount" = "已选 %d / %d";
 "script.zip.symlink" = "ZIP 中包含符号链接，已拒绝：%@";
 "script.zip.title" = "导入脚本 ZIP";
-"script.zip.totalLimit" = "解压总大小超过 50 MB 限制";
+"script.zip.totalLimit" = "解压总大小超过 200 MB 限制";
 "script.zip.unsafePath" = "拒绝不安全的 ZIP 路径：%@";
 "script.zip.warning" = "仅导入源码与基础元数据，不恢复 GM 存储、订阅或管理器设置。导入后默认停用；含 @require、XHR 或 @connect 的脚本请先审查权限。";

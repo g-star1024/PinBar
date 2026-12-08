@@ -31,6 +31,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             toolbar.setDetached(isDetached)
             // Detach 后由 NSWindow 原生缩放；面板内保留右下角和右边缘拖拽。
             resizeOverlay.isActive = !isDetached
+            panelWidthConstraint?.isActive = !isDetached
+            panelHeightConstraint?.isActive = !isDetached
         }
     }
 
@@ -43,25 +45,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     /// 拖拽时的实时宽高提示。
     let sizeToast = NSTextField(labelWithString: "")
     let tabBar = TabBar()
-    /// 与 MenubarX 一致，透明度入口固定在面板右上角。
-    private lazy var opacityButton: NSButton = {
-        let button = NSButton(frame: .zero)
-        button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.image = NSImage(systemSymbolName: "circle.lefthalf.filled",
-                               accessibilityDescription: L("menu.opacity"))?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-        button.contentTintColor = .labelColor
-        button.toolTip = L("menu.opacity")
-        button.setAccessibilityLabel(L("menu.opacity"))
-        button.target = self
-        button.action = #selector(showOpacitySlider)
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 13
-        button.layer?.borderWidth = 0.5
-        button.translatesAutoresizingMaskIntoConstraints = false
-        return button
-    }()
 
     /// 多标签系统（对标 MenubarX TabManager/⌘N/⇧⌘W）
     var tabs: [TabInfo] = []
@@ -76,7 +59,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var hasAppearedOnce = false
     private var savedInteractionStateForDestroy: Any?
     private var tabBarHeightConstraint: NSLayoutConstraint!
-    private var opacityTopConstraint: NSLayoutConstraint?
+    /// 旧版本会把多个内部标签恢复到同一面板；普通恢复不再显示顶部标签条。
+    private var showsInternalTabBar = false
     private var isMainPanel: Bool { initialURL == nil }
 
     private var progressWidthConstraint: NSLayoutConstraint!
@@ -88,6 +72,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     var homeGridVisible = false
     var keyMonitor: Any?
     private var webViewConstraints: [NSLayoutConstraint] = []
+    private var panelWidthConstraint: NSLayoutConstraint?
+    private var panelHeightConstraint: NSLayoutConstraint?
     private var webConfigObserver: NSObjectProtocol?
     private var adblockStoreObserver: NSObjectProtocol?
     private var scriptOpenTabObserver: NSObjectProtocol?
@@ -116,6 +102,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var webViewRebuildWorkItem: DispatchWorkItem?
     private var pendingTabSessionImport = false
 
+    private struct MainFrameNavigationContext {
+        let tabID: UUID
+        let generation: UUID
+    }
+    private var navigationGeneration = UUID()
+    private var navigationContexts: [ObjectIdentifier: MainFrameNavigationContext] = [:]
+    private var expectedNavigationContext: MainFrameNavigationContext?
+
     /// 保留失败请求，内部错误页的 about:blank 不覆盖真实地址与会话。
     private var pendingRequestURL: URL?
     private var failedRequestURL: URL?
@@ -134,6 +128,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     var currentSiteHost: String? {
         effectiveCurrentURL?.host
+    }
+
+    /// 只有非空标签才拥有可返回的底层网页；共享 WebView 中的旧页面不算。
+    var canReturnFromHome: Bool {
+        guard tabs.indices.contains(currentTabIndex) else { return false }
+        return !tabs[currentTabIndex].url.isEmpty
     }
 
     // MARK: - 脚本桥（页面 → App）
@@ -193,11 +193,16 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     lazy var opacityPopover: NSPopover = makeOpacityPopover()
 
     @objc func showOpacitySlider() {
-        if opacityPopover.isShown {
-            opacityPopover.performClose(nil)
-        } else {
-            opacityPopover.show(relativeTo: opacityButton.bounds, of: opacityButton,
-                                preferredEdge: .maxX)
+        // 等菜单完成关闭周期后再呈现，避免 transient popover 被同一次鼠标事件立即关闭。
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.view.window != nil else { return }
+            if self.opacityPopover.isShown {
+                self.opacityPopover.performClose(nil)
+            } else {
+                self.opacityPopover.show(relativeTo: self.toolbar.menuButton.bounds,
+                                         of: self.toolbar.menuButton,
+                                         preferredEdge: .maxY)
+            }
         }
     }
 
@@ -247,6 +252,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let dropView = DropView(frame: NSRect(x: 0, y: 0,
                                               width: Preferences.panelWidth,
                                               height: Preferences.panelHeight))
+        // 手工 loadView 不会像 xib 那样自带宽高自适应；拖拽和 popover 改变
+        // contentSize 时，根视图必须同步缩放，否则网页与底栏会沿用旧宽度并被裁切。
+        dropView.autoresizingMask = [.width, .height]
         dropView.registerForDraggedTypes([.fileURL])
         dropView.onFileDrop = { [weak self] url in
             self?.loadFile(url)
@@ -396,21 +404,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.layer?.borderWidth = 0.5
         sizeToast.layer?.borderColor = NSColor.separatorColor
             .resolvedCGColor(for: sizeToast.effectiveAppearance)
-
-        opacityButton.appearance = toolbar.appearance
-        opacityButton.contentTintColor = custom ? base.withAlphaComponent(0.90) : .labelColor
-        if custom {
-            opacityButton.layer?.backgroundColor = base
-                .withAlphaComponent(lightContent ? 0.20 : 0.10).cgColor
-            opacityButton.layer?.borderColor = base.withAlphaComponent(0.18).cgColor
-        } else {
-            opacityButton.layer?.backgroundColor = NSColor.controlBackgroundColor
-                .withDynamicAlphaComponent(0.82)
-                .resolvedCGColor(for: toolbar.effectiveAppearance)
-            opacityButton.layer?.borderColor = NSColor.separatorColor
-                .withDynamicAlphaComponent(0.45)
-                .resolvedCGColor(for: toolbar.effectiveAppearance)
-        }
     }
 
     deinit {
@@ -631,6 +624,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         NSLayoutConstraint.activate(webViewConstraints)
         if let forcedURL {
             load(forcedURL)
+        } else if homeGridVisible, tabs.indices.contains(currentTabIndex),
+                  tabs[currentTabIndex].url.isEmpty {
+            // 配置或规则变化会重建 WebView；纯导航标签仍应停在主页，
+            // 不能借此回退到 Preferences.homeURL 的后台网页。
+            showEmptyHomeGrid()
         } else if let savedState, restoreInteractionState(savedState) {
             toolbar.syncURL(tabs[currentTabIndex].url)
         } else if let snapshot {
@@ -690,7 +688,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
         tabBar.onSelect = { [weak self] in self?.switchTab($0) }
         tabBar.onClose = { [weak self] in self?.closeTab($0) }
-        tabBar.onNew = { [weak self] in self?.newInternalTab() }
+        tabBar.onNew = { [weak self] in self?.newTab() }
         // 拖拽排序（P1）：按最终 cell 顺序重排 tabs，保持当前标签激活
         tabBar.onReorder = { [weak self] uids in
             guard let self, uids.count == self.tabs.count else { return }
@@ -760,17 +758,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             resizeOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ] + webViewConstraints)
 
-        // 放在缩放覆盖层之上，避免右上角边缘拖拽热区拦截按钮点击。
-        view.addSubview(opacityButton)
-        let opacityTop = opacityButton.topAnchor.constraint(equalTo: view.topAnchor, constant: 6)
-        opacityTopConstraint = opacityTop
-        NSLayoutConstraint.activate([
-            opacityTop,
-            opacityButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            opacityButton.widthAnchor.constraint(equalToConstant: 26),
-            opacityButton.heightAnchor.constraint(equalToConstant: 26)
-        ])
-
         progressBar.wantsLayer = true
         progressBar.layer?.backgroundColor = ThemeManager.accent.cgColor
         progressBar.layer?.cornerRadius = 1
@@ -812,6 +799,27 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 self.hideSizeToast()
             }
         }
+        resizeOverlay.onResizeEnded = { [weak self] width, height in
+            guard let self else { return }
+            let clamped = self.clampedPanelSize(width, height)
+            self.onPanelResize?(clamped.width, clamped.height, false)
+        }
+    }
+
+    /// NSPopover 的 contentViewController.view 可能由 Auto Layout 接管。隐藏地址栏后，
+    /// 工具栏的固有宽度会反向压缩根视图，因此弹窗模式需要显式保持 contentSize；
+    /// 分离窗口时停用这些约束，交给 NSWindow 原生缩放。
+    func setAttachedPanelSize(_ size: NSSize) {
+        guard !isDetached else { return }
+        if panelWidthConstraint == nil {
+            panelWidthConstraint = view.widthAnchor.constraint(equalToConstant: size.width)
+            panelHeightConstraint = view.heightAnchor.constraint(equalToConstant: size.height)
+        }
+        panelWidthConstraint?.constant = size.width
+        panelHeightConstraint?.constant = size.height
+        panelWidthConstraint?.isActive = true
+        panelHeightConstraint?.isActive = true
+        view.setFrameSize(size)
     }
 
     /// 面板尺寸合法区间：Token 上下限，并保证不超出当前屏幕可用区域
@@ -865,7 +873,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         case .back: webView.goBack()
         case .forward: webView.goForward()
         case .reload: reloadCurrentPage()
-        case .home: homeGridVisible ? hideHomeGrid() : showHomeGrid()
+        case .home: menuHome()
         case .pinToggle:
             togglePinned()
         case .close: onClose?()
@@ -889,6 +897,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     func reloadCurrentPage() {
+        guard !homeGridVisible else { return }
         if let failedRequestURL {
             load(failedRequestURL)
             return
@@ -990,17 +999,27 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let hasPendingTabImport = defaults.bool(forKey: BackupManager.pendingTabImportKey)
         if restoreTabs(force: hasPendingTabImport) {
             defaults.removeObject(forKey: BackupManager.pendingTabImportKey)
-            load(tabs[currentTabIndex].url)
+            if tabs[currentTabIndex].url.isEmpty {
+                showEmptyHomeGrid()
+            } else {
+                load(tabs[currentTabIndex].url)
+            }
             updateTabBarUI()
             return
         }
         if hasPendingTabImport {
             defaults.removeObject(forKey: BackupManager.pendingTabImportKey)
         }
-        tabs = [TabInfo(url: Preferences.homeURL, title: "")]
+        // 默认使用内置导航页；只有用户明确填写自定义主页时才加载网页。
+        // 不要在后台预加载搜索引擎，否则地址栏、会话和返回操作都会误判。
+        let homeURL = Preferences.homeURL
+        tabs = [TabInfo(url: homeURL, title: "")]
         currentTabIndex = 0
-        load(Preferences.homeURL)
-        showHomeGrid()   // 首启：站点网格作为起始页
+        if homeURL.isEmpty {
+            showEmptyHomeGrid()
+        } else {
+            load(homeURL)
+        }
         updateTabBarUI()
     }
 
@@ -1021,6 +1040,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     /// 标签条“+”或 ⌥⌘N：在当前面板内创建辅助内部标签。
     func newInternalTab(url urlString: String = Preferences.homeURL) {
+        showsInternalTabBar = true
         rememberCurrentTabState()
         tabs.append(TabInfo(url: urlString, title: ""))
         switchTab(tabs.count - 1, force: true)
@@ -1042,7 +1062,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             tabs = [TabInfo(url: Preferences.homeURL, title: "")]
             currentTabIndex = 0
             tabInteractionStates.removeAll()
-            load(tabs[0].url)
+            restoreCurrentTab(force: true)
         } else if wasCurrent {
             currentTabIndex = min(index, tabs.count - 1)
             restoreCurrentTab(force: true)
@@ -1099,19 +1119,73 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
     }
 
+    private func beginMainFrameNavigation(for tabID: UUID? = nil) -> MainFrameNavigationContext? {
+        guard let tabID = tabID ?? currentTabID else { return nil }
+        let context = MainFrameNavigationContext(tabID: tabID, generation: UUID())
+        navigationGeneration = context.generation
+        navigationContexts.removeAll()
+        expectedNavigationContext = context
+        mainFrameNavigation = nil
+        return context
+    }
+
+    private func invalidateMainFrameNavigation() {
+        navigationGeneration = UUID()
+        navigationContexts.removeAll()
+        expectedNavigationContext = nil
+        mainFrameNavigation = nil
+    }
+
+    private func trackMainFrameNavigation(_ navigation: WKNavigation?,
+                                          context: MainFrameNavigationContext) {
+        guard let navigation else { return }
+        navigationContexts[ObjectIdentifier(navigation)] = context
+        if expectedNavigationContext?.generation == context.generation {
+            expectedNavigationContext = nil
+        }
+    }
+
+    private func navigationContext(for navigation: WKNavigation?) -> MainFrameNavigationContext? {
+        if let navigation,
+           let context = navigationContexts[ObjectIdentifier(navigation)] {
+            return context
+        }
+        return expectedNavigationContext
+    }
+
+    private func isCurrentMainFrameNavigation(_ navigation: WKNavigation?) -> Bool {
+        guard let context = navigationContext(for: navigation),
+              let tabID = currentTabID else { return false }
+        return context.tabID == tabID && context.generation == navigationGeneration
+    }
+
+    private func finishMainFrameNavigation(_ navigation: WKNavigation?) {
+        if let navigation {
+            navigationContexts.removeValue(forKey: ObjectIdentifier(navigation))
+        }
+        expectedNavigationContext = nil
+        mainFrameNavigation = nil
+    }
+
     private func rememberCurrentTabState() {
         guard tabs.indices.contains(currentTabIndex) else { return }
         var tab = tabs[currentTabIndex]
-        if let url = webView.url?.absoluteString, !url.isEmpty, url != "about:blank" {
-            tab.url = url
+        guard !tab.url.isEmpty else {
+            tabInteractionStates.removeValue(forKey: tab.id)
+            return
         }
-        if let title = webView.title, !title.isEmpty {
-            tab.title = title
-        }
-        tabs[currentTabIndex] = tab
-        if !showingErrorPage, webView.url != nil {
+
+        // 导航进行中保留 load 时记录的目标 URL，不能被共享 WebView 的旧地址覆盖。
+        if pendingRequestURL == nil, failedRequestURL == nil,
+           !showingErrorPage, !isPageDestroyed,
+           let url = webView.url, url.scheme?.lowercased() != "about" {
+            tab.url = url.absoluteString
+            if let title = webView.title, !title.isEmpty {
+                tab.title = title
+            }
             tabInteractionStates[tab.id] = captureInteractionState()
         }
+        tabs[currentTabIndex] = tab
     }
 
     private func captureInteractionState() -> Any? {
@@ -1120,16 +1194,55 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func restoreInteractionState(_ state: Any) -> Bool {
-        guard #available(macOS 12.0, *) else { return false }
+        guard #available(macOS 12.0, *), let tabID = currentTabID else { return false }
+        _ = beginMainFrameNavigation(for: tabID)
+        webView.stopLoading()
         webView.interactionState = state
         return true
+    }
+
+    private func showEmptyHomeGrid() {
+        invalidateMainFrameNavigation()
+        webView.stopLoading()
+        pendingRequestURL = nil
+        failedRequestURL = nil
+        showingErrorPage = false
+        isPageDestroyed = false
+        savedURLForDestroy = nil
+        savedInteractionStateForDestroy = nil
+
+        if tabs.indices.contains(currentTabIndex) {
+            let tabID = tabs[currentTabIndex].id
+            tabInteractionStates.removeValue(forKey: tabID)
+            tabs[currentTabIndex].url = ""
+            tabs[currentTabIndex].title = ""
+        }
+        toolbar.syncURL("")
+        showHomeGrid()
+        updateTabBarUI()
+        saveTabs()
     }
 
     private func restoreCurrentTab(force: Bool) {
         guard tabs.indices.contains(currentTabIndex) else { return }
         let tab = tabs[currentTabIndex]
+        isPageDestroyed = false
+        savedURLForDestroy = nil
+        savedInteractionStateForDestroy = nil
+
+        guard !tab.url.isEmpty else {
+            showEmptyHomeGrid()
+            return
+        }
+
+        invalidateMainFrameNavigation()
+        webView.stopLoading()
+        pendingRequestURL = nil
+        failedRequestURL = nil
+        showingErrorPage = false
+        hideHomeGrid()
         toolbar.syncURL(tab.url)
-        let targetHost = URL(string: tab.url)?.host ?? webView.url?.host
+        let targetHost = URL(string: tab.url)?.host
         let refreshOnOpen = SiteOverrides.openReloadMode(forHost: targetHost) == .reloadOnOpen
 
         if let state = tabInteractionStates[tab.id], !refreshOnOpen,
@@ -1138,15 +1251,13 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         } else {
             load(tab.url)
         }
-        if let url = webView.url?.absoluteString {
-            onPageInfoChange?(url, webView.title ?? tab.title)
-        }
+        onPageInfoChange?(tab.url, webView.title ?? tab.title)
         updateTabBarUI()
         saveTabs()
     }
 
     func updateTabBarUI() {
-        let show = tabs.count > 1
+        let show = showsInternalTabBar && tabs.count > 1
         // 标签条动效（蓝图 W2）：高度 0↔28 + 透明度过渡（Motion.base）
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.base
@@ -1154,7 +1265,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             context.allowsImplicitAnimation = true
             tabBarHeightConstraint.animator().constant = show ? Metrics.tabbarHeight : 0
             tabBar.animator().alphaValue = show ? 1 : 0
-            opacityTopConstraint?.animator().constant = show ? 1 : 6
         }
         tabBar.configure(tabs: tabs, current: currentTabIndex)
     }
@@ -1202,7 +1312,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     func load(_ urlString: String) {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else {
+            showEmptyHomeGrid()
+            return
+        }
         if let url = URL(string: trimmed), url.isFileURL {
             loadFile(url)
             return
@@ -1272,27 +1385,49 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             loadFile(url)
             return
         }
-        failedRequestURL = nil
-        pendingRequestURL = url
-        showingErrorPage = false
-        hideHomeGrid()
         // v0.3.0 隐私保护：导航前清洗跟踪参数（utm_*/fbclid/gclid 等）
         let cleaned = PrivacyBlocker.shared.cleanURL(url.absoluteString)
         let target = URL(string: cleaned) ?? url
+        guard let context = beginMainFrameNavigation() else { return }
+        webView.stopLoading()
+        failedRequestURL = nil
+        pendingRequestURL = target
+        showingErrorPage = false
+        isPageDestroyed = false
+        savedURLForDestroy = nil
+        savedInteractionStateForDestroy = nil
+        if tabs.indices.contains(currentTabIndex) {
+            tabs[currentTabIndex].url = target.absoluteString
+            saveTabs()
+        }
+        hideHomeGrid()
         applySiteOverrides(forHost: target.host)
         toolbar.syncURL(target.absoluteString)
-        webView.load(URLRequest(url: target))
+        let navigation = webView.load(URLRequest(url: target))
+        trackMainFrameNavigation(navigation, context: context)
     }
 
     /// 本地文件预览（对标 MenubarX v1.5.5 Local File Preview）
     func loadFile(_ url: URL) {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        guard FileManager.default.fileExists(atPath: url.path),
+              let context = beginMainFrameNavigation() else { return }
+        webView.stopLoading()
         failedRequestURL = nil
         pendingRequestURL = url
         showingErrorPage = false
+        isPageDestroyed = false
+        savedURLForDestroy = nil
+        savedInteractionStateForDestroy = nil
+        if tabs.indices.contains(currentTabIndex) {
+            tabs[currentTabIndex].url = url.absoluteString
+            saveTabs()
+        }
         hideHomeGrid()
         toolbar.syncURL(url.absoluteString)
-        webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        let navigation = webView.loadFileURL(
+            url, allowingReadAccessTo: url.deletingLastPathComponent()
+        )
+        trackMainFrameNavigation(navigation, context: context)
     }
 
     // MARK: - 自动销毁闲置页面（对标 MenubarX v1.5.5 Auto Destroy Page）
@@ -1327,7 +1462,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         guard webView != nil else { return }
         if isPageDestroyed {
             resumeFromAutoDestroy()
-        } else if hasAppearedOnce,
+        } else if hasAppearedOnce, !homeGridVisible,
                   SiteOverrides.openReloadMode(forHost: webView.url?.host) == .reloadOnOpen {
             reloadCurrentPage()
         }
@@ -1353,6 +1488,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     func showHomeGrid() {
         homeGridVisible = true
         homeGrid.isHidden = false
+        homeGrid.alphaValue = 1
         homeGrid.configure()
         updateToolbarState()
         updateToolbarAppearance()
@@ -1451,6 +1587,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             context.timingFunction = Motion.easeOut
             homeGrid.animator().alphaValue = 0
         } completionHandler: {
+            guard !self.homeGridVisible else { return }
             self.homeGrid.isHidden = true
         }
     }
@@ -1500,16 +1637,28 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === self.webView else { return }
+        let context: MainFrameNavigationContext
+        if let existing = navigationContext(for: navigation) {
+            guard isCurrentMainFrameNavigation(navigation) else { return }
+            context = existing
+        } else {
+            guard let newContext = beginMainFrameNavigation() else { return }
+            context = newContext
+        }
+        trackMainFrameNavigation(navigation, context: context)
         mainFrameNavigation = navigation
-        if let url = webView.url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+        if pendingRequestURL == nil,
+           let url = webView.url,
+           let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
             pendingRequestURL = url
         }
         updateToolbarState()
-        applySiteZoom(forHost: webView.url?.host)
+        applySiteZoom(forHost: pendingRequestURL?.host ?? webView.url?.host)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        guard webView === self.webView else { return }
+        guard webView === self.webView,
+              isCurrentMainFrameNavigation(navigation) else { return }
         hideHomeGrid()   // 页面真正开始加载后收起起始页
     }
 
@@ -1535,11 +1684,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard webView === self.webView else { return }
+        guard webView === self.webView,
+              isCurrentMainFrameNavigation(navigation) else { return }
         if mainFrameNavigation == nil || mainFrameNavigation === navigation {
-            mainFrameNavigation = nil
             handleAdRulesDidFinish(for: webView)
         }
+        finishMainFrameNavigation(navigation)
         if webView.url?.absoluteString == "about:blank" {
             updateToolbarState()
             return
@@ -1579,11 +1729,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        guard webView === self.webView else { return }
+        guard webView === self.webView,
+              isCurrentMainFrameNavigation(navigation) else { return }
         if navigation === mainFrameNavigation {
-            mainFrameNavigation = nil
             pendingAdRulesReload = false
         }
+        finishMainFrameNavigation(navigation)
         updateToolbarState()
         showErrorPageIfNeeded(error)
     }
@@ -1591,11 +1742,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView,
                  didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
-        guard webView === self.webView else { return }
+        guard webView === self.webView,
+              isCurrentMainFrameNavigation(navigation) else { return }
         if navigation === mainFrameNavigation {
-            mainFrameNavigation = nil
             pendingAdRulesReload = false
         }
+        finishMainFrameNavigation(navigation)
         updateToolbarState()
         showErrorPageIfNeeded(error)
     }
@@ -1616,7 +1768,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         pendingRequestURL = failingURL
         showingErrorPage = true
         toolbar.syncURL(url)
-        webView.loadHTMLString(errorPageHTML(url: url), baseURL: nil)
+        if let context = beginMainFrameNavigation() {
+            let navigation = webView.loadHTMLString(errorPageHTML(url: url), baseURL: nil)
+            trackMainFrameNavigation(navigation, context: context)
+        }
     }
 
     func webView(_ webView: WKWebView,
@@ -1639,12 +1794,18 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             if ExternalAppPolicy.shared.isExternalScheme(scheme) {
                 let sourceSite = navigationAction.sourceFrame.request.url?.host
                     ?? webView.url?.host
-                ExternalAppPolicy.shared.requestPermission(url: url, sourceSite: sourceSite) { allowed in
+                let presentingWindow = view.window
+                ExternalAppPolicy.shared.requestPermission(
+                    url: url, sourceSite: sourceSite,
+                    presentingWindow: presentingWindow, presentingView: webView
+                ) { allowed in
                     guard allowed else {
                         decisionHandler(.cancel)
                         return
                     }
-                    NSWorkspace.shared.open(url)
+                    ExternalAppPolicy.shared.open(
+                        url: url, presentingWindow: presentingWindow, presentingView: webView
+                    )
                     decisionHandler(.cancel)
                 }
                 return
@@ -1692,7 +1853,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private func updateToolbarState() {
         updateDeviceIndicator(forHost: currentSiteHost)
         if homeGridVisible {
-            toolbar.syncURL(Preferences.homeURL)
+            toolbar.syncURL("")
         } else if showingErrorPage, let failedRequestURL {
             toolbar.syncURL(failedRequestURL.absoluteString)
         } else if webView.url?.absoluteString == "about:blank", tabs.indices.contains(currentTabIndex) {
@@ -1703,7 +1864,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func syncLocationState() {
-        if !showingErrorPage, let url = webView.url?.absoluteString, url != "about:blank" {
+        let currentTabIsEmpty = tabs.indices.contains(currentTabIndex)
+            && tabs[currentTabIndex].url.isEmpty
+        if !currentTabIsEmpty, !showingErrorPage,
+           let url = webView.url?.absoluteString, url != "about:blank" {
             Preferences.set(url, for: .lastURL)
         }
         updateToolbarState()

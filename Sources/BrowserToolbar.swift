@@ -161,7 +161,7 @@ final class BottomToolbar: NSVisualEffectView {
     private let detachButton = IconButton(icon: .detach, tip: "toolbar.detach.tip")
     private let deviceButton = IconButton(icon: .desktop, tip: "toolbar.device")
     private let pinButton = IconButton(icon: .pin, tip: "toolbar.pin")
-    private let menuButton = IconButton(icon: .more, tip: "toolbar.menu")
+    let menuButton = IconButton(icon: .more, tip: "toolbar.menu")
     private let customBackgroundView = NSView()
     private let customScrimView = NSView()
     private let separatorView = NSView()
@@ -264,6 +264,7 @@ final class BottomToolbar: NSVisualEffectView {
         urlField.drawsBackground = false
         urlField.focusRingType = .none
         urlField.font = .systemFont(ofSize: 12)
+        urlField.placeholderString = L("toolbar.url_placeholder")
         urlField.textColor = .secondaryLabelColor
         urlField.lineBreakMode = .byTruncatingTail
         urlField.delegate = self

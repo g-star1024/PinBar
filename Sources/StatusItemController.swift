@@ -34,6 +34,12 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private var isPopoverClosing = false
     private var reopenAfterPopoverClose = false
     private var badgeCount = 0
+    /// 本次拖拽开始时的内容宽度；用于补偿 NSPopover 的水平居中锚点。
+    private var resizeStartWidth: CGFloat?
+    /// 本次手势开始前已经生效的锚点偏移，连续拖拽时必须继承。
+    private var resizeStartAnchorOffset: CGFloat = 0
+    /// 当前为保持左边固定而应用的累计锚点偏移；popover 关闭后由系统重置。
+    private var resizeAnchorOffset: CGFloat = 0
 
     init(site: Bookmark? = nil, temporaryID: UUID? = nil, initialURL: String? = nil) {
         let resolvedURL = initialURL ?? site?.url
@@ -296,8 +302,9 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     private func togglePopover() {
-        if detachWindow != nil {
-            detachWindow?.makeKeyAndOrderFront(nil)
+        if let detachWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            detachWindow.makeKeyAndOrderFront(nil)
             return
         }
         if isPopoverClosing {
@@ -315,8 +322,15 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         guard !isRemoved, detachWindow == nil, !popover.isShown,
               let button = statusItem.button else { return }
         popover.behavior = Preferences.bool(.pinned) ? .applicationDefined : .transient
-        popover.contentSize = NSSize(width: Preferences.panelWidth,
-                                     height: Preferences.panelHeight)   // 拖拽/设置后的尺寸
+        resizeStartWidth = nil
+        resizeAnchorOffset = 0
+        let panelSize = NSSize(width: Preferences.panelWidth,
+                               height: Preferences.panelHeight)
+        popover.contentSize = panelSize   // 拖拽/设置后的尺寸
+        browser.setAttachedPanelSize(panelSize)
+        // 菜单栏 App 默认不是活动应用；只把 popover 窗口设为 key 并不能保证
+        // 中文输入法获得正确的焦点和组合状态。
+        NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
@@ -365,6 +379,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         if !hasSavedFrame {
             window.center()
         }
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         detachWindow = window
 
@@ -395,6 +410,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         popover.contentSize = NSSize(width: Preferences.panelWidth,
                                      height: Preferences.panelHeight)   // 用拖拽后的尺寸
         popover.contentViewController = browser
+        browser.setAttachedPanelSize(NSSize(width: Preferences.panelWidth,
+                                             height: Preferences.panelHeight))
         if showPopover {
             showPopoverIfNeeded()
         }
@@ -403,26 +420,55 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - 面板尺寸（PopoverResize 拖拽持久化）
 
     func updatePanelSize(_ width: CGFloat, _ height: CGFloat, interactive: Bool = false) {
-        let resizeWindow = interactive && popover.isShown
-            ? popover.contentViewController?.view.window
-            : nil
+        let size = NSSize(width: width, height: height)
+        let resizeWindow = popover.isShown ? browser.view.window : nil
         let oldFrame = resizeWindow?.frame
+        let oldPreferencesSize = NSSize(width: Preferences.panelWidth,
+                                        height: Preferences.panelHeight)
 
         Preferences.panelWidth = width
         Preferences.panelHeight = height
-        popover.contentSize = NSSize(width: width, height: height)
 
-        // NSPopover 默认围绕状态栏图标重新居中。拖拽时保持左上角稳定，
-        // 让右边缘和下边缘随尺寸变化，右下角始终跟随指针。
-        if let resizeWindow, let oldFrame {
-            var frame = resizeWindow.frame
-            frame.origin.x = oldFrame.minX
-            frame.origin.y = oldFrame.maxY - frame.height
-            resizeWindow.setFrameOrigin(frame.origin)
+        if interactive, resizeWindow != nil {
+            if resizeStartWidth == nil {
+                resizeStartWidth = oldPreferencesSize.width
+                resizeStartAnchorOffset = resizeAnchorOffset
+            }
+            let widthDelta = width - (resizeStartWidth ?? width)
+            let anchorOffset = resizeStartAnchorOffset + widthDelta / 2
+            resizeAnchorOffset = anchorOffset
+            if let button = statusItem.button {
+                // NSPopover 默认围绕状态栏图标水平居中。宽度变化 Δ 时，左边会
+                // 反向移动 Δ/2；把定位矩形同步平移 Δ/2，使左上角保持固定。
+                // 连续拖拽还要继承上一次手势的偏移，否则起点会突然跳回居中。
+                popover.positioningRect = button.bounds.offsetBy(dx: anchorOffset, dy: 0)
+            }
+        } else {
+            // 鼠标抬起后的最终同步仍沿用本次累计偏移，不能在这里重置窗口位置。
+            resizeStartWidth = nil
         }
 
-        // Detach 窗口同样跟随设备档位/尺寸切换
-        detachWindow?.setContentSize(NSSize(width: width, height: height))
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            popover.contentSize = size
+            // 同步根视图，避免窗口已放大而 WKWebView 仍保留旧宽度。
+            browser.setAttachedPanelSize(size)
+            browser.view.layoutSubtreeIfNeeded()
+            resizeWindow?.layoutIfNeeded()
+            detachWindow?.setContentSize(size)
+            detachWindow?.layoutIfNeeded()
+        }
+
+        // 以变化前的实际顶边和左边为锚点，只让右、下边缘跟随指针。
+        // 不要在动画中间 frame 上再次参考状态栏，否则会与 popover 自动锚定竞争。
+        if let resizeWindow, let oldFrame {
+            let newFrame = resizeWindow.frame
+            resizeWindow.setFrameOrigin(NSPoint(
+                x: oldFrame.minX,
+                y: oldFrame.maxY - newFrame.height
+            ))
+        }
     }
 
     // MARK: - NSPopoverDelegate：自动销毁调度
@@ -652,7 +698,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     @objc private func openHome() {
         showPopoverIfNeeded()
-        browser.load(Preferences.homeURL)
+        browser.showHomeGrid()
     }
 
     @objc private func openLocalFile() {

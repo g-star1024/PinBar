@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.5.0 — 2026-12-08
+
+### 新增 / Added
+- 扩充内置导航的分类与站点收录，覆盖搜索、AI、社交、媒体、效率、阅读、游戏、开发和设计等常用服务；新增“AI 图片生成”和“AI 视频生成”分类。
+- Expanded the built-in navigation with more categories and sites across search, AI, social, media, productivity, reading, games, development and design, including new AI image and AI video categories.
+- 用户脚本支持按更新源在线检查并安装新版本；设置中心新增脚本管理页，ScriptCat 备份和 manifest ZIP 的导入兼容性得到改进。
+- User scripts can now check and install updates from their update sources; Settings adds a script manager, while ScriptCat backups and manifest-based ZIP imports are more compatible.
+
+### 优化与修复 / Improved & Fixed
+- 支持按协议全局始终允许外部应用，并改进新标签、主页返回、窗口居中、透明度和标签会话状态。
+- Added per-scheme “always allow” external-app handling and improved tabs, Home navigation, window centering, opacity and tab session state.
+- 修复空主页标签可能继承共享 WebView 旧页面、错误状态或异步导航回调的问题；manifest 引用的普通 JS 文件现在会按需解压。
+- Fixed empty Home tabs inheriting stale pages, error state or asynchronous navigation callbacks from the shared WebView; plain JS files referenced by manifests are now extracted on demand.
+- ZIP 导入不再把未引用的脚本缓存计入解压配额，同时保留路径安全、条目数和实际解压文件大小检查；显式设置的 Google 主页不再被强制替换。
+- ZIP import no longer counts unreferenced script caches toward extraction quotas while retaining path-safety, entry-count and extracted-size checks; an explicitly configured Google Home URL is no longer replaced.
+- 标签栏“+”现在与 ⌘N 一致，默认新建独立菜单栏面板；ZIP 导入错误详情使用固定高度的可滚动区域，超长信息不再把确认按钮挤出屏幕。
+- The tab-bar “+” now matches ⌘N and opens an independent menu-bar panel by default; ZIP import errors use a fixed-height scrollable detail view so long messages no longer push confirmation buttons offscreen.
+- 主页分类支持折叠/展开并记住状态；恢复旧的多标签会话时不再自动显示内部标签栏，只有显式新建内部标签才显示。
+- Home categories can now be collapsed or expanded with persisted state; restoring an old multi-tab session no longer automatically shows the internal tab bar, which appears only when explicitly creating an internal tab.
+- ZIP 解包改为进程内解析，兼容 ScriptCat 备份中的中文文件名和 deflate 条目，并继续校验路径、大小、数量和 CRC。
+- ZIP extraction now runs in-process for compatibility with Chinese filenames and deflate entries in ScriptCat backups, while retaining path, size, entry-count and CRC validation.
+
+---
+
 ## v0.4.0 — 2026-12-07
 
 ### 新增 / Added
