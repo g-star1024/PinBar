@@ -53,6 +53,37 @@ enum BotChallengeBypass {
           if (document.documentElement &&
               /cf-(challenge|turnstile|captcha)|cloudflare/i.test(
                 document.documentElement.className || '')) return true;
+          // 站点自托管点选验证码（非第三方风控域，如 Discuz 自建点击验证）：
+          // 通过 DOM 特征启发式识别。这类页面同样采集事件可信度与设备指纹，
+          // 合成 touch / canvas 加噪会让服务端复核判负，因此各增强脚本也必须停手。
+          // 结果缓存 500ms：DOM 扫描很轻，但每次 mousedown 都问一次仍需避免重复布局。
+          const now = Date.now();
+          if (window.__pinbarCaptchaDomCache && now - window.__pinbarCaptchaDomCache.t < 500) {
+            return window.__pinbarCaptchaDomCache.v;
+          }
+          let detected = false;
+          try {
+            // ① 显式验证码容器/图片，各主流自建验证插件的常见命名
+            if (document.querySelector(
+                '[id*="captcha" i],[class*="captcha" i],[name*="captcha" i],'
+                + '[id*="verify" i],[class*="verify" i],img[src*="captcha" i],'
+                + 'img[src*="verify" i],canvas[class*="captcha" i]')) {
+              detected = true;
+            }
+            // ② 点选网格：验证指令文案 + 同页多个可点击小格（点选/文字点选类）
+            if (!detected) {
+              const bodyText = document.body ? (document.body.innerText || '').slice(0, 2000) : '';
+              if (/(请点击|点击.{0,8}(完成|验证|图形|文字|字母|数字|图标)|按顺序点击|点选)/.test(bodyText)) {
+                const tiles = document.querySelectorAll(
+                  '[class*="captcha" i] [class*="item" i],[class*="captcha" i] [class*="cell" i],'
+                  + '[class*="verify" i] [class*="item" i],[class*="verify" i] [class*="cell" i],'
+                  + '[id*="captcha" i] [class*="item" i],[id*="captcha" i] [class*="cell" i]');
+                if (tiles.length >= 4) detected = true;
+              }
+            }
+          } catch (_) {}
+          window.__pinbarCaptchaDomCache = { t: now, v: detected };
+          return detected;
         } catch (_) {}
         return false;
       };

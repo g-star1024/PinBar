@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.4 — 2026-12-10
+
+### 优化与修复 / Improved & Fixed
+- 修复站点自托管点选验证码（非第三方风控服务，如部分论坛登录页的“请点击所有字母/文字”网格验证）在移动设备档下始终校验失败的问题。根因：触摸事件桥为模拟移动端会伪造 `navigator.maxTouchPoints`/`ontouchstart` 并派发 `isTrusted=false` 的合成 TouchEvent，同时指纹防护对 canvas/音频读数加噪；而验证上下文检测器此前只识别 Cloudflare、腾讯防水墙、极验等第三方风控域名，站内验证码不命中，导致这些改写全部作用于验证页，服务端采集到不可信触摸信号与矛盾的设备指纹后复核判负——其他浏览器不做这些改写因此正常。修复：① 检测器新增 DOM 启发式识别（验证码命名容器/图片，或验证指令文案 + 多点选网格），结果缓存 500ms 避免重复布局；② 触摸桥在事件处理时做运行时检查，一旦进入验证上下文立即停止合成 touch 并删除伪造的触摸能力标识，页面回到真实的 isTrusted 鼠标事件链；③ 指纹防护的 canvas/音频包装在验证上下文回退原生读数。普通页面的移动触摸模拟与隐私加噪行为不受影响。
+- Fixed self-hosted click CAPTCHAs (verification grids built into the site itself rather than served by a third-party risk-control provider, e.g. forum login “click all letters/words” puzzles) always failing server-side validation under mobile device presets. Root cause: the touch-event bridge fakes `navigator.maxTouchPoints`/`ontouchstart` and dispatches synthetic TouchEvents with `isTrusted=false`, while the fingerprint shield adds noise to canvas/audio readings; the challenge detector previously only recognized third-party risk-control domains (Cloudflare, Tencent Captcha, GeeTest, etc.), so first-party CAPTCHAs were not detected and all these modifications polluted the verification page, making the server reject untrusted touch signals and contradictory device fingerprints — other browsers make no such modifications and work fine. Fixes: ① the detector now uses DOM heuristics (captcha-named containers/images, or an instruction text plus a multi-tile click grid) with a 500ms result cache to avoid repeated layout work; ② the touch bridge re-checks at event time, stops synthesizing touch events as soon as a verification context is detected, and removes the faked touch-capability flags so the page falls back to the real isTrusted mouse event chain; ③ the fingerprint shield's canvas/audio wrappers return native readings inside a verification context. Touch emulation and privacy noise on normal pages are unchanged.
+
 ## v0.6.3 — 2026-12-10
 
 ### 优化与修复 / Improved & Fixed

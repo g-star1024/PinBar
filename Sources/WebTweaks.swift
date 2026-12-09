@@ -393,6 +393,23 @@ enum TweakJS {
         }
       } catch (_) {}
 
+      // 站点自托管验证码可能在 document-start 之后才渲染，检测器靠 DOM 启发式识别。
+      // 一旦确认处于验证上下文：停止派发合成 touch，并删除伪造的触摸能力标识，
+      // 让页面回到真实的 macOS 鼠标事件链（isTrusted 的 mousedown/click），
+      // 与其他桌面浏览器行为一致，避免不可信触摸信号被风控判负。
+      let disabled = false;
+      const shouldHalt = () => {
+        if (disabled) return true;
+        if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) {
+          disabled = true;
+          try { delete Navigator.prototype.maxTouchPoints; } catch (_) {}
+          try { delete window.ontouchstart; } catch (_) {}
+          active = null;
+          return true;
+        }
+        return false;
+      };
+
       let active = null;
 
       const makeTouch = (target, event) => {
@@ -436,20 +453,20 @@ enum TweakJS {
 
       // 仅合成并派发触摸事件，不读取 defaultPrevented、不阻断对应的鼠标事件。
       document.addEventListener('mousedown', event => {
-        if (event.button !== 0 || active) return;
+        if (event.button !== 0 || active || shouldHalt()) return;
         active = { target: event.target };
         dispatchTouch('touchstart', event.target,
                       makeTouch(event.target, event), true);
       }, true);
 
       document.addEventListener('mousemove', event => {
-        if (!active) return;
+        if (!active || shouldHalt()) return;
         dispatchTouch('touchmove', active.target,
                       makeTouch(active.target, event), true);
       }, true);
 
       const finish = (event, cancelled) => {
-        if (!active) return;
+        if (!active || shouldHalt()) return;
         dispatchTouch(cancelled ? 'touchcancel' : 'touchend',
                       active.target, makeTouch(active.target, event), false);
         active = null;

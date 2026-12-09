@@ -162,6 +162,11 @@ final class PrivacyBlocker {
       const dx = rand() * 2 | 0, dy = rand() * 2 | 0;
       const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
       HTMLCanvasElement.prototype.toDataURL = function (...a) {
+        // 验证上下文可能在本脚本之后才出现（站点自托管点选验证码靠 DOM 启发式识别）：
+        // 一旦命中检测器，回退原生读数，避免 canvas 噪声污染验证码设备凭证。
+        if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) {
+          return origToDataURL.apply(this, a);
+        }
         try { const ctx = this.getContext('2d');
           if (ctx) ctx.fillRect(dx, dy, 1, 1); } catch (e) {}
         return origToDataURL.apply(this, a);
@@ -170,6 +175,9 @@ final class PrivacyBlocker {
       try {
         const origGetChannel = AudioBuffer.prototype.getChannelData;
         AudioBuffer.prototype.getChannelData = function (...a) {
+          if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) {
+            return origGetChannel.apply(this, a);
+          }
           const data = origGetChannel.apply(this, a);
           for (let i = 0; i < Math.min(data.length, 64); i++) data[i] += noise();
           return data;
