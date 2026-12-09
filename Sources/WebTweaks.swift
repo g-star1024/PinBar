@@ -339,8 +339,11 @@ enum TweakJS {
     })();
     """
 
-    /// 移动 UA 下的基础触摸事件桥：把鼠标按下/拖动/抬起转成 touchstart/move/end。
+    /// 移动 UA 下的基础触摸事件桥：把鼠标按下/拖动/抬起「追加」转成 touchstart/move/end。
     /// 注意：JS 合成事件不能驱动系统级惯性滚动或多点触控，这里只覆盖常见单击/滑动监听。
+    /// 关键原则（对齐 MenubarX safari-touch-emulator）——触摸只做加法：
+    /// 绝不 preventDefault / stopPropagation 原生 mouse 与 click 事件，也不吞掉真实 click。
+    /// 点选验证码既可能监听 touch 也可能监听 mouse/click，阻断原生事件链会让其收不到点击。
     static let mobileTouch = """
     (() => {
       if (window.__pinbarMobileTouch) return;
@@ -360,7 +363,6 @@ enum TweakJS {
       } catch (_) {}
 
       let active = null;
-      let blockClick = false;
 
       const makeTouch = (target, event) => {
         const init = {
@@ -401,46 +403,28 @@ enum TweakJS {
         return event;
       };
 
-      const cancelMouse = (original, touchEvent) => {
-        if (!touchEvent.defaultPrevented) return;
-        original.preventDefault();
-        original.stopPropagation();
-        blockClick = true;
-      };
-
+      // 仅合成并派发触摸事件，不读取 defaultPrevented、不阻断对应的鼠标事件。
       document.addEventListener('mousedown', event => {
         if (event.button !== 0 || active) return;
         active = { target: event.target };
-        const touch = makeTouch(event.target, event);
-        const touchEvent = dispatchTouch('touchstart', event.target, touch, true);
-        cancelMouse(event, touchEvent);
+        dispatchTouch('touchstart', event.target,
+                      makeTouch(event.target, event), true);
       }, true);
 
       document.addEventListener('mousemove', event => {
         if (!active) return;
-        const touch = makeTouch(active.target, event);
-        const touchEvent = dispatchTouch('touchmove', active.target, touch, true);
-        cancelMouse(event, touchEvent);
+        dispatchTouch('touchmove', active.target,
+                      makeTouch(active.target, event), true);
       }, true);
 
       const finish = (event, cancelled) => {
         if (!active) return;
-        const touch = makeTouch(active.target, event);
-        const touchEvent = dispatchTouch(cancelled ? 'touchcancel' : 'touchend',
-                                         active.target, touch, false);
-        cancelMouse(event, touchEvent);
+        dispatchTouch(cancelled ? 'touchcancel' : 'touchend',
+                      active.target, makeTouch(active.target, event), false);
         active = null;
-        window.setTimeout(() => { blockClick = false; }, 0);
       };
       document.addEventListener('mouseup', event => finish(event, false), true);
       window.addEventListener('blur', event => finish(event, true), true);
-
-      document.addEventListener('click', event => {
-        if (!blockClick) return;
-        event.preventDefault();
-        event.stopPropagation();
-        blockClick = false;
-      }, true);
     })();
     """
 }

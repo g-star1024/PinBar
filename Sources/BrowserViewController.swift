@@ -499,15 +499,13 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                                       injectionTime: .atDocumentEnd, forMainFrameOnly: true)
             config.userContentController.addUserScript(script)
         }
-        // v0.3.0 隐私保护：document-start 指纹防护
+        // 隐私保护（默认关闭）：document-start 指纹防护。
+        // 不再注入 navigator.doNotTrack——macOS WKWebView 默认不暴露 DNT，
+        // 强制设置反而成为风控识别的异常信号。
         if Preferences.privacyProtectionEnabled {
             let shield = WKUserScript(source: PrivacyBlocker.fingerprintShield,
                                       injectionTime: .atDocumentStart, forMainFrameOnly: true)
             config.userContentController.addUserScript(shield)
-            // 仅修改网页脚本可读取的 navigator.doNotTrack；不是全局 HTTP DNT 请求头。
-            config.userContentController.addUserScript(WKUserScript(
-                source: "try { Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: function () { return '1'; } }); } catch (e) {}",
-                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         // v0.3.0 防跟踪：跟踪器域名拦截规则（内置离线）
         PrivacyBlocker.shared.apply(to: config.userContentController)
@@ -517,9 +515,17 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 source: TweakJS.mobileFit,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        config.userContentController.addUserScript(WKUserScript(
-            source: TweakJS.mobileTouch,
-            injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        // 触摸事件桥仅在「实际生效 UA 为移动端」时注入（对齐 MenubarX）：
+        // 桌面档不注入，避免桌面网页（尤其点选验证码 iframe）被伪造的
+        // ontouchstart/maxTouchPoints 与合成 touch 事件干扰。JS 内部还有同款 UA 兜底判断。
+        // 用 effectiveUserAgent 覆盖站点级 UA、全局自定义 UA 与设备档三种来源。
+        let effectiveUA = effectiveUserAgent(forHost: adHost) ?? ""
+        if effectiveUA.range(of: "iPhone|iPad|Android|Mobile",
+                             options: .regularExpression) != nil {
+            config.userContentController.addUserScript(WKUserScript(
+                source: TweakJS.mobileTouch,
+                injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
         config.userContentController.addUserScript(WKUserScript(
             source: TweakJS.youtubeShortsFit,
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))

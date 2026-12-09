@@ -298,9 +298,9 @@ v0.1.0
 "settings.mobile_opt" = "Mobile Display Optimization";
 "settings.mobile_opt.hint" = "Auto-fix viewport on narrow panels / mobile UA — no horizontal scrolling";
 "settings.privacy" = "Privacy Protection";
-"settings.privacy.hint" = "Fingerprint shield · tracking-param cleanup · page-visible DNT status";
+"settings.privacy.hint" = "Fingerprint shield · tracking-param cleanup (off by default: may break click/slider CAPTCHAs and login)";
 "settings.antitrack" = "Anti-Tracking";
-"settings.antitrack.hint" = "Block known tracker/analytics domains (built-in offline rules)";
+"settings.antitrack.hint" = "Block known tracker/analytics domains (built-in offline rules; CAPTCHA/risk-control domains are always allowlisted)";
 "settings.adblock.meta" = "Built-in base rules + EasyList / EasyListChina";
 "settings.proxy_type" = "Proxy Type:";
 "settings.proxy_addr" = "Server:";

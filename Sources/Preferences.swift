@@ -182,19 +182,23 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.homeBackgroundImagePath.rawValue) }
     }
 
-    /// 隐私保护默认开启（指纹保护 + 跟踪参数清洗 + 网页内 DNT）
+    /// 指纹防护 + 跟踪参数清洗。
+    /// 默认关闭：开启后 canvas/WebGL 加噪会破坏点选/滑块验证码的设备可信证据链，
+    /// 导致服务端风控复核失败、无法登录。仅在用户显式开启时生效。
     static var privacyProtectionEnabled: Bool {
         get {
-            guard defaults.object(forKey: Key.privacyProtection.rawValue) != nil else { return true }
+            guard defaults.object(forKey: Key.privacyProtection.rawValue) != nil else { return false }
             return bool(.privacyProtection)
         }
         set { set(newValue, for: .privacyProtection) }
     }
 
-    /// 防跟踪默认开启（拦截已知跟踪器域名）
+    /// 防跟踪（拦截已知跟踪器域名）。
+    /// 默认关闭：部分统计/上报域名同时承担验证码风控与设备凭证上报，
+    /// 拦截会使验证码服务端拿不到行为证据而判定失败。验证码相关域名另有白名单永不拦截。
     static var antiTrackingEnabled: Bool {
         get {
-            guard defaults.object(forKey: Key.antiTracking.rawValue) != nil else { return true }
+            guard defaults.object(forKey: Key.antiTracking.rawValue) != nil else { return false }
             return bool(.antiTracking)
         }
         set { set(newValue, for: .antiTracking) }

@@ -299,9 +299,9 @@ v0.1.0
 "settings.mobile_opt" = "移动端显示优化";
 "settings.mobile_opt.hint" = "窄面板 / 移动 UA 下自动修正 viewport，免横向滚动";
 "settings.privacy" = "隐私保护";
-"settings.privacy.hint" = "指纹防护 · 跟踪参数清洗 · 网页内 DNT 状态";
+"settings.privacy.hint" = "指纹防护 · 跟踪参数清洗（默认关闭：可能影响点选/滑块验证码与登录）";
 "settings.antitrack" = "防跟踪";
-"settings.antitrack.hint" = "拦截已知跟踪分析域名（内置离线规则）";
+"settings.antitrack.hint" = "拦截已知跟踪分析域名（内置离线规则，验证码/风控域名已白名单放行）";
 "settings.adblock.meta" = "内置基础规则 + EasyList / EasyListChina";
 "settings.proxy_type" = "代理类型:";
 "settings.proxy_addr" = "服务器:";
