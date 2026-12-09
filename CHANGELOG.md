@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.6.1 — 2026-12-09
+
+### 优化与修复 / Improved & Fixed
+- 修复部分网站（含点选/滑块验证码）登录与验证码始终不通过的问题，根因治理如下：① 隐私保护与防跟踪改为默认关闭，仅在用户显式开启时生效；② 防跟踪即使开启，也通过 unless-domain 白名单永不拦截腾讯防水墙、极验、阿里云盾、网易易盾、百度、reCAPTCHA/hCaptcha/Turnstile 等验证码与风控上报域名；③ 指纹防护重写为页面级确定性加噪（同页多次采样自洽），不再伪造 WebGL 厂商信息，并彻底移除强制 navigator.doNotTrack 注入；④ 触摸事件桥仅在实际生效 UA 为移动设备时注入，且只“追加”合成 touch 事件、不再阻断或吞掉原生 mouse/click，桌面网页与验证码 iframe 不再被污染。
+- Fixed login and CAPTCHA (click/slider) failures on some websites with root-cause fixes: ① Privacy Protection and Anti-Tracking are now off by default and only apply when explicitly enabled; ② even with Anti-Tracking on, an unless-domain allowlist never blocks CAPTCHA/risk-control telemetry domains (Tencent Captcha, GeeTest, Aliyun, NetEase Yidun, Baidu, reCAPTCHA/hCaptcha/Turnstile); ③ the fingerprint shield now uses page-level deterministic noise (self-consistent across samples), no longer fakes WebGL vendor strings, and forced navigator.doNotTrack injection is removed entirely; ④ the touch-event bridge is injected only when the effective UA is a mobile device and only adds synthetic touch events without blocking or swallowing native mouse/click events, so desktop pages and CAPTCHA iframes are no longer affected.
+- 为 LSUIElement 菜单栏应用补全主菜单与“编辑”菜单，输入框的复制、粘贴、剪切、全选与撤销/重做快捷键恢复可用。
+- Added a main menu and an Edit menu for the LSUIElement menu-bar app so Copy, Paste, Cut, Select All, Undo and Redo shortcuts work again in text fields.
+- 设置中心 AI 模型配置与 MCP 配置页修正控件错位与布局问题，长内容滚动与对齐更稳定。
+- Fixed misaligned controls and layout glitches in the AI model and MCP settings panes, with more stable scrolling and alignment for long content.
+- 内置导航页改为左上原点的翻转文档视图，分类展开时内容向下增长，不再把上方分类顶开；窗口变窄重排列数时保持当前滚动位置。
+- The built-in navigation page now uses a top-left flipped document view so expanding a category grows downward without pushing the upper categories, and the scroll position is preserved when columns reflow on narrow windows.
+- 帮助中心移除“跳到章节”下拉，头部更简洁；菜单栏定位针图标进一步放大，提升可见性。
+- Removed the “Jump to section” dropdown from the Help Center for a cleaner header, and enlarged the menu-bar pin icon for better visibility.
+
+---
+
 ## v0.6.0 — 2026-12-09
 
 ### 新增 / Added
