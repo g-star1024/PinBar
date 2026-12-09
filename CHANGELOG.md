@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.3 — 2026-12-10
+
+### 优化与修复 / Improved & Fixed
+- 修复独立窗口（Detach）拖动时卡顿、页面内容跟不上拖拽节奏并撕裂忽闪的问题。根因有三：独立窗口未声明不透明，窗口服务器移动时每帧都要把整窗（含工具栏实时毛玻璃）与桌面做 alpha 混合；WKWebView 未垫实色底，滚动/拖动露出区域触发额外透明合成；窗口移动时 tracking area 反复重发合成的鼠标进出事件，触发按钮 hover 背景动画与拖拽抢占合成资源。现独立窗口显式声明不透明并使用实色背景（随明暗外观切换同步），WebView 保持不透明绘制并以 underPageBackgroundColor（macOS 12+）/ layer 背景色（macOS 11 兜底）垫实色，拖动期间忽略合成的 hover 进出事件。
+- Fixed laggy detached-window dragging where page content lagged behind the drag and flickered/tore. Three causes: the detached window was not marked opaque, so the window server alpha-blended the whole window (including the live toolbar vibrancy) with the desktop on every frame; the WKWebView had no solid backing, so exposed areas during scroll/drag triggered extra transparency compositing; and tracking areas re-emitted synthetic mouse enter/exit events while the window moved, firing button hover animations that competed with dragging for compositor time. The detached window is now explicitly opaque with a solid background that follows light/dark appearance, the WebView stays opaque and gets a solid underPageBackgroundColor (macOS 12+) or layer background (macOS 11 fallback), and synthetic hover events are ignored during window dragging.
+
 ## v0.6.2 — 2026-12-09
 
 ### 优化与修复 / Improved & Fixed

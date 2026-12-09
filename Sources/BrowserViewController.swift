@@ -286,6 +286,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         dropView.onEffectiveAppearanceChange = { [weak self] in
             self?.updateToolbarAppearance()
+            // detached 窗口为不透明合成，外观切换时同步实色背景，避免深浅色模式残留错色底。
+            self?.view.window?.backgroundColor = .windowBackgroundColor
+            // WebView 垫底色与 underPage 背景跟随外观切换。
+            self?.webView.layer?.backgroundColor = NSColor.windowBackgroundColor.resolvedCGColor(
+                for: self?.view.effectiveAppearance ?? NSApp.effectiveAppearance)
+            if #available(macOS 12.0, *) {
+                self?.webView.underPageBackgroundColor = .windowBackgroundColor
+            }
         }
         view = dropView
     }
@@ -567,6 +575,16 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         webView.customUserAgent = effectiveUserAgent(forHost: nil)
         webView.pageZoom = CGFloat(Preferences.zoomLevel)
         webView.translatesAutoresizingMaskIntoConstraints = false
+        // 拖拽/滚动流畅度：WebView 保持默认不透明绘制（drawsBackground=true），
+        // 避免透明层逐帧与窗口/桌面合成。macOS 12+ 用公开的 underPageBackgroundColor
+        // 给页面未绘制区域（滚动溢出/空白）垫实色；layer 背景色作为 11 的兜底。
+        let pageBackground = NSColor.windowBackgroundColor.resolvedCGColor(
+            for: view.effectiveAppearance)
+        webView.wantsLayer = true
+        webView.layer?.backgroundColor = pageBackground
+        if #available(macOS 12.0, *) {
+            webView.underPageBackgroundColor = NSColor.windowBackgroundColor
+        }
 
         progressObservation = newWebView.observe(\.estimatedProgress, options: [.new]) {
             [weak self] webView, _ in

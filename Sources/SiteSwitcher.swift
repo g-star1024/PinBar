@@ -157,6 +157,9 @@ class ClosureControl: NSControl {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        // 拖动窗口期间的合成 enter/exit 不触发 hover，避免背景动画与拖拽抢合成资源。
+        guard event.type != .leftMouseDragged,
+              NSApp.currentEvent?.type != .leftMouseDragged else { return }
         if hoverBackground {
             animateLayer { [weak self] in
                 self?.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
@@ -167,6 +170,8 @@ class ClosureControl: NSControl {
     }
 
     override func mouseExited(with event: NSEvent) {
+        guard event.type != .leftMouseDragged,
+              NSApp.currentEvent?.type != .leftMouseDragged else { return }
         if hoverBackground {
             animateLayer { [weak self] in
                 self?.layer?.backgroundColor = NSColor.clear.cgColor

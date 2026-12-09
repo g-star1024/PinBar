@@ -551,13 +551,21 @@ final class IconButton: NSControl {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard !Self.isWindowDragging(event) else { return }
         isHovered = true
         updateStyle()
     }
 
     override func mouseExited(with event: NSEvent) {
+        guard !Self.isWindowDragging(event) else { return }
         isHovered = false
         updateStyle()
+    }
+
+    /// 拖动窗口时 AppKit 会向 tracking 视图重发合成的 enter/exit，
+    /// 此时鼠标相对按钮并未真正进出，忽略可避免 hover 背景动画与拖拽抢合成资源。
+    private static func isWindowDragging(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseDragged || NSApp.currentEvent?.type == .leftMouseDragged
     }
 
     override func mouseDown(with event: NSEvent) {

@@ -364,6 +364,14 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         window.contentMinSize = NSSize(width: Metrics.panelMinWidth,
                                        height: Metrics.panelMinHeight)
         window.isReleasedWhenClosed = false
+        // 拖拽流畅度：显式声明窗口不透明并给实色背景，窗口服务器移动时无需逐帧与桌面做
+        // alpha 混合，消除 WKWebView 内容跟不上拖拽节奏导致的撕裂/忽闪。外观切换时由
+        // effectiveAppearance 监听同步背景色（见 syncWindowBackground）。
+        window.isOpaque = true
+        window.backgroundColor = .windowBackgroundColor
+        window.hasShadow = true
+        // 背景色随系统明暗外观切换，避免深色模式下残留浅色底。
+        window.appearance = browser.view.effectiveAppearance
         let autosaveName: String
         if let temporaryID {
             autosaveName = "pinbar.detach.tab.\(temporaryID.uuidString)"
