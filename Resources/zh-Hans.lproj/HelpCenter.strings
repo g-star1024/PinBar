@@ -4,8 +4,6 @@
 "help.version.unknown" = "未知";
 "help.search.placeholder" = "搜索手册：标签、脚本、MCP、审批……";
 "help.search.accessibility" = "搜索帮助主题";
-"help.jump.prompt" = "跳到章节…";
-"help.jump.accessibility" = "跳转到帮助章节";
 "help.results.format" = "找到 %d 个主题（共 %d 个）";
 "help.content.accessibility" = "离线帮助手册正文";
 "help.no_results.title" = "没有匹配的主题";

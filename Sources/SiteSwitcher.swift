@@ -199,6 +199,8 @@ final class HomeGridView: NSVisualEffectView {
 
     private let scroll = NSScrollView()
     private let column = NSStackView()
+    /// flipped 文档视图：原点在左上角，分类展开时内容向下增长，保持上方分类位置不动。
+    private let documentContainer = FlippedDocumentView()
     private var gridColumnCount = 4
     private var pendingColumnCount: Int?
     private var expandedCategoryIDs = Set(Preferences.expandedNavCategories)
@@ -240,9 +242,8 @@ final class HomeGridView: NSVisualEffectView {
         backgroundView.layer?.contentsGravity = .resizeAspectFill
         backgroundView.layer?.masksToBounds = true
 
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = container
+        documentContainer.translatesAutoresizingMaskIntoConstraints = false
+        scroll.documentView = documentContainer
 
         column.orientation = .vertical
         column.spacing = 12
@@ -250,7 +251,7 @@ final class HomeGridView: NSVisualEffectView {
         column.detachesHiddenViews = true
         column.edgeInsets = NSEdgeInsets(top: 16, left: 14, bottom: 28, right: 14)
         column.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(column)
+        documentContainer.addSubview(column)
 
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor),
@@ -267,10 +268,10 @@ final class HomeGridView: NSVisualEffectView {
             backgroundShade.trailingAnchor.constraint(equalTo: trailingAnchor),
             backgroundShade.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            column.topAnchor.constraint(equalTo: container.topAnchor),
-            column.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            column.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            column.topAnchor.constraint(equalTo: documentContainer.topAnchor),
+            column.leadingAnchor.constraint(equalTo: documentContainer.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: documentContainer.trailingAnchor),
+            column.bottomAnchor.constraint(equalTo: documentContainer.bottomAnchor),
             column.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
         ])
     }
@@ -292,19 +293,14 @@ final class HomeGridView: NSVisualEffectView {
             let latestColumns = self.responsiveColumnCount(width: self.bounds.width)
             guard self.bounds.width > 0, latestColumns != self.gridColumnCount else { return }
 
-            let oldDocumentHeight = self.scroll.documentView?.frame.height ?? 0
-            let topOffset = max(
-                0,
-                oldDocumentHeight - self.scroll.contentView.bounds.origin.y
-                    - self.scroll.contentView.bounds.height
-            )
+            let oldTopOffset = self.scroll.contentView.bounds.origin.y
             self.configure()
             self.layoutSubtreeIfNeeded()
             let maxScrollY = max(
                 0,
                 (self.scroll.documentView?.frame.height ?? 0) - self.scroll.contentView.bounds.height
             )
-            let targetY = max(0, maxScrollY - topOffset)
+            let targetY = min(maxScrollY, oldTopOffset)
             self.scroll.contentView.scroll(to: NSPoint(x: 0, y: targetY))
             self.scroll.reflectScrolledClipView(self.scroll.contentView)
         }
@@ -385,12 +381,10 @@ final class HomeGridView: NSVisualEffectView {
         }
     }
 
-    /// 非 flipped 文档视图的坐标原点在底部，重新进入首页时需要显式回到顶部。
+    /// flipped 文档视图的坐标原点在顶部，重新进入首页时显式回到顶部（y = 0）。
     func scrollToTop() {
         layoutSubtreeIfNeeded()
-        guard let documentView = scroll.documentView else { return }
-        let topY = max(0, documentView.frame.maxY - scroll.contentView.bounds.height)
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: topY))
+        scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
@@ -428,7 +422,8 @@ final class HomeGridView: NSVisualEffectView {
 
     private func addSectionHeader(id: String, title: String, symbol: String) {
         let header = ClosureControl()
-        header.hoverBackground = true
+        // 分类标题不画 hover 背景条，避免看起来像错位的分段控件。
+        header.hoverBackground = false
         header.setAccessibilityRole(.button)
         header.setAccessibilityLabel(title)
         header.onTap = { [weak self] in self?.toggleCategory(id) }
@@ -653,4 +648,9 @@ final class HomeGridView: NSVisualEffectView {
         cell.onTap = { [weak self] in self?.onAddCustom?() }
         return cell
     }
+}
+
+/// 首页滚动文档容器：flipped 坐标（原点在左上），保证分类展开时内容向下增长。
+private final class FlippedDocumentView: NSView {
+    override var isFlipped: Bool { true }
 }

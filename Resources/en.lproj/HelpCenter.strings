@@ -4,8 +4,6 @@
 "help.version.unknown" = "Unknown";
 "help.search.placeholder" = "Search the guide: tabs, scripts, MCP, approvals…";
 "help.search.accessibility" = "Search help topics";
-"help.jump.prompt" = "Jump to section…";
-"help.jump.accessibility" = "Jump to a help section";
 "help.results.format" = "%d topics found (%d total)";
 "help.content.accessibility" = "Offline help guide content";
 "help.no_results.title" = "No matching topics";

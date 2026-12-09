@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 菜单栏应用：不占 Dock，不占 Cmd+Tab
         NSApp.setActivationPolicy(.accessory)
+        // LSUIElement 应用默认没有主菜单，补上编辑菜单以支持输入框 Cmd+C/V/X/A 与拼写。
+        installMainMenu()
         ProxySettings.startMonitoring()
         PanelManager.shared.installAll()
         _ = WebsitePermissionBridge.shared
@@ -60,6 +62,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var isClearingCacheOnQuit = false
     private var didReplyToTerminateRequest = false
+
+    // MARK: - 主菜单（编辑菜单保证文本框复制/粘贴/全选可用）
+
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: L("menu.quit"),
+                        action: #selector(NSApplication.terminate(_:)),
+                        keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: L("menu.edit"))
+        editMenu.addItem(withTitle: L("menu.undo"),
+                         action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = editMenu.addItem(withTitle: L("menu.redo"),
+                                        action: Selector(("redo:")), keyEquivalent: "z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: L("menu.cut"),
+                         action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L("menu.copy"),
+                         action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L("menu.paste"),
+                         action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L("menu.select_all"),
+                         action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+
+        NSApp.mainMenu = mainMenu
+    }
 
     // MARK: - URL Scheme（pinbar://open?url=...）
 

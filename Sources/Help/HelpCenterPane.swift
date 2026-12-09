@@ -48,7 +48,6 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
     private var sectionViews: [String: HelpCardView] = [:]
 
     private let searchField = NSSearchField()
-    private let directoryPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let resultLabel = NSTextField(labelWithString: "")
     private let scrollView = NSScrollView()
     private let documentView = HelpFlippedDocumentView()
@@ -97,22 +96,10 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         searchField.sendsSearchStringImmediately = true
         searchField.setAccessibilityLabel(LT("HelpCenter", "help.search.accessibility"))
 
-        directoryPopup.target = self
-        directoryPopup.action = #selector(jumpToTopic)
-        directoryPopup.setAccessibilityLabel(LT("HelpCenter", "help.jump.accessibility"))
-
         resultLabel.font = .systemFont(ofSize: 10.5)
         resultLabel.textColor = .tertiaryLabelColor
-        resultLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let directoryRow = NSStackView(views: [directoryPopup, spacer, resultLabel])
-        directoryRow.orientation = .horizontal
-        directoryRow.alignment = .centerY
-        directoryRow.spacing = Spacing.s
-
-        let headerStack = NSStackView(views: [titleRow, searchField, directoryRow])
+        let headerStack = NSStackView(views: [titleRow, searchField, resultLabel])
         headerStack.orientation = .vertical
         headerStack.alignment = .leading
         headerStack.spacing = Spacing.m
@@ -163,7 +150,6 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
             headerStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             titleRow.widthAnchor.constraint(equalTo: headerStack.widthAnchor),
             searchField.widthAnchor.constraint(equalTo: headerStack.widthAnchor),
-            directoryRow.widthAnchor.constraint(equalTo: headerStack.widthAnchor),
 
             scrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: Spacing.l),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -224,7 +210,6 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         resultLabel.stringValue = LT(
             "HelpCenter", "help.results.format", visibleTopics.count, topics.count
         )
-        rebuildDirectory()
 
         if shouldScroll {
             contentStack.layoutSubtreeIfNeeded()
@@ -237,33 +222,6 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
     private func normalize(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .lowercased()
-    }
-
-    private func rebuildDirectory() {
-        directoryPopup.removeAllItems()
-        directoryPopup.addItem(withTitle: LT("HelpCenter", "help.jump.prompt"))
-        for topic in visibleTopics {
-            directoryPopup.addItem(withTitle: topic.title)
-        }
-        directoryPopup.selectItem(at: 0)
-        directoryPopup.isEnabled = !visibleTopics.isEmpty
-    }
-
-    @objc private func jumpToTopic() {
-        let index = directoryPopup.indexOfSelectedItem - 1
-        guard visibleTopics.indices.contains(index) else { return }
-        let topic = visibleTopics[index]
-        directoryPopup.selectItem(at: 0)
-        guard let section = sectionViews[topic.id], !section.isHidden else { return }
-
-        contentStack.layoutSubtreeIfNeeded()
-        documentView.layoutSubtreeIfNeeded()
-        let targetRect = section.convert(section.bounds, to: documentView)
-        let visibleHeight = scrollView.contentView.bounds.height
-        let maximumY = max(0, documentView.bounds.height - visibleHeight)
-        let targetY = min(maximumY, max(0, targetRect.minY - Spacing.s))
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: targetY))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 }
 

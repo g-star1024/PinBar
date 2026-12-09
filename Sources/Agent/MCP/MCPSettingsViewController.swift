@@ -79,8 +79,7 @@ final class MCPSettingsViewController: NSViewController,
     }
 
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 540))
-        preferredContentSize = NSSize(width: 720, height: 540)
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 600))
     }
 
     override func viewDidLoad() {
@@ -104,14 +103,8 @@ final class MCPSettingsViewController: NSViewController,
         headerStack.orientation = .vertical
         headerStack.alignment = .leading
         headerStack.spacing = 4
-        headerStack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(headerStack)
 
-        // 左侧：服务器列表
-        let listPane = NSView()
-        listPane.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(listPane)
-
+        // 服务器列表（顶部横排占满宽度）
         tableView.style = .inset
         tableView.headerView = nil
         tableView.rowHeight = 44
@@ -124,95 +117,50 @@ final class MCPSettingsViewController: NSViewController,
         tableView.addTableColumn(column)
 
         let listScroll = NSScrollView()
-        listScroll.translatesAutoresizingMaskIntoConstraints = false
         listScroll.drawsBackground = false
         listScroll.hasVerticalScroller = true
         listScroll.autohidesScrollers = true
         listScroll.borderType = .noBorder
         listScroll.documentView = tableView
-        listPane.addSubview(listScroll)
 
         addButton.bezelStyle = .texturedRounded
         addButton.title = LT("MCP", "mcp.add")
         addButton.target = self
         addButton.action = #selector(addClicked)
-        addButton.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(addButton)
 
         deleteButton.bezelStyle = .texturedRounded
         deleteButton.title = LT("MCP", "mcp.delete")
         deleteButton.target = self
         deleteButton.action = #selector(deleteClicked)
-        deleteButton.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(deleteButton)
+
+        let listButtons = NSStackView(views: [addButton, deleteButton])
+        listButtons.orientation = .horizontal
+        listButtons.spacing = Spacing.s
 
         listEmptyLabel.stringValue = LT("MCP", "mcp.list.empty")
         listEmptyLabel.font = .systemFont(ofSize: 12)
         listEmptyLabel.textColor = .secondaryLabelColor
         listEmptyLabel.alignment = .center
-        listEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(listEmptyLabel)
 
-        NSLayoutConstraint.activate([
-            listScroll.topAnchor.constraint(equalTo: listPane.topAnchor),
-            listScroll.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            listScroll.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            listScroll.bottomAnchor.constraint(equalTo: addButton.topAnchor, constant: -Spacing.s),
-            addButton.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            addButton.widthAnchor.constraint(equalTo: deleteButton.widthAnchor),
-            deleteButton.leadingAnchor.constraint(equalTo: addButton.trailingAnchor, constant: Spacing.s),
-            deleteButton.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            deleteButton.topAnchor.constraint(equalTo: addButton.topAnchor),
-            deleteButton.bottomAnchor.constraint(equalTo: listPane.bottomAnchor),
-            listEmptyLabel.centerXAnchor.constraint(equalTo: listPane.centerXAnchor),
-            listEmptyLabel.topAnchor.constraint(equalTo: listPane.topAnchor, constant: Spacing.xl),
-            listEmptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: listPane.leadingAnchor, constant: Spacing.l),
-            listEmptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: listPane.trailingAnchor, constant: -Spacing.l)
-        ])
-
-        // 右侧：表单与操作
-        let formPane = NSView()
-        formPane.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(formPane)
-
-        let formScroll = NSScrollView()
-        formScroll.translatesAutoresizingMaskIntoConstraints = false
-        formScroll.drawsBackground = false
-        formScroll.hasVerticalScroller = true
-        formScroll.borderType = .noBorder
-        formPane.addSubview(formScroll)
-        let formDocumentView = NSView()
-        formDocumentView.translatesAutoresizingMaskIntoConstraints = false
-        formScroll.documentView = formDocumentView
-
-        let formStack = NSStackView(views: formViews)
-        formStack.orientation = .vertical
-        formStack.alignment = .leading
-        formStack.spacing = 6
-        formStack.translatesAutoresizingMaskIntoConstraints = false
-        formDocumentView.addSubview(formStack)
+        // 表单字段（标签在上、控件在下，占满整行）
+        let fieldsStack = NSStackView(views: formViews)
+        fieldsStack.orientation = .vertical
+        fieldsStack.alignment = .leading
+        fieldsStack.spacing = 6
 
         let formButtons = NSStackView(views: [saveButton, cancelButton])
         formButtons.orientation = .horizontal
         formButtons.spacing = Spacing.s
-        formButtons.translatesAutoresizingMaskIntoConstraints = false
-        formDocumentView.addSubview(formButtons)
 
         let connectionButtons = NSStackView(views: [connectButton, disconnectButton, refreshToolsButton])
         connectionButtons.orientation = .horizontal
         connectionButtons.spacing = Spacing.s
-        connectionButtons.translatesAutoresizingMaskIntoConstraints = false
-        formDocumentView.addSubview(connectionButtons)
 
         statusLabel.font = .systemFont(ofSize: 12)
         statusLabel.textColor = .secondaryLabelColor
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        formDocumentView.addSubview(statusLabel)
 
         toolsHeaderLabel.stringValue = LT("MCP", "mcp.tools.header")
         toolsHeaderLabel.font = .boldSystemFont(ofSize: 12)
-        toolsHeaderLabel.translatesAutoresizingMaskIntoConstraints = false
-        formDocumentView.addSubview(toolsHeaderLabel)
 
         toolsTextView.isEditable = false
         toolsTextView.isRichText = false
@@ -224,67 +172,65 @@ final class MCPSettingsViewController: NSViewController,
         toolsTextView.textContainer?.widthTracksTextView = true
         toolsTextView.string = LT("MCP", "mcp.tools.empty")
         let toolsScroll = NSScrollView()
-        toolsScroll.translatesAutoresizingMaskIntoConstraints = false
         toolsScroll.hasVerticalScroller = true
         toolsScroll.borderType = .bezelBorder
         toolsScroll.documentView = toolsTextView
-        formDocumentView.addSubview(toolsScroll)
 
+        let contentStack = NSStackView(views: [
+            headerStack, listScroll, listEmptyLabel, listButtons,
+            fieldsStack, formButtons, connectionButtons,
+            statusLabel, toolsHeaderLabel, toolsScroll
+        ])
+        contentStack.orientation = .vertical
+        contentStack.alignment = .leading
+        contentStack.spacing = Spacing.m
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        // 空态提示占满整行居中，避免直接挂到 NSScrollView 触发 autoresizing 约束冲突。
+        listEmptyLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        listEmptyLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+
+        // 整页滚动：内容超出设置宿主高度时垂直滚动，不再横向溢出。
+        let pageScroll = NSScrollView()
+        pageScroll.drawsBackground = false
+        pageScroll.hasVerticalScroller = true
+        pageScroll.autohidesScrollers = true
+        pageScroll.borderType = .noBorder
+        pageScroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pageScroll)
+        let document = FlippedDocumentView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(contentStack)
+        pageScroll.documentView = document
+
+        let margin: CGFloat = 20
         NSLayoutConstraint.activate([
-            formScroll.topAnchor.constraint(equalTo: formPane.topAnchor),
-            formScroll.leadingAnchor.constraint(equalTo: formPane.leadingAnchor),
-            formScroll.trailingAnchor.constraint(equalTo: formPane.trailingAnchor),
-            formScroll.bottomAnchor.constraint(equalTo: formPane.bottomAnchor),
+            pageScroll.topAnchor.constraint(equalTo: view.topAnchor),
+            pageScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pageScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pageScroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            formStack.topAnchor.constraint(equalTo: formDocumentView.topAnchor, constant: Spacing.s),
-            formStack.leadingAnchor.constraint(equalTo: formDocumentView.leadingAnchor),
-            formStack.trailingAnchor.constraint(equalTo: formDocumentView.trailingAnchor),
+            contentStack.topAnchor.constraint(equalTo: document.topAnchor, constant: 18),
+            contentStack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: margin),
+            contentStack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -margin),
+            contentStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -margin),
+            // 宽度锚到 scrollView 自身（离屏布局时 clipView 宽度可能尚未确定）。
+            document.leadingAnchor.constraint(equalTo: pageScroll.contentView.leadingAnchor),
+            document.topAnchor.constraint(equalTo: pageScroll.contentView.topAnchor),
+            document.widthAnchor.constraint(equalTo: pageScroll.widthAnchor),
 
-            formButtons.topAnchor.constraint(equalTo: formStack.bottomAnchor, constant: Spacing.m),
-            formButtons.leadingAnchor.constraint(equalTo: formDocumentView.leadingAnchor),
-            formButtons.bottomAnchor.constraint(equalTo: connectionButtons.topAnchor, constant: -Spacing.m),
-
-            connectionButtons.leadingAnchor.constraint(equalTo: formDocumentView.leadingAnchor),
-            connectionButtons.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -Spacing.s),
-
-            statusLabel.leadingAnchor.constraint(equalTo: formDocumentView.leadingAnchor),
-            statusLabel.trailingAnchor.constraint(equalTo: formDocumentView.trailingAnchor),
-
-            toolsHeaderLabel.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: Spacing.s),
-            toolsHeaderLabel.leadingAnchor.constraint(equalTo: formDocumentView.leadingAnchor),
-            toolsHeaderLabel.bottomAnchor.constraint(equalTo: toolsScroll.topAnchor, constant: -Spacing.xs),
-
-            toolsScroll.leadingAnchor.constraint(equalTo: formDocumentView.leadingAnchor),
-            toolsScroll.trailingAnchor.constraint(equalTo: formDocumentView.trailingAnchor),
-            toolsScroll.bottomAnchor.constraint(equalTo: formDocumentView.bottomAnchor, constant: -Spacing.s),
+            listScroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            listScroll.heightAnchor.constraint(equalToConstant: 120),
+            fieldsStack.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            statusLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            toolsScroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             toolsScroll.heightAnchor.constraint(equalToConstant: 130)
         ])
 
-        // 文档视图宽度跟随可视区（contentView 锚点，兼容 macOS 11），高度由内容决定（垂直滚动）。
-        let formClipView = formScroll.contentView
-        NSLayoutConstraint.activate([
-            formDocumentView.leadingAnchor.constraint(equalTo: formClipView.leadingAnchor),
-            formDocumentView.trailingAnchor.constraint(equalTo: formClipView.trailingAnchor),
-            formDocumentView.topAnchor.constraint(equalTo: formClipView.topAnchor),
-            formDocumentView.bottomAnchor.constraint(equalTo: formClipView.bottomAnchor)
-        ])
-
-        // 顶部与整体布局
-        NSLayoutConstraint.activate([
-            headerStack.topAnchor.constraint(equalTo: view.topAnchor, constant: Spacing.l),
-            headerStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
-            headerStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.l),
-
-            listPane.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: Spacing.l),
-            listPane.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
-            listPane.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Spacing.l),
-            listPane.widthAnchor.constraint(equalToConstant: 230),
-
-            formPane.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: Spacing.l),
-            formPane.leadingAnchor.constraint(equalTo: listPane.trailingAnchor, constant: Spacing.l),
-            formPane.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.l),
-            formPane.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Spacing.l)
-        ])
+        // 字段、提示与输入控件统一占满整行。
+        for arranged in fieldsStack.arrangedSubviews {
+            arranged.leadingAnchor.constraint(equalTo: fieldsStack.leadingAnchor).isActive = true
+            arranged.trailingAnchor.constraint(equalTo: fieldsStack.trailingAnchor).isActive = true
+        }
 
         configureFormFields()
         setStatus("", kind: .neutral)
@@ -319,10 +265,9 @@ final class MCPSettingsViewController: NSViewController,
         argsField.placeholderString = LT("MCP", "mcp.form.arguments_hint")
         urlField.placeholderString = "https://example.com/mcp"
 
-        // 表单在 NSStackView（alignment .leading）中，文本控件按 intrinsic 宽度收缩，
-        // 统一给最小宽度保证可用性。
+        // 单列布局下控件随 stack 占满整行，无需固定最小宽度。
         for field: NSView in [nameField, transportPopup, commandField, argsField, urlField] {
-            field.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
+            field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         }
 
         environmentTextView.isEditable = true
@@ -336,7 +281,6 @@ final class MCPSettingsViewController: NSViewController,
         environmentScroll.hasVerticalScroller = true
         environmentScroll.borderType = .bezelBorder
         environmentScroll.documentView = environmentTextView
-        environmentScroll.widthAnchor.constraint(greaterThanOrEqualToConstant: 320).isActive = true
         environmentScroll.heightAnchor.constraint(equalToConstant: 76).isActive = true
 
         environmentHintLabel.stringValue = LT("MCP", "mcp.form.environment_hint")
@@ -787,4 +731,9 @@ final class MCPSettingsViewController: NSViewController,
     private func localizedMessage(for error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
+}
+
+/// flipped 滚动文档视图：原点在左上，内容自上而下排列。
+private final class FlippedDocumentView: NSView {
+    override var isFlipped: Bool { true }
 }

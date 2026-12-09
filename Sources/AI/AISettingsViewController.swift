@@ -78,8 +78,7 @@ final class AISettingsViewController: NSViewController,
     }
 
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
-        preferredContentSize = NSSize(width: 720, height: 520)
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 600))
     }
 
     override func viewDidLoad() {
@@ -106,44 +105,20 @@ final class AISettingsViewController: NSViewController,
         headerStack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(headerStack)
 
-        let bodyView = NSView()
-        bodyView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(bodyView)
-
+        // 单列布局：profile 列表在顶部占满宽度，表单在下方，适配设置中心窄宿主。
         buildProviderList()
-        let listPane = NSView()
-        listPane.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(providersScrollView)
+        providersScrollView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(providersScrollView)
 
         let listButtons = NSStackView(views: [addButton, deleteButton])
         listButtons.orientation = .horizontal
-        listButtons.distribution = .fillEqually
         listButtons.spacing = 8
         listButtons.translatesAutoresizingMaskIntoConstraints = false
-        listPane.addSubview(listButtons)
-
-        providersScrollView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            providersScrollView.topAnchor.constraint(equalTo: listPane.topAnchor),
-            providersScrollView.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            providersScrollView.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            providersScrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 250),
-
-            listButtons.topAnchor.constraint(equalTo: providersScrollView.bottomAnchor, constant: 8),
-            listButtons.leadingAnchor.constraint(equalTo: listPane.leadingAnchor),
-            listButtons.trailingAnchor.constraint(equalTo: listPane.trailingAnchor),
-            listButtons.bottomAnchor.constraint(equalTo: listPane.bottomAnchor)
-        ])
-
-        bodyView.addSubview(listPane)
-
-        let rightPane = NSView()
-        rightPane.translatesAutoresizingMaskIntoConstraints = false
-        bodyView.addSubview(rightPane)
+        view.addSubview(listButtons)
 
         buildForm()
         formStack.translatesAutoresizingMaskIntoConstraints = false
-        rightPane.addSubview(formStack)
+        view.addSubview(formStack)
 
         emptyStateView.orientation = .vertical
         emptyStateView.alignment = .centerX
@@ -162,30 +137,7 @@ final class AISettingsViewController: NSViewController,
         emptyStateView.addArrangedSubview(emptyTitleLabel)
         emptyStateView.addArrangedSubview(emptyMessageLabel)
         emptyStateView.addArrangedSubview(emptyAddButton)
-        rightPane.addSubview(emptyStateView)
-
-        NSLayoutConstraint.activate([
-            listPane.topAnchor.constraint(equalTo: bodyView.topAnchor),
-            listPane.leadingAnchor.constraint(equalTo: bodyView.leadingAnchor),
-            listPane.bottomAnchor.constraint(equalTo: bodyView.bottomAnchor),
-            listPane.widthAnchor.constraint(equalToConstant: 168),
-
-            rightPane.topAnchor.constraint(equalTo: bodyView.topAnchor),
-            rightPane.leadingAnchor.constraint(equalTo: listPane.trailingAnchor, constant: 20),
-            rightPane.trailingAnchor.constraint(equalTo: bodyView.trailingAnchor),
-            rightPane.bottomAnchor.constraint(equalTo: bodyView.bottomAnchor),
-
-            formStack.topAnchor.constraint(equalTo: rightPane.topAnchor),
-            formStack.leadingAnchor.constraint(equalTo: rightPane.leadingAnchor),
-            formStack.trailingAnchor.constraint(equalTo: rightPane.trailingAnchor),
-            formStack.bottomAnchor.constraint(equalTo: rightPane.bottomAnchor),
-
-            emptyStateView.centerXAnchor.constraint(equalTo: rightPane.centerXAnchor),
-            emptyStateView.centerYAnchor.constraint(equalTo: rightPane.centerYAnchor),
-            emptyStateView.leadingAnchor.constraint(greaterThanOrEqualTo: rightPane.leadingAnchor, constant: 8),
-            emptyStateView.trailingAnchor.constraint(lessThanOrEqualTo: rightPane.trailingAnchor, constant: -8),
-            emptyMessageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 280)
-        ])
+        view.addSubview(emptyStateView)
 
         securityNoteLabel.stringValue = LT("AI", "settings.security_note")
         securityNoteLabel.font = .systemFont(ofSize: 11)
@@ -194,19 +146,34 @@ final class AISettingsViewController: NSViewController,
         securityNoteLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(securityNoteLabel)
 
+        let contentMargin: CGFloat = 20
         NSLayoutConstraint.activate([
-            headerStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
-            headerStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            headerStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+            headerStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 18),
+            headerStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
+            headerStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
 
-            bodyView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 18),
-            bodyView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            bodyView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            providersScrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 14),
+            providersScrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
+            providersScrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
+            providersScrollView.heightAnchor.constraint(equalToConstant: 132),
 
-            securityNoteLabel.topAnchor.constraint(equalTo: bodyView.bottomAnchor, constant: 16),
-            securityNoteLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            securityNoteLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
-            securityNoteLabel.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -16)
+            listButtons.topAnchor.constraint(equalTo: providersScrollView.bottomAnchor, constant: 8),
+            listButtons.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
+
+            formStack.topAnchor.constraint(equalTo: listButtons.bottomAnchor, constant: 16),
+            formStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
+            formStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
+
+            emptyStateView.topAnchor.constraint(equalTo: listButtons.bottomAnchor, constant: 28),
+            emptyStateView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            emptyStateView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: contentMargin),
+            emptyStateView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -contentMargin),
+            emptyMessageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
+
+            securityNoteLabel.topAnchor.constraint(greaterThanOrEqualTo: formStack.bottomAnchor, constant: 14),
+            securityNoteLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
+            securityNoteLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
+            securityNoteLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
         ])
     }
 
@@ -279,19 +246,24 @@ final class AISettingsViewController: NSViewController,
         defaultButton.target = self
         defaultButton.action = #selector(formControlChanged(_:))
 
-        let grid = NSGridView(views: [
-            [makeFieldLabel("settings.name"), nameField],
-            [makeFieldLabel("settings.kind"), kindPopup],
-            [makeFieldLabel("settings.base_url"), baseURLField],
-            [makeFieldLabel("settings.model"), modelField],
-            [makeFieldLabel("settings.api_key"), apiKeyField],
-            [NSView(), defaultButton]
-        ])
-        grid.rowSpacing = 10
-        grid.columnSpacing = 12
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 1).xPlacement = .fill
-        grid.translatesAutoresizingMaskIntoConstraints = false
+        // 单列：标签在输入框上方，窄宿主下不挤压、不横向溢出。
+        let fieldsStack = NSStackView()
+        fieldsStack.orientation = .vertical
+        fieldsStack.alignment = .leading
+        fieldsStack.spacing = 10
+        fieldsStack.translatesAutoresizingMaskIntoConstraints = false
+        fieldsStack.addArrangedSubview(makeFieldBlock("settings.name", control: nameField))
+        fieldsStack.addArrangedSubview(makeFieldBlock("settings.kind", control: kindPopup))
+        fieldsStack.addArrangedSubview(makeFieldBlock("settings.base_url", control: baseURLField))
+        fieldsStack.addArrangedSubview(makeFieldBlock("settings.model", control: modelField))
+        fieldsStack.addArrangedSubview(makeFieldBlock("settings.api_key", control: apiKeyField))
+        let defaultRow = NSStackView(views: [defaultButton])
+        defaultRow.orientation = .horizontal
+        fieldsStack.addArrangedSubview(defaultRow)
+        for arranged in fieldsStack.arrangedSubviews {
+            arranged.leadingAnchor.constraint(equalTo: fieldsStack.leadingAnchor).isActive = true
+            arranged.trailingAnchor.constraint(equalTo: fieldsStack.trailingAnchor).isActive = true
+        }
 
         connectionSpinner.style = .spinning
         connectionSpinner.controlSize = .small
@@ -337,23 +309,32 @@ final class AISettingsViewController: NSViewController,
         buttonRow.translatesAutoresizingMaskIntoConstraints = false
 
         formStack.addArrangedSubview(formTitleLabel)
-        formStack.addArrangedSubview(grid)
+        formStack.addArrangedSubview(fieldsStack)
         formStack.addArrangedSubview(statusRow)
         formStack.addArrangedSubview(buttonRow)
         formStack.setCustomSpacing(14, after: formTitleLabel)
-        formStack.setCustomSpacing(12, after: grid)
+        formStack.setCustomSpacing(12, after: fieldsStack)
 
-        for row in [grid, statusRow, buttonRow] {
+        for row in [fieldsStack, statusRow, buttonRow] {
             row.leadingAnchor.constraint(equalTo: formStack.leadingAnchor).isActive = true
             row.trailingAnchor.constraint(equalTo: formStack.trailingAnchor).isActive = true
         }
         statusRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
         buttonRow.heightAnchor.constraint(equalToConstant: 30).isActive = true
+    }
 
-        nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        baseURLField.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        modelField.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        apiKeyField.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+    /// 标签在上、控件在下的单列字段块，控件占满整行。
+    private func makeFieldBlock(_ labelKey: String, control: NSView) -> NSStackView {
+        let block = NSStackView()
+        block.orientation = .vertical
+        block.alignment = .leading
+        block.spacing = 4
+        block.translatesAutoresizingMaskIntoConstraints = false
+        block.addArrangedSubview(makeFieldLabel(labelKey))
+        block.addArrangedSubview(control)
+        control.leadingAnchor.constraint(equalTo: block.leadingAnchor).isActive = true
+        control.trailingAnchor.constraint(equalTo: block.trailingAnchor).isActive = true
+        return block
     }
 
     private func makeFieldLabel(_ key: String) -> NSTextField {

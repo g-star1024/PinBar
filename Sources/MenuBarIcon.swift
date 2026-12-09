@@ -7,8 +7,8 @@ enum MenuBarIcon {
     /// 生成指定尺寸的定位针图标（template）
     static func statusItemImage(size: CGFloat = 19) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            // 16×16 路径按统一比例缩放，保留安全边距并略微放大。
-            let scale = rect.width / 18
+            // 16×16 路径按统一比例缩放；分母越小针形越大（进一步放大菜单栏可见性）。
+            let scale = rect.width / 16.5
             let inset = (rect.width - 16 * scale) / 2
             let ctx = NSGraphicsContext.current
             ctx?.saveGraphicsState()
