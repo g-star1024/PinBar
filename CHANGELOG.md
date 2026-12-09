@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.5.1 — 2026-12-09
+
+### 优化与修复 / Improved & Fixed
+- 修复 ⌥⌘N 新建内部标签及 ⌃Tab、⇧⌃Tab 切换标签的键盘事件处理。
+- Fixed keyboard handling for ⌥⌘N new internal tabs and ⌃Tab / ⇧⌃Tab tab switching.
+- 同一会话内切换标签时，现在会补充恢复表单输入、选择状态和滚动位置；用户开始输入后会取消延迟回填，关闭标签、清空页面或恢复会话时同步清理快照。
+- Tab switching now additionally restores form values, selection state and scroll position within the same session. Delayed restoration is cancelled when the user starts typing, and snapshots are cleared when tabs close, pages are cleared or sessions are restored.
+- 修复 X 登录账号框在中文输入法组词期间因页面回写导致的拼音重复问题。
+- Fixed duplicated Pinyin composition in the X login username field caused by the page rewriting its value during IME composition.
+- 设置与脚本编辑器的未保存确认、ZIP 导入前确认和嵌套弹窗关闭更加可靠；取消导入确认时，ZIP 复核窗口会保持打开。
+- Improved unsaved-change confirmation and nested-dialog closing in Settings and the script editor; cancelling the confirmation before ZIP import now leaves the import review window open.
+- manifest ZIP 导入支持按顺序合并多个 JS 引用，并兼容无名称的 Chrome `content_scripts` 条目及下划线形式的 `run_at`。
+- Manifest ZIP imports now combine multiple JS references in order and support unnamed Chrome `content_scripts` entries plus underscore-form `run_at` values.
+
+---
+
 ## v0.5.0 — 2026-12-08
 
 ### 新增 / Added
