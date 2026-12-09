@@ -56,6 +56,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var pendingNotificationTabID: UUID?
     /// 每个内部标签独立保存 WKWebView 交互状态，切换时不重新 load(url)。
     private var tabInteractionStates: [UUID: Any] = [:]
+    /// WK interactionState 在部分页面不能保留表单值；额外保存内存态 DOM 快照。
+    private var tabInteractionSnapshots: [UUID: [String: Any]] = [:]
+    private var interactionTokens: [String: UUID] = [:]
+    private var activeInteractionTokens: [UUID: String] = [:]
+    private var pendingInteractionRestoreTabID: UUID?
+    private var interactionRestoreGeneration = UUID()
     private var hasAppearedOnce = false
     private var savedInteractionStateForDestroy: Any?
     private var tabBarHeightConstraint: NSLayoutConstraint!
@@ -142,6 +148,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                                didReceive message: WKScriptMessage) {
         guard message.body is [String: Any] else { return }
         let payload = message.body as? [String: Any] ?? [:]
+        if payload["type"] as? String == "interaction-state" {
+            handleInteractionStateMessage(payload)
+            return
+        }
         if payload["type"] as? String == "script-error",
            message.frameInfo.isMainFrame {
             let name = payload["script"] as? String ?? "script"
@@ -269,6 +279,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         super.viewDidLoad()
         setupWebView(adHost: initialAdblockHost())
         setupToolbar()
+        installKeyboardShortcuts()
         layout()
         updateToolbarAppearance()
         loadInitialPage()
@@ -449,6 +460,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         pendingAdRulesReload = false
         didReloadAfterAdRules = false
         mainFrameNavigation = nil
+        interactionTokens.removeAll()
+        activeInteractionTokens.removeAll()
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()   // 登录态持久化
@@ -465,6 +478,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // 脚本桥：页面 → App（脚本错误上报等）。Weak 盒子断开 controller→self 的保留环
         config.userContentController.add(WeakScriptMessageHandler(target: self),
                                          name: ScriptStore.bridgeName)
+        config.userContentController.addUserScript(WKUserScript(
+            source: TweakJS.interactionState,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(
+            source: TweakJS.xUsernameCompositionGuard,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         ScriptGM.shared.register(on: config.userContentController)
         WebsitePermissionBridge.shared.install(into: config.userContentController)
 
@@ -596,7 +615,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         if forcedURL == nil, showingErrorPage, let failedRequestURL {
             forcedURL = failedRequestURL.absoluteString
             if let currentTabID {
-                tabInteractionStates.removeValue(forKey: currentTabID)
+                forgetTabInteractionState(currentTabID)
             }
         }
 
@@ -1055,13 +1074,13 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         view.window?.makeFirstResponder(nil)
         let wasCurrent = index == currentTabIndex
         let closedID = tabs[index].id
-        tabInteractionStates.removeValue(forKey: closedID)
+        forgetTabInteractionState(closedID)
         tabs.remove(at: index)
 
         if tabs.isEmpty {
             tabs = [TabInfo(url: Preferences.homeURL, title: "")]
             currentTabIndex = 0
-            tabInteractionStates.removeAll()
+            resetTabInteractionStates()
             restoreCurrentTab(force: true)
         } else if wasCurrent {
             currentTabIndex = min(index, tabs.count - 1)
@@ -1171,7 +1190,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         guard tabs.indices.contains(currentTabIndex) else { return }
         var tab = tabs[currentTabIndex]
         guard !tab.url.isEmpty else {
-            tabInteractionStates.removeValue(forKey: tab.id)
+            forgetTabInteractionState(tab.id)
             return
         }
 
@@ -1201,6 +1220,138 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         return true
     }
 
+    private func forgetTabInteractionState(_ tabID: UUID) {
+        if let token = activeInteractionTokens.removeValue(forKey: tabID) {
+            interactionTokens.removeValue(forKey: token)
+        }
+        tabInteractionSnapshots.removeValue(forKey: tabID)
+        if pendingInteractionRestoreTabID == tabID {
+            pendingInteractionRestoreTabID = nil
+            interactionRestoreGeneration = UUID()
+        }
+    }
+
+    private func resetTabInteractionStates() {
+        tabInteractionStates.removeAll()
+        tabInteractionSnapshots.removeAll()
+        interactionTokens.removeAll()
+        activeInteractionTokens.removeAll()
+        pendingInteractionRestoreTabID = nil
+        interactionRestoreGeneration = UUID()
+    }
+
+    private func sameInteractionDocument(_ href: String, _ urlString: String) -> Bool {
+        func normalized(_ value: String) -> String {
+            guard var components = URLComponents(string: value) else {
+                return value.split(separator: "#", omittingEmptySubsequences: false)
+                    .first.map(String.init) ?? value
+            }
+            components.fragment = nil
+            return components.string ?? value
+        }
+        return normalized(href) == normalized(urlString)
+    }
+
+    private func handleInteractionStateMessage(_ payload: [String: Any]) {
+        guard let token = payload["token"] as? String else { return }
+        let event = payload["event"] as? String ?? "snapshot"
+        let tabID: UUID?
+
+        if event == "document" {
+            let expectedID = expectedNavigationContext?.tabID ?? currentTabID
+            let href = payload["href"] as? String
+            if let expectedID,
+               tabs.indices.contains(currentTabIndex),
+               let expectedTab = tabs.first(where: { $0.id == expectedID }),
+               let href, sameInteractionDocument(href, expectedTab.url) {
+                tabID = expectedID
+            } else if let href,
+                      let matchingTab = tabs.first(where: {
+                          sameInteractionDocument(href, $0.url)
+                      }) {
+                tabID = matchingTab.id
+            } else {
+                tabID = expectedID
+            }
+            guard let tabID else { return }
+            if let oldToken = activeInteractionTokens[tabID] {
+                interactionTokens.removeValue(forKey: oldToken)
+            }
+            activeInteractionTokens[tabID] = token
+            interactionTokens[token] = tabID
+            return
+        }
+
+        guard let tabID = interactionTokens[token],
+              activeInteractionTokens[tabID] == token else { return }
+
+        if event == "input", payload["trusted"] as? Bool == true,
+           pendingInteractionRestoreTabID == tabID {
+            // 用户已开始真实输入，不能让延迟回填覆盖新内容。
+            pendingInteractionRestoreTabID = nil
+            interactionRestoreGeneration = UUID()
+        }
+        guard pendingInteractionRestoreTabID != tabID else { return }
+        if payload["fields"] != nil {
+            tabInteractionSnapshots[tabID] = payload
+        }
+    }
+
+    private func scheduleInteractionRestore(for tabID: UUID) {
+        interactionRestoreGeneration = UUID()
+        guard tabInteractionSnapshots[tabID] != nil else {
+            pendingInteractionRestoreTabID = nil
+            return
+        }
+        pendingInteractionRestoreTabID = tabID
+        attemptInteractionRestore(tabID: tabID, attempt: 0,
+                                  generation: interactionRestoreGeneration)
+    }
+
+    private func attemptInteractionRestore(tabID: UUID, attempt: Int, generation: UUID) {
+        guard pendingInteractionRestoreTabID == tabID,
+              interactionRestoreGeneration == generation,
+              currentTabID == tabID else { return }
+        guard let snapshot = tabInteractionSnapshots[tabID],
+              JSONSerialization.isValidJSONObject(snapshot),
+              let data = try? JSONSerialization.data(withJSONObject: snapshot),
+              let json = String(data: data, encoding: .utf8) else {
+            pendingInteractionRestoreTabID = nil
+            return
+        }
+
+        let source = """
+        window.__pinbarRestoreInteractionState
+          ? window.__pinbarRestoreInteractionState(\(json))
+          : 'missing-hook';
+        """
+        webView.evaluateJavaScript(source) { [weak self] result, error in
+            DispatchQueue.main.async {
+                guard let self,
+                      self.pendingInteractionRestoreTabID == tabID,
+                      self.interactionRestoreGeneration == generation else { return }
+                let status = result as? String ?? "javascript-error"
+                if status.hasPrefix("restored:") || status == "missing-hook"
+                    || status == "restore-error" {
+                    self.pendingInteractionRestoreTabID = nil
+                    return
+                }
+                if error == nil, attempt >= 50 {
+                    self.pendingInteractionRestoreTabID = nil
+                    return
+                }
+                guard attempt < 50 else {
+                    self.pendingInteractionRestoreTabID = nil
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.attemptInteractionRestore(tabID: tabID, attempt: attempt + 1,
+                                                    generation: generation)
+                }
+            }
+        }
+    }
+
     private func showEmptyHomeGrid() {
         invalidateMainFrameNavigation()
         webView.stopLoading()
@@ -1213,7 +1364,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
         if tabs.indices.contains(currentTabIndex) {
             let tabID = tabs[currentTabIndex].id
-            tabInteractionStates.removeValue(forKey: tabID)
+            forgetTabInteractionState(tabID)
             tabs[currentTabIndex].url = ""
             tabs[currentTabIndex].title = ""
         }
@@ -1231,6 +1382,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         savedInteractionStateForDestroy = nil
 
         guard !tab.url.isEmpty else {
+            pendingInteractionRestoreTabID = nil
+            interactionRestoreGeneration = UUID()
             showEmptyHomeGrid()
             return
         }
@@ -1245,12 +1398,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let targetHost = URL(string: tab.url)?.host
         let refreshOnOpen = SiteOverrides.openReloadMode(forHost: targetHost) == .reloadOnOpen
 
-        if let state = tabInteractionStates[tab.id], !refreshOnOpen,
+        let cachedState = tabInteractionStates[tab.id]
+        if let state = cachedState, !refreshOnOpen,
            restoreInteractionState(state) {
-            // 恢复同一 WKWebView 的前进/后退列表、滚动位置和表单状态。
+            // 恢复同一 WKWebView 的前进/后退列表和滚动位置；表单由内存快照补充。
         } else {
             load(tab.url)
         }
+        scheduleInteractionRestore(for: tab.id)
         onPageInfoChange?(tab.url, webView.title ?? tab.title)
         updateTabBarUI()
         saveTabs()
@@ -1282,7 +1437,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
               let data = UserDefaults.standard.data(forKey: "pinbar.tabs.v1"),
               let saved = try? JSONDecoder().decode([TabInfo].self, from: data),
               !saved.isEmpty else { return false }
-        tabInteractionStates.removeAll()
+        resetTabInteractionStates()
         tabs = saved
         let index = UserDefaults.standard.integer(forKey: "pinbar.tabIndex")
         currentTabIndex = tabs.indices.contains(index) ? index : 0

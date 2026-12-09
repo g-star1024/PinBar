@@ -1,6 +1,165 @@
 /// 注入用 JS 片段集（PinBar 自有实现，不含 MenubarX 代码）
 enum TweakJS {
 
+    /// 标签切换时补充 WKWebView interactionState 未可靠保留的表单与滚动位置。
+    /// 快照只通过 PinBar 消息桥保存在当前进程内，不写入会话文件或日志。
+    static let interactionState = """
+    (() => {
+      if (window.__pinbarInteractionInstalled) return;
+      window.__pinbarInteractionInstalled = true;
+      const handler = window.webkit && window.webkit.messageHandlers
+        && window.webkit.messageHandlers.pinbar;
+      if (!handler) return;
+      const token = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : String(Date.now()) + '-' + String(Math.random()).slice(2);
+      window.__pinbarInteractionToken = token;
+
+      const capturable = el => {
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+        if (el.tagName !== 'INPUT') return false;
+        const type = (el.type || 'text').toLowerCase();
+        return ['button', 'submit', 'reset', 'image', 'file'].indexOf(type) < 0;
+      };
+      const controls = () => Array.from(
+        document.querySelectorAll('input, textarea, select')).filter(capturable);
+      const signature = el => [
+        el.tagName.toLowerCase(), (el.type || '').toLowerCase(), el.id || '', el.name || ''
+      ].join('|');
+
+      const snapshot = (event, trusted) => {
+        const fields = controls().map((el, index) => {
+          const field = { i: index, sig: signature(el) };
+          const type = (el.type || '').toLowerCase();
+          if (el.tagName === 'SELECT') {
+            field.value = el.value;
+            field.multiple = !!el.multiple;
+            if (el.multiple) {
+              field.values = Array.from(el.selectedOptions).map(option => option.value);
+            }
+          } else if (type === 'checkbox' || type === 'radio') {
+            field.checked = !!el.checked;
+            field.value = el.value;
+          } else {
+            field.value = el.value;
+          }
+          return field;
+        });
+        return {
+          type: 'interaction-state', event: event, token: token,
+          href: location.href, scrollX: window.scrollX || 0, scrollY: window.scrollY || 0,
+          trusted: trusted === true, fields: fields
+        };
+      };
+      const post = (event, trusted) => {
+        try { handler.postMessage(snapshot(event, trusted)); } catch (_) {}
+      };
+
+      let scrollTimer = 0;
+      document.addEventListener('input', event => post('input', event.isTrusted), true);
+      document.addEventListener('change', event => post('change', event.isTrusted), true);
+      window.addEventListener('scroll', () => {
+        if (scrollTimer) return;
+        scrollTimer = setTimeout(() => {
+          scrollTimer = 0;
+          post('scroll', true);
+        }, 120);
+      }, true);
+      window.addEventListener('pagehide', () => post('pagehide', true), true);
+      document.addEventListener('DOMContentLoaded', () => post('dom-ready', false), true);
+      window.addEventListener('load', () => post('load', false), true);
+
+      window.__pinbarCaptureInteractionState = () => snapshot('capture', false);
+      window.__pinbarRestoreInteractionState = state => {
+        try {
+          const withoutFragment = value => String(value || '').split('#')[0];
+          if (!state || withoutFragment(state.href) !== withoutFragment(location.href)) {
+            return 'href-mismatch';
+          }
+          if (document.readyState === 'loading') return 'dom-loading';
+          const current = controls();
+          const changed = [];
+          const radios = [];
+          (state.fields || []).forEach(saved => {
+            const el = current[saved.i];
+            if (!el || signature(el) !== saved.sig) return;
+            const type = (el.type || '').toLowerCase();
+            if (el.tagName === 'SELECT') {
+              if (el.multiple && Array.isArray(saved.values)) {
+                const selected = new Set(saved.values.map(String));
+                Array.from(el.options).forEach(option => {
+                  option.selected = selected.has(option.value);
+                });
+                changed.push(el);
+              } else if (typeof saved.value === 'string' && el.value !== saved.value) {
+                el.value = saved.value;
+                changed.push(el);
+              }
+            } else if (type === 'radio') {
+              radios.push([el, !!saved.checked]);
+            } else if (type === 'checkbox') {
+              if (el.checked !== !!saved.checked) {
+                el.checked = !!saved.checked;
+                changed.push(el);
+              }
+            } else if (typeof saved.value === 'string' && el.value !== saved.value) {
+              el.value = saved.value;
+              changed.push(el);
+            }
+          });
+          radios.forEach(pair => {
+            if (!pair[1] && pair[0].checked) {
+              pair[0].checked = false;
+              changed.push(pair[0]);
+            }
+          });
+          radios.forEach(pair => {
+            if (pair[1] && !pair[0].checked) {
+              pair[0].checked = true;
+              changed.push(pair[0]);
+            }
+          });
+          changed.forEach(el => {
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+          if (typeof state.scrollY === 'number') {
+            window.scrollTo(state.scrollX || 0, state.scrollY);
+          }
+          return 'restored:' + changed.length;
+        } catch (error) {
+          return 'restore-error';
+        }
+      };
+      post('document', false);
+    })();
+    """
+
+    /// X 登录页 React onInput 会在拼音组词期间压缩空格并回写 value，
+    /// 打断 WebKit 的 marked text。仅拦截该账号框组词中的 input，并在提交后补一次 input。
+    static let xUsernameCompositionGuard = """
+    (() => {
+      if (window.__pinbarXUsernameCompositionGuardInstalled) return;
+      window.__pinbarXUsernameCompositionGuardInstalled = true;
+      if (location.hostname !== 'x.com' && !location.hostname.endsWith('.x.com')) return;
+      const matches = target => target && target.matches && target.matches(
+        'input[name="username_or_email"], input[autocomplete~="username"]');
+      document.addEventListener('input', event => {
+        if (event.isComposing && matches(event.target)) event.stopPropagation();
+      }, true);
+      document.addEventListener('compositionend', event => {
+        if (!matches(event.target)) return;
+        const target = event.target;
+        setTimeout(() => {
+          target.dispatchEvent(new InputEvent('input', {
+            bubbles: true, composed: true, inputType: 'insertCompositionText',
+            data: target.value, isComposing: false
+          }));
+        }, 30);
+      }, true);
+    })();
+    """
+
     /// 视频画中画切换（对标 MenubarX PiP 按钮）
     static let pip = """
     (() => {

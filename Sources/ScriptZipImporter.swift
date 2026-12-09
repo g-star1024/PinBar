@@ -585,10 +585,21 @@ enum ScriptZipImporter {
         return fields
     }
 
-    private static func manifestReference(in fields: [String: Any]) -> String? {
-        let inlineSource = stringValue(fields, keys: manifestSourceKeys)
-        return stringValue(fields, keys: manifestReferenceKeys)
-            ?? inlineSource.flatMap { $0.hasSuffix(".js") && !$0.contains("\n") ? $0 : nil }
+    private static func manifestReferences(in fields: [String: Any]) -> [String] {
+        var result = stringArray(fields, keys: manifestReferenceKeys) ?? []
+        if let jsFiles = fields["js"] as? [Any] {
+            result.append(contentsOf: jsFiles.compactMap { $0 as? String })
+        } else if let jsFile = fields["js"] as? String,
+                  !jsFile.contains("\n"), jsFile.lowercased().hasSuffix(".js") {
+            result.append(jsFile)
+        }
+        if result.isEmpty,
+           let inlineSource = stringValue(fields, keys: manifestSourceKeys),
+           inlineSource.lowercased().hasSuffix(".js"), !inlineSource.contains("\n") {
+            result.append(inlineSource)
+        }
+        var seen = Set<String>()
+        return result.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     private static func manifestReferenceEntries(json: Any,
@@ -601,11 +612,12 @@ enum ScriptZipImporter {
             let inlineSource = stringValue(fields, keys: manifestSourceKeys)
             // 完整 inline source 直接随 manifest 读取，只有短到像文件名的 .js 才是引用。
             if let inlineSource, looksLikeScriptSource(inlineSource) { continue }
-            guard let reference = manifestReference(in: fields),
-                  let entry = resolveListedReference(reference,
-                                                     manifestDirectory: manifestDirectory,
-                                                     listed: listed) else { continue }
-            result.append(entry)
+            for reference in manifestReferences(in: fields) {
+                guard let entry = resolveListedReference(reference,
+                                                         manifestDirectory: manifestDirectory,
+                                                         listed: listed) else { continue }
+                result.append(entry)
+            }
         }
         return result
     }
@@ -623,7 +635,7 @@ enum ScriptZipImporter {
             let fields = manifestFields(dictionary)
             let name = stringValue(fields, keys: ["name", "title"])
             let inlineSource = stringValue(fields, keys: manifestSourceKeys)
-            let reference = manifestReference(in: fields)
+            let references = manifestReferences(in: fields)
 
             var source: String?
             var sourcePath = manifestPath
@@ -632,16 +644,22 @@ enum ScriptZipImporter {
             if let inlineSource, looksLikeScriptSource(inlineSource) {
                 source = inlineSource
                 sourcePath = manifestPath
-            } else if let reference {
-                resolvedPath = resolveReference(reference,
-                                                manifestDirectory: manifestDirectory,
-                                                pathMap: pathMap)
-                if let resolvedPath, !importedPaths.contains(resolvedPath),
-                   let file = pathMap[resolvedPath] {
-                    source = try readSource(file)
-                    sourcePath = resolvedPath
-                    importedPaths.insert(resolvedPath)
+            } else {
+                var sources: [String] = []
+                for reference in references {
+                    guard let resolved = resolveReference(reference,
+                                                          manifestDirectory: manifestDirectory,
+                                                          pathMap: pathMap),
+                          !importedPaths.contains(resolved),
+                          let file = pathMap[resolved] else { continue }
+                    sources.append(try readSource(file))
+                    if resolvedPath == nil {
+                        resolvedPath = resolved
+                        sourcePath = resolved
+                    }
+                    importedPaths.insert(resolved)
                 }
+                if !sources.isEmpty { source = sources.joined(separator: "\n") }
             }
 
             guard let source else { continue }
@@ -668,8 +686,12 @@ enum ScriptZipImporter {
             var result: [[String: Any]] = []
             let name = stringValue(dictionary, keys: ["name", "title"])
             let hasSource = stringValue(dictionary, keys: manifestSourceKeys) != nil
-            let hasReference = stringValue(dictionary, keys: manifestReferenceKeys) != nil
-            if name != nil && (hasSource || hasReference || dictionary["matches"] != nil || dictionary["match"] != nil) {
+            let hasReference = !manifestReferences(in: dictionary).isEmpty
+            let hasMatches = dictionary["matches"] != nil || dictionary["match"] != nil
+            if name != nil && (hasSource || hasReference || hasMatches) {
+                result.append(dictionary)
+            } else if name == nil && hasReference && hasMatches {
+                // Chrome content_scripts 条目通常没有 name，js 是按顺序执行的文件数组。
                 result.append(dictionary)
             }
             for value in dictionary.values {
@@ -761,7 +783,8 @@ enum ScriptZipImporter {
         if let require = stringArray(fields, keys: ["require", "requires"]) { script.require = require }
         if let noframes = boolValue(fields, keys: ["noframes", "noFrames"]) { script.noframes = noframes }
         if let runAt = stringValue(fields, keys: ["runAt", "run-at", "run_at"]) {
-            script.runAtStart = runAt.lowercased() == "document-start"
+            let normalized = runAt.lowercased().replacingOccurrences(of: "_", with: "-")
+            script.runAtStart = normalized == "document-start"
         }
         if let resources = fields["resources"] as? [[String: Any]] {
             script.resource = resources.compactMap { resource in

@@ -383,8 +383,8 @@ final class ScriptEditorWindowController: NSWindowController {
             statusLabel.stringValue = L("script.saved")
             return true
         case .alertSecondButtonReturn:
-            // 本次导航已确认丢弃这些内容；之后新产生的编辑仍会重新进入脏检查。
-            if let current = currentFieldsDraft() { loadedDraft = current }
+            // 立即恢复持久化内容，避免后续操作取消后，界面残留却被误判为干净。
+            loadSelection()
             return true
         default:
             return false
@@ -537,7 +537,7 @@ final class ScriptEditorWindowController: NSWindowController {
             do {
                 let controller = try ScriptZipImportWindowController(archiveURL: url)
                 controller.onImport = { [weak self] entries, mode in
-                    self?.finishZIPImport(entries, mode: mode)
+                    self?.finishZIPImport(entries, mode: mode) ?? false
                 }
                 self.zipImportWindow = controller
                 controller.showWindow(nil)
@@ -585,9 +585,9 @@ final class ScriptEditorWindowController: NSWindowController {
         alert.runModal()
     }
 
-    private func finishZIPImport(_ entries: [ScriptZipEntry], mode: ScriptZipConflictMode) {
+    private func finishZIPImport(_ entries: [ScriptZipEntry], mode: ScriptZipConflictMode) -> Bool {
         // 选择 ZIP 与冲突处理期间，主编辑器仍可能产生未保存修改；替换列表前重新确认。
-        guard confirmDiscardChanges() else { return }
+        guard confirmDiscardChanges() else { return false }
         var scripts = ScriptStore.shared.scripts
         var lastImportedID: UUID?
         var inserted = 0
@@ -635,6 +635,7 @@ final class ScriptEditorWindowController: NSWindowController {
             "script.zip.importResult",
             fallback: "ZIP 导入：新增 %d，替换 %d，跳过 %d；新导入脚本默认停用",
             inserted, replaced, skipped)
+        return true
     }
 }
 

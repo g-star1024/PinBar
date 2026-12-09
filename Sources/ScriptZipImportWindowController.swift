@@ -1,7 +1,8 @@
 import AppKit
 
 final class ScriptZipImportWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
-    var onImport: (([ScriptZipEntry], ScriptZipConflictMode) -> Void)?
+    /// 返回 false 表示主编辑器取消了导入确认，复核窗口应保持打开。
+    var onImport: (([ScriptZipEntry], ScriptZipConflictMode) -> Bool)?
 
     private var entries: [ScriptZipEntry]
     private let archiveURL: URL
@@ -188,7 +189,7 @@ final class ScriptZipImportWindowController: NSWindowController, NSTableViewData
         let selected = entries.filter(\.selected)
         guard !selected.isEmpty else { return }
         let mode = ScriptZipConflictMode(rawValue: conflictPopup.indexOfSelectedItem) ?? .skip
-        onImport?(selected, mode)
+        guard onImport?(selected, mode) ?? true else { return }
         window?.close()
     }
 }

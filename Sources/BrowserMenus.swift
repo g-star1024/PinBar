@@ -68,8 +68,8 @@ extension BrowserViewController: NSMenuDelegate {
             if !toolbar.isEditingURL { onClose?(); return nil }
             return event
         }
-        if key == "\t" && (flags == [.control] || flags == [.control, .shift]) {
-            if flags.contains(.shift) { selectPreviousTab() } else { selectNextTab() }
+        if (key == "\t" || key == "\u{19}") && (flags == [.control] || flags == [.control, .shift]) {
+            if flags.contains(.shift) || key == "\u{19}" { selectPreviousTab() } else { selectNextTab() }
             return nil
         }
         if key == "n" && flags == [.command, .option] {
