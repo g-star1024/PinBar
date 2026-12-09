@@ -36,6 +36,7 @@ enum Preferences {
         // v0.3.0 新增
         case themeID = "pinbar.themeID"
         case collapsedNavCategories = "pinbar.collapsedNavCategories"
+        case expandedNavCategories = "pinbar.expandedNavCategories"
         case homeBackgroundMode = "pinbar.homeBackgroundMode"
         case homeBackgroundColor = "pinbar.homeBackgroundColor"
         case homeBackgroundImagePath = "pinbar.homeBackgroundImagePath"
@@ -158,6 +159,12 @@ enum Preferences {
     static var collapsedNavCategories: Set<String> {
         get { Set(defaults.stringArray(forKey: Key.collapsedNavCategories.rawValue) ?? []) }
         set { defaults.set(Array(newValue).sorted(), forKey: Key.collapsedNavCategories.rawValue) }
+    }
+
+    /// 新的分类语义：未展开时仍显示前两行；旧的整组折叠状态不再参与布局。
+    static var expandedNavCategories: Set<String> {
+        get { Set(defaults.stringArray(forKey: Key.expandedNavCategories.rawValue) ?? []) }
+        set { defaults.set(Array(newValue).sorted(), forKey: Key.expandedNavCategories.rawValue) }
     }
 
     static var homeBackgroundMode: String {

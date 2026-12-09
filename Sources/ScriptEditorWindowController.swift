@@ -19,6 +19,11 @@ final class ScriptEditorWindowController: NSWindowController {
     private var statusLabel: NSTextField!
     private var installField: NSTextField!
     private var metadataButton: NSButton!
+    private var saveButton: NSButton!
+    private var deleteButton: NSButton!
+    private var enableSelectedButton: NSButton!
+    private var disableSelectedButton: NSButton!
+    private var selectionLabel: NSTextField!
     private var selectedID: UUID?
     private var loadedDraft: Draft?
     private var isProgrammaticSelection = false
@@ -77,7 +82,7 @@ final class ScriptEditorWindowController: NSWindowController {
         if isDirty {
             refreshTableKeepingSelection()
         } else {
-            reloadList(selecting: selectedID)
+            reloadList(selectingIDs: selectedScriptIDs)
         }
     }
 
@@ -103,6 +108,7 @@ final class ScriptEditorWindowController: NSWindowController {
         table.delegate = self
         table.dataSource = self
         table.allowsEmptySelection = true
+        table.allowsMultipleSelection = true
 
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -120,12 +126,24 @@ final class ScriptEditorWindowController: NSWindowController {
         let installButton = NSButton(title: L("script.install"), target: self,
                                      action: #selector(installFromURL))
         installButton.bezelStyle = .rounded
-        let deleteButton = NSButton(title: L("script.delete"), target: self,
-                                    action: #selector(deleteScript))
-        deleteButton.bezelStyle = .rounded
+        let delete = NSButton(title: L("script.delete_selected"), target: self,
+                              action: #selector(deleteScript))
+        delete.bezelStyle = .rounded
+        delete.isEnabled = false
+        deleteButton = delete
         let updateButton = NSButton(title: L("script.update_all"), target: self,
                                     action: #selector(updateAll))
         updateButton.bezelStyle = .rounded
+        let enableSelected = NSButton(title: L("script.enable_selected"), target: self,
+                                      action: #selector(enableSelectedScripts))
+        enableSelected.bezelStyle = .rounded
+        enableSelected.isEnabled = false
+        enableSelectedButton = enableSelected
+        let disableSelected = NSButton(title: L("script.disable_selected"), target: self,
+                                       action: #selector(disableSelectedScripts))
+        disableSelected.bezelStyle = .rounded
+        disableSelected.isEnabled = false
+        disableSelectedButton = disableSelected
         let zipButton = NSButton(title: scriptLocalized("script.zip.button", fallback: "导入 ZIP"),
                                  target: self, action: #selector(importZIP))
         zipButton.bezelStyle = .rounded
@@ -138,11 +156,20 @@ final class ScriptEditorWindowController: NSWindowController {
         let toolRow = NSStackView(views: [newButton, deleteButton, updateButton])
         toolRow.orientation = .horizontal
         toolRow.spacing = 6
+        let batchRow = NSStackView(views: [enableSelectedButton, disableSelectedButton])
+        batchRow.orientation = .horizontal
+        batchRow.spacing = 6
+        batchRow.distribution = .fillEqually
+        let selection = NSTextField(labelWithString: "")
+        selection.font = .systemFont(ofSize: 11)
+        selection.textColor = .secondaryLabelColor
+        selection.lineBreakMode = .byTruncatingTail
+        selectionLabel = selection
         let archiveRow = NSStackView(views: [zipButton])
         archiveRow.orientation = .horizontal
         archiveRow.spacing = 6
 
-        let leftColumn = NSStackView(views: [scroll, installRow, toolRow, archiveRow])
+        let leftColumn = NSStackView(views: [scroll, installRow, toolRow, batchRow, selectionLabel, archiveRow])
         leftColumn.orientation = .vertical
         leftColumn.spacing = 8
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
@@ -191,10 +218,11 @@ final class ScriptEditorWindowController: NSWindowController {
         statusLabel.font = .systemFont(ofSize: 10.5)
         statusLabel.textColor = .secondaryLabelColor
 
-        let saveButton = NSButton(title: L("script.save"), target: self, action: #selector(saveScript))
-        saveButton.bezelStyle = .rounded
-        saveButton.keyEquivalent = "s"
-        saveButton.keyEquivalentModifierMask = .command
+        let save = NSButton(title: L("script.save"), target: self, action: #selector(saveScript))
+        save.bezelStyle = .rounded
+        save.keyEquivalent = "s"
+        save.keyEquivalentModifierMask = .command
+        saveButton = save
 
         let metadata = NSButton(title: scriptLocalized("script.metadata.button", fallback: "元数据与权限"),
                                 target: self, action: #selector(editMetadata))
@@ -266,22 +294,32 @@ final class ScriptEditorWindowController: NSWindowController {
 
     // MARK: - 数据
 
+    private var selectedScriptIDs: Set<UUID> {
+        guard listTable != nil else { return [] }
+        let scripts = ScriptStore.shared.scripts
+        var ids = Set<UUID>()
+        for row in listTable.selectedRowIndexes where row >= 0 && row < scripts.count {
+            ids.insert(scripts[row].id)
+        }
+        return ids
+    }
+
     @discardableResult
     private func reloadList(selecting id: UUID?) -> Bool {
-        guard confirmDiscardChanges() else {
-            refreshTableKeepingSelection()
-            return false
+        reloadList(selectingIDs: id.map { [$0] } ?? [])
+    }
+
+    @discardableResult
+    private func reloadList(selectingIDs ids: Set<UUID>, confirmsDiscardChanges: Bool = true) -> Bool {
+        if confirmsDiscardChanges {
+            guard confirmDiscardChanges() else {
+                refreshTableKeepingSelection()
+                return false
+            }
         }
         isProgrammaticSelection = true
         listTable.reloadData()
-        if let id, let index = ScriptStore.shared.scripts.firstIndex(where: { $0.id == id }) {
-            let indexSet = IndexSet([index])
-            listTable.selectRowIndexes(indexSet, byExtendingSelection: false)
-            selectedID = id
-        } else {
-            listTable.deselectAll(nil)
-            selectedID = nil
-        }
+        restoreSelection(ids)
         loadSelection()
         DispatchQueue.main.async { [weak self] in
             self?.isProgrammaticSelection = false
@@ -290,18 +328,41 @@ final class ScriptEditorWindowController: NSWindowController {
     }
 
     private func refreshTableKeepingSelection() {
+        let ids = selectedScriptIDs
         isProgrammaticSelection = true
         listTable.reloadData()
-        if let selectedID,
-           let index = ScriptStore.shared.scripts.firstIndex(where: { $0.id == selectedID }) {
-            listTable.selectRowIndexes(IndexSet([index]), byExtendingSelection: false)
-        }
+        restoreSelection(ids)
         DispatchQueue.main.async { [weak self] in
             self?.isProgrammaticSelection = false
         }
     }
 
+    private func restoreSelection(_ ids: Set<UUID>) {
+        let scripts = ScriptStore.shared.scripts
+        var indexes = IndexSet()
+        for (index, script) in scripts.enumerated() where ids.contains(script.id) {
+            indexes.insert(index)
+        }
+        if indexes.isEmpty {
+            listTable.deselectAll(nil)
+        } else {
+            listTable.selectRowIndexes(indexes, byExtendingSelection: false)
+        }
+        selectedID = indexes.count == 1 ? scripts[indexes.first!].id : nil
+        updateSelectionState()
+    }
+
+    private func updateSelectionState() {
+        let count = selectedScriptIDs.count
+        let hasSelection = count > 0
+        deleteButton.isEnabled = hasSelection
+        enableSelectedButton.isEnabled = hasSelection
+        disableSelectedButton.isEnabled = hasSelection
+        selectionLabel.stringValue = L("script.selected_count", count)
+    }
+
     private func loadSelection() {
+        defer { updateSelectionState() }
         guard let id = selectedID,
               let script = ScriptStore.shared.scripts.first(where: { $0.id == id }) else {
             nameField.stringValue = ""
@@ -330,6 +391,7 @@ final class ScriptEditorWindowController: NSWindowController {
         [nameField, sourceField, matchField, runAtPopup].forEach { $0.isEnabled = on }
         enabledSwitch.isEnabled = on
         metadataButton.isEnabled = on
+        saveButton.isEnabled = on
         jsText.isEditable = on
         cssText.isEditable = on
     }
@@ -421,15 +483,50 @@ final class ScriptEditorWindowController: NSWindowController {
         }
     }
 
+    private func confirmedSelectedIDs() -> Set<UUID>? {
+        guard confirmDiscardChanges() else { return nil }
+        let ids = selectedScriptIDs
+        return ids.isEmpty ? nil : ids
+    }
+
+    @objc private func enableSelectedScripts() {
+        setSelectedEnabled(true)
+    }
+
+    @objc private func disableSelectedScripts() {
+        setSelectedEnabled(false)
+    }
+
+    private func setSelectedEnabled(_ enabled: Bool) {
+        guard let ids = confirmedSelectedIDs() else { return }
+        ScriptStore.shared.setEnabled(enabled, for: ids)
+        reloadList(selectingIDs: ids, confirmsDiscardChanges: false)
+        statusLabel.stringValue = enabled
+            ? L("script.enabled_count", ids.count)
+            : L("script.disabled_count", ids.count)
+    }
+
     @objc private func deleteScript() {
-        guard let id = selectedID, confirmDiscardChanges() else { return }
-        ScriptStore.shared.remove(id)
-        reloadList(selecting: nil)
-        statusLabel.stringValue = L("script.deleted")
+        guard let ids = confirmedSelectedIDs() else { return }
+        let count = ids.count
+        if count > 1 {
+            let alert = NSAlert()
+            alert.messageText = L("script.delete_selected.confirm_title", count)
+            alert.informativeText = L("script.delete_selected.confirm_message")
+            alert.addButton(withTitle: L("script.delete_selected.confirm"))
+            alert.addButton(withTitle: L("script.unsaved.cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        ScriptStore.shared.remove(ids)
+        reloadList(selectingIDs: [], confirmsDiscardChanges: false)
+        statusLabel.stringValue = count == 1
+            ? L("script.deleted")
+            : L("script.deleted_count", count)
     }
 
     @objc private func updateAll() {
         guard confirmDiscardChanges() else { return }
+        let selectedIDs = selectedScriptIDs
         statusLabel.stringValue = L("script.updating")
         ScriptStore.shared.updateAllDetailed { [weak self] count, failed, warnings in
             if failed > 0 {
@@ -442,7 +539,7 @@ final class ScriptEditorWindowController: NSWindowController {
             } else {
                 self?.statusLabel.stringValue = L("script.no_updates")
             }
-            self?.reloadList(selecting: self?.selectedID)
+            self?.reloadList(selectingIDs: selectedIDs)
             guard !warnings.isEmpty else { return }
             let alert = NSAlert()
             alert.messageText = scriptLocalized("script.update.warningsTitle", fallback: "部分依赖未能更新")
@@ -698,18 +795,25 @@ extension ScriptEditorWindowController: NSTableViewDataSource, NSTableViewDelega
         return cell
     }
 
-    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        if isProgrammaticSelection { return true }
-        return confirmDiscardChanges()
+    func tableView(_ tableView: NSTableView,
+                   selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
+        guard !isProgrammaticSelection else { return proposedSelectionIndexes }
+        guard proposedSelectionIndexes != tableView.selectedRowIndexes else {
+            return proposedSelectionIndexes
+        }
+        guard confirmDiscardChanges() else { return tableView.selectedRowIndexes }
+        return proposedSelectionIndexes
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !isProgrammaticSelection else { return }
-        let row = listTable.selectedRow
-        let newID = row >= 0 && row < ScriptStore.shared.scripts.count
-            ? ScriptStore.shared.scripts[row].id : nil
-        guard newID != selectedID else { return }
-        selectedID = newID
-        loadSelection()
+        let ids = selectedScriptIDs
+        let newID = ids.count == 1 ? ids.first : nil
+        if newID != selectedID {
+            selectedID = newID
+            loadSelection()
+        } else {
+            updateSelectionState()
+        }
     }
 }

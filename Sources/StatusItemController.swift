@@ -644,7 +644,17 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
             menu.addItem(.separator())
 
-            // ④ 设置 / 随系统启动
+            // ④ AI 助手 / 设置 / 随系统启动
+            let assistantItem = NSMenuItem(
+                title: LT("Assistant", "assistant.title"),
+                action: #selector(openAIAssistant), keyEquivalent: "")
+            assistantItem.target = self
+            icon(assistantItem, "sparkles")
+            AIAssistantWindowController.shared.onOpenAISettings = {
+                SettingsWindowController.shared.showSettings(pane: "ai")
+            }
+            menu.addItem(assistantItem)
+
             let settingsItem = NSMenuItem(title: L("menu.settings"),
                                           action: #selector(openSettingsMenu), keyEquivalent: ",")
             settingsItem.target = self
@@ -787,6 +797,11 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     @objc private func unpinSite() {
         guard let site else { return }
         BookmarkManager.shared.setPinned(id: site.id, false)
+    }
+
+    @objc private func openAIAssistant() {
+        NSApp.activate(ignoringOtherApps: true)
+        AIAssistantWindowController.shared.showAssistant()
     }
 
     @objc private func openSettingsMenu() {

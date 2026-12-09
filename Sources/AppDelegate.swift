@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PrivacyDataManager.shared.clearCache()
         }
         PrivacyDataManager.shared.schedulePeriodicCleanup()
+        // MCP：后台连接所有启用中的服务器，失败只记录、不打扰主流程。
+        DispatchQueue.global(qos: .utility).async {
+            _ = MCPManager.shared.connectEnabledServers()
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -48,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         PanelManager.shared.uninstallAll()
+        // disconnectAll 含子进程/网络 IO，放后台队列避免阻塞退出主线程。
+        DispatchQueue.global(qos: .utility).async {
+            MCPManager.shared.disconnectAll()
+        }
     }
 
     private var isClearingCacheOnQuit = false

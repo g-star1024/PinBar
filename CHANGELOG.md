@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.6.0 — 2026-12-09
+
+### 新增 / Added
+- 新增 AI 助手窗口，包含流式对话、系统资源监测和带逐次审批的 Agent 任务三个页面，可从状态栏菜单与设置中心进入。
+- Added an AI Assistant window with three tabs: streaming chat, system resource monitoring, and an Agent task runner with per-action approval, reachable from the status bar menu and Settings.
+- 设置中心新增 AI 模型配置（OpenAI 兼容接口与 Anthropic Messages）、MCP 服务器接入（首期仅支持 tools）与 Skills 技能管理；API Key 与 MCP 令牌只存于 Keychain。
+- Settings now includes AI model configuration (OpenAI-compatible endpoints and Anthropic Messages), MCP server integration (tools only in this release) and Skills management. API keys and MCP tokens are stored only in Keychain.
+- Agent 危险操作（写入文件、运行命令等）一律逐次审批，不提供永久允许；Skills 内容仅读取展示，绝不自动执行脚本。
+- Dangerous Agent actions (file writes, command execution, etc.) always require per-action approval with no permanent allow option; Skills content is read and displayed only and is never executed as a script.
+- 用户脚本支持批量启动、关闭与删除；“新鲜事”替换为离线可用的帮助中心手册，覆盖本轮全部新功能。
+- User scripts support batch enable, disable and delete; “News” is replaced by an offline Help Center manual documenting all new features.
+
+### 优化与修复 / Improved & Fixed
+- 首页分类默认折叠为两排（含“添加网站”），可一键展开全部或收起，并记住展开状态。
+- Home categories now collapse to two rows by default (including the “add site” tile), with one-tap expand-all/collapse and persisted state.
+- 修复隐藏地址栏后底部按钮变形错位的问题。
+- Fixed distorted and misaligned bottom toolbar buttons after hiding the address bar.
+- 网站图标升级：优先解析页面 link 与 Web App Manifest，按真实像素短边择优，缓存目录升级到 favicons-v3 并淘汰旧低清图；菜单栏网站图标略微放大。App 与 Dock 图标保持不变。
+- Improved website icons: page links and Web App Manifest are parsed first, the best image is chosen by real pixel short edge, the cache is upgraded to favicons-v3 with old low-resolution images retired, and the menu bar icon is slightly larger. App and Dock icons are unchanged.
+
+---
+
 ## v0.5.1 — 2026-12-09
 
 ### 优化与修复 / Improved & Fixed

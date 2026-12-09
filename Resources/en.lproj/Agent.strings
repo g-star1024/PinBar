@@ -1,0 +1,71 @@
+/* Agent — 工具描述（发送给模型，也用于工具列表展示） */
+"tool.list_directory.desc" = "List entries of a directory inside the working directory. Use \".\" for the root.";
+"tool.read_file.desc" = "Read a text file (up to 256 KB) inside the working directory.";
+"tool.write_file.desc" = "Create or replace a file inside the working directory. Requires base_sha256 of the current content; every write needs user approval.";
+"tool.run_command.desc" = "Run a shell command with /bin/zsh -c inside the working directory (60s timeout, limited environment). Every call needs user approval.";
+
+/* Agent — 工具结果 */
+"tool.list_directory.result" = "%1$d entries in %2$@:";
+"tool.list_directory.entries_omitted" = "(%1$d more entries omitted)";
+"tool.read_file.truncated" = "(file is larger than %1$d bytes; content truncated)";
+"tool.write_file.result" = "Wrote %1$d bytes to %2$@ (replaced).";
+"tool.write_file.result_new" = "Wrote %1$d bytes to %2$@ (new file).";
+"tool.run_command.result" = "Command finished with exit code %1$d in %2$@.";
+"tool.run_command.signal" = "(terminated by signal %1$d)";
+"tool.run_command.stdout" = "--- stdout ---";
+"tool.run_command.stderr" = "--- stderr ---";
+"tool.output_truncated" = "(output truncated)";
+
+/* Agent — diff */
+"diff.no_changes" = "(no changes)";
+"diff.truncated" = "(diff truncated after %1$d lines)";
+
+/* Agent — 错误 */
+"error.invalid_path" = "Invalid path: %1$@";
+"error.path_outside_root" = "Path is outside the working directory: %1$@";
+"error.symlink_escape" = "Symlink resolves outside the working directory: %1$@";
+"error.not_a_file" = "Not a regular file: %1$@";
+"error.not_a_directory" = "Not a directory: %1$@";
+"error.parent_missing" = "Parent directory does not exist: %1$@";
+"error.file_not_found" = "File not found: %1$@";
+"error.read_failed" = "Failed to read: %1$@";
+"error.write_failed" = "Failed to write: %1$@";
+"error.invalid_arguments" = "Invalid tool arguments JSON: %1$@";
+"error.missing_parameter" = "Missing tool parameter: %1$@";
+"error.invalid_parameter" = "Tool parameter %1$@ must be a string.";
+"error.hash_conflict" = "Write rejected: the file changed since it was read. Provided %1$@, actual %2$@.";
+"error.expected_new_file" = "Expected to create a new file, but it already exists: %1$@";
+"error.changed_during_approval" = "The file changed while waiting for approval; the write was aborted.";
+"error.command_launch_failed" = "Failed to launch /bin/zsh: %1$@";
+"error.command_timed_out" = "The command timed out (60s) and was terminated.";
+"error.command_cancelled" = "The command was cancelled and terminated.";
+"error.rejected_by_user" = "The tool call was rejected by the user.";
+"error.duplicate_tool_name" = "A tool named %1$@ is already registered.";
+"error.unknown_tool" = "Unknown tool: %1$@";
+"error.approval_unavailable" = "No approval handler is available; the tool was refused.";
+
+/* Agent — 审批 */
+"approval.title" = "Agent requests approval";
+"approval.tool" = "Tool: %1$@";
+"approval.path" = "Path";
+"approval.command" = "Command";
+"approval.diff" = "Changes";
+"approval.warnings" = "Warnings";
+"approval.new_file_badge" = "New file";
+"approval.approve" = "Approve";
+"approval.reject" = "Reject";
+"approval.summary.new_file" = "Create file %1$@";
+"approval.summary.overwrite" = "Modify file %1$@";
+"approval.summary.command" = "Run command: %1$@";
+"approval.warn.binary" = "Target file does not look like UTF-8 text; the diff may be unreadable.";
+"approval.warn.command_env" = "The command runs with your user privileges in the working directory. Only PATH/HOME/LANG/TMPDIR are passed to it. The working-directory limit is a path policy, not a sandbox.";
+
+/* Agent — 编排器 */
+"orchestrator.busy" = "An agent run is already in progress.";
+"orchestrator.max_rounds" = "Reached the tool round limit (%1$d) and stopped.";
+"orchestrator.unknown_tool" = "Unknown tool: %1$@.";
+"orchestrator.tool_rejected" = "The user rejected the %1$@ tool call. Do not retry the same action automatically; ask the user how to proceed.";
+"orchestrator.tool_error" = "Tool %1$@ failed: %2$@";
+"orchestrator.approval_unavailable" = "No approval handler is configured; %1$@ was not executed.";
+"orchestrator.request_failed" = "The model request failed.";
+"orchestrator.empty_reply" = "(no content)";

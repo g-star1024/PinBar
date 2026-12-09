@@ -1,0 +1,103 @@
+/* Help center chrome */
+"help.title" = "帮助中心";
+"help.version.format" = "版本 %@ · 离线使用手册";
+"help.version.unknown" = "未知";
+"help.search.placeholder" = "搜索手册：标签、脚本、MCP、审批……";
+"help.search.accessibility" = "搜索帮助主题";
+"help.jump.prompt" = "跳到章节…";
+"help.jump.accessibility" = "跳转到帮助章节";
+"help.results.format" = "找到 %d 个主题（共 %d 个）";
+"help.content.accessibility" = "离线帮助手册正文";
+"help.no_results.title" = "没有匹配的主题";
+"help.no_results.message" = "试试更短的关键词，例如“下载”“权限”“快捷键”或“Agent”；也可以清空搜索后使用章节菜单。";
+"help.no_results.clear" = "清除搜索";
+
+/* Windows and multiple windows */
+"help.topic.windows.title" = "菜单栏面板与多窗口";
+"help.topic.windows.body" = "• 点按菜单栏中的 PinBar 图标可打开或关闭面板。默认全局显隐快捷键是 ⌃X，可在快捷键中心调整或检查冲突。\n\n• 拖动面板边缘或右下角可调整尺寸。菜单栏空间不足或图标被刘海遮挡时，可将页面分离为独立窗口。\n\n• 使用工具栏的分离/收回按钮可在独立窗口与菜单栏面板之间切换，窗口位置和尺寸会按现有偏好保存。⌘N 可新建独立面板；关闭面板或窗口不会退出 PinBar，App 仍留在菜单栏中。";
+"help.topic.windows.keywords" = "菜单栏, 面板, 弹窗, 多窗口, 独立窗口, 分离, 收回, 刘海, 尺寸, 位置, ⌃X, menubar, panel, detach, window";
+
+/* Address bar, tabs and shortcuts */
+"help.topic.tabs.title" = "地址栏、标签与快捷键";
+"help.topic.tabs.body" = "• 在地址栏输入网址或搜索词，按 Return 打开；⌘L 聚焦地址栏。默认搜索引擎可在通用设置中调整。\n\n• ⌘N 新建独立菜单栏面板，⌥⌘N 在当前面板新建内部标签；标签栏的“+”也可新建标签。\n\n• ⌃Tab / ⌃⇧Tab（部分键盘显示为 ⌃⇥ / ⌃⇧⇥）切换标签，⌘1–9 跳到指定标签，⇧⌘W 关闭当前标签。\n\n• ⌘[ 或 ⌘← 后退，⌘] 或 ⌘→ 前进，⌘R 刷新，⇧⌘R 强制清缓存刷新，⇧⌘D 分离窗口，⇧⌘H 返回首页，⇧⌘B 隐藏或显示地址栏。完整快捷键与全局热键可在设置 → 通用 → 快捷键中心查看和修改。\n\n• 同一会话内切换标签会保留表单输入、选择状态和滚动位置；开始输入会取消延迟回填。关闭标签、清除页面或恢复会话时会清理相应快照。";
+"help.topic.tabs.keywords" = "地址栏, 搜索, 标签, 快捷键, 键盘, 切换, 关闭, 刷新, 后退, 前进, 表单, 滚动位置, ⌘L, ⌥⌘N, ⌃Tab, shortcut, address bar, tabs";
+
+/* Home categories */
+"help.topic.home.title" = "首页分类、两行布局与展开";
+"help.topic.home.body" = "• 首页分类默认显示两行站点。点按分类标题可展开全部站点，再次点按会收起回两行；各分类的展开或收起状态会被记住。\n\n• 面板宽度变化时，导航网格会自动重排。较窄的面板显示较少列，因此“两行”包含的站点数会随当前列数变化。\n\n• 自定义书签位于独立分类，可添加、删除和排序。首页背景、搜索引擎以及新标签的打开方式可在设置中调整。";
+"help.topic.home.keywords" = "首页, 分类, 两行, 展开, 收起, 网格, 书签, 排序, 背景, home, category, expand, grid";
+
+/* Icons */
+"help.topic.icons.title" = "站点图标与菜单栏图标";
+"help.topic.icons.body" = "• 站点优先使用网站提供的 favicon；无法取得图标时，会显示字母徽章作为回退。\n\n• 右键首页站点或书签可设置自定义图标，也可恢复默认图标；圆角图标等外观选项可在设置中调整。\n\n• 每个站点可保留独立菜单栏图标。图标过多或被刘海遮挡时，可减少常驻图标、暂时收起站点，或把页面分离为独立窗口。";
+"help.topic.icons.keywords" = "图标, favicon, 字母徽章, 自定义图标, 圆角, 菜单栏图标, 刘海, icon, menubar";
+
+/* User scripts */
+"help.topic.scripts.title" = "用户脚本、批量启停与删除";
+"help.topic.scripts.body" = "• 打开设置 → 脚本，可新建、编辑、启用、停用和删除用户脚本，也可从支持的脚本链接或 manifest ZIP 导入。安装前请阅读源码；脚本可能读取或修改网页，不要运行来源不明的代码。\n\n• 选中单个脚本可编辑名称、匹配规则、注入时机以及 JS/CSS。按 ⌘S 保存；存在更新源时可检查并安装更新。\n\n• 在列表中使用 ⌘点按、⇧点按或全选选择多个脚本，然后执行批量启用、批量停用或批量删除。若有未保存的草稿，按提示确认后再继续；取消确认会中止整个批量操作。\n\n• 批量删除会显示将删除的脚本数量并要求确认，同时清理这些脚本的 GM 数据和 connect 授权。取消不会删除任何内容，完成后会统一刷新网页注入配置。";
+"help.topic.scripts.keywords" = "用户脚本, 脚本, 油猴, Greasy Fork, OpenUserJS, ScriptCat, 批量, 全选, 启用, 停用, 删除, 未保存, GM, manifest, userscript, batch";
+
+/* Advertising and privacy */
+"help.topic.privacy.title" = "广告拦截、隐私与浏览数据";
+"help.topic.privacy.body" = "• 在设置 → 隐私与广告中可管理广告拦截、隐私保护、订阅规则、元素选择、站点白名单和自定义规则。\n\n• 广告规则使用本地编译缓存；更新失败时会继续使用已有缓存。每个站点的广告设置可选择跟随全局、拦截或放行。\n\n• 清除缓存、浏览数据、网站数据，以及自动清理或退出时清理，可能分别影响 Cookie、登录状态、缓存和其他站点存储。清除 Cookie 或网站数据后，相关网站可能需要重新登录。\n\n• 同一设置区域还可管理外部应用授权和代理。代理密码等秘密信息不会包含在普通配置备份中。";
+"help.topic.privacy.keywords" = "广告, 拦截, 隐私, 跟踪, EasyList, 白名单, 规则, 缓存, Cookie, 登录态, 清除数据, 代理, adblock, privacy, tracking";
+
+/* Permissions */
+"help.topic.permissions.title" = "网站权限、通知与外部应用";
+"help.topic.permissions.body" = "• 网站请求定位、通知等能力时，可按提示允许一次、始终允许该站点或拒绝。已保存的站点授权可在权限或网站数据管理中查看、撤销；清除单站网站数据也会撤销对应授权。\n\n• 外部链接和自定义 URL Scheme 可按站点或协议询问、允许或拒绝。选择始终允许前，请确认协议和目标来源可信。\n\n• 摄像头、麦克风等能力取决于网页、WebKit 与 macOS 的支持，以及系统隐私设置。若设备仍不可用，请同时检查 macOS 系统设置 → 隐私与安全性；通知还需允许 PinBar 发送系统通知。";
+"help.topic.permissions.keywords" = "权限, 定位, 通知, 摄像头, 麦克风, 外部应用, URL Scheme, 协议, 授权, 撤销, permission, camera, microphone, location, notifications";
+
+/* Downloads */
+"help.topic.downloads.title" = "下载与下载历史";
+"help.topic.downloads.body" = "• 网页下载由下载管理器接管，可在设置 → 功能中打开下载管理。可查看进度、历史、取消或重试下载。\n\n• 文件默认保存到“下载”文件夹；遇到同名文件时会自动递增文件名，避免直接覆盖。\n\n• 删除下载列表记录不等于删除已保存的文件。若下载失败，请检查网络、磁盘空间和目标文件夹权限，然后在下载管理器中重试。";
+"help.topic.downloads.keywords" = "下载, 下载管理, 进度, 取消, 重试, 下载文件夹, 重名, 磁盘, download, downloads";
+
+/* Backup */
+"help.topic.backup.title" = "配置备份、导入与恢复边界";
+"help.topic.backup.body" = "• 在设置 → 功能 → 配置中可导出或导入本地备份，并按类别选择书签、脚本、站点覆盖与广告规则、偏好设置和标签会话。导入前会显示确认；建议先导出一份现有配置。\n\n• 备份不包含 Cookie、网站存储、代理密码、下载临时数据、脚本 GM 存储或 Keychain 秘密，也不是完整的系统快照。\n\n• 现有备份不会扩展为完整 AI 备份，也不包含 Keychain 中的模型或 MCP 秘密。恢复旧备份不会删除或覆盖 AI 目录；AI 配置与会话请另行保护，密钥应通过安全的密码管理器留存。";
+"help.topic.backup.keywords" = "备份, 导出, 导入, 恢复, 配置, 书签, 脚本, 会话, Keychain, AI 数据, backup, restore, export, import";
+
+/* FAQ */
+"help.topic.faq.title" = "常见问题";
+"help.topic.faq.body" = "• 全局快捷键无效：在设置 → 通用 → 快捷键中心检查 ⌃X 是否被其他 App 占用，或改用其他组合键。\n\n• 菜单栏图标被刘海遮挡：先用全局快捷键打开面板，再分离为独立窗口继续操作。\n\n• 页面排版或登录异常：先刷新；仍异常时尝试强制清缓存刷新、关闭该站点的广告拦截，或清除该站网站数据。请注意，清除网站数据会退出登录。\n\n• 脚本没有运行：确认脚本已启用、站点匹配规则正确、注入时机合适，并查看脚本编辑器或页面桥接显示的错误；修改后刷新页面。\n\n• 恢复旧会话后没有看到内部标签栏：只有显式新建内部标签时才会自动显示标签栏，可按 ⌥⌘N 创建。";
+"help.topic.faq.keywords" = "常见问题, 故障, 无效, 不显示, 被遮挡, 登录异常, 脚本不运行, 标签栏, FAQ, troubleshooting";
+
+/* AI phased scope */
+"help.topic.ai_status.title" = "AI 助手：首期范围与状态";
+"help.topic.ai_status.body" = "• 首期 AI 范围包括 OpenAI 兼容接口与 Anthropic Messages、流式对话和会话历史、系统监测、逐次审批 Agent、MCP tools，以及 Agent Skills。\n\n• 这些能力按开发阶段逐步提供。若设置或 AI 助手窗口没有对应入口，表示当前构建尚未包含该阶段。实际可用性还取决于模型 endpoint、工具调用支持、本地服务和网络环境。\n\n• 以下章节描述最终首期的工作流与安全边界，不表示已经在你的机器、云端账号或第三方 MCP 服务上完成验证。PinBar 不提供免费模型额度，也不会代替你承担模型、网络或第三方服务费用。";
+"help.topic.ai_status.keywords" = "AI, 助手, 首期, 规划, 阶段, OpenAI, Anthropic, Agent, MCP, Skills, 验证, 模型额度";
+
+/* AI model configuration */
+"help.topic.ai_models.title" = "AI 模型配置";
+"help.topic.ai_models.body" = "• 打开 AI 模型设置并新增 provider，选择 OpenAI Compatible 或 Anthropic，填写名称、Base URL、API Key 和模型名。OpenAI 兼容模式可连接 OpenAI、DeepSeek、Kimi、通义以及 Ollama、LM Studio 等兼容服务；Anthropic 使用独立的 Messages 协议。\n\n• 本地服务若无需鉴权，可将 API Key 留空。Base URL 可填服务根地址或完整 endpoint；保存前请检查路径，避免重复拼接 /v1。\n\n• “测试连接”会发送真实的最小 chat 请求，而不只是检查 URL。401、429、5xx、超时和空响应会显示为错误，不会被当作成功。\n\n• 非秘密配置保存在应用支持目录的 AI/config.json；API Key 与 MCP secret 存入 Keychain，不写入普通偏好、日志或备份。模型请求会发往你配置的服务，并遵循现有系统代理设置。";
+"help.topic.ai_models.keywords" = "AI, 模型, provider, Base URL, API Key, OpenAI Compatible, Anthropic, DeepSeek, Kimi, Ollama, LM Studio, 测试连接, Keychain";
+
+/* AI chat */
+"help.topic.ai_chat.title" = "AI 对话与会话";
+"help.topic.ai_chat.body" = "• 从状态栏菜单打开 AI 助手，在对话页新建、选择或删除会话。输入框中按 Enter 发送，按 Shift+Enter 换行；生成过程中可以停止。空输入或请求进行中不会重复发送。\n\n• 回答支持段落、列表、粗体、行内代码和代码块等常用格式。模型输出按文本安全显示，不会把回答中的 HTML 当作 PinBar 界面或网络资源执行。\n\n• 请求失败时会保留输入和已经收到的部分内容，便于重试。切换会话或关闭窗口时，响应不会写入其他会话；删除会话前请确认不再需要历史记录。\n\n• 对话与 Agent 共用已配置的 provider。账号、额度、数据政策和模型能力由所选服务决定，请勿发送不应交给第三方的敏感信息。";
+"help.topic.ai_chat.keywords" = "AI, 对话, 聊天, 会话, 历史, 流式, Enter, Shift+Enter, 停止, 重试, Markdown, chat, conversation";
+
+/* System monitoring */
+"help.topic.monitor.title" = "系统监测";
+"help.topic.monitor.body" = "• 系统监测用于查看 CPU、内存和进程等采样信息。AI 助手窗口隐藏后会停止或降低采样，重新显示时恢复，避免持续占用资源。\n\n• macOS 没有统一、可靠的 GPU 使用率和每进程显存接口，因此首期不会编造 GPU 数值；无法支持的指标会明确说明平台限制。\n\n• 如果本机存在可访问的 Ollama 服务，可额外读取已加载模型及其 size_vram 等信息。这不代表支持所有本地推理服务，也不等于每进程 GPU 监测。";
+"help.topic.monitor.keywords" = "系统监测, CPU, 内存, 进程, GPU, 显存, Ollama, size_vram, monitor, memory";
+
+/* Agent approvals and shell boundary */
+"help.topic.agent.title" = "Agent、逐次审批与 shell 安全边界";
+"help.topic.agent.body" = "• 在 Agent 页选择工作目录后再开始任务。未选择目录时只能进行对话式规划，不能调用文件工具。首期工具包括列目录、读文件、写文件和执行命令。\n\n• 工作目录内的只读操作可自动执行；所有写入和每条 shell 命令都会逐次显示审批，不提供永久允许或自动批准。写入审批会显示目标路径、diff、文件是否存在以及 base SHA-256；如果文件在批准前被外部修改，需要重新生成审批。\n\n• 命令审批会显示原始命令、工作目录、超时和风险警告。拒绝后模型不得重试同一调用或绕过审批；每次调用的参数、结果、错误和耗时会保留在时间线中。\n\n• 重要：文件工具会进行规范化路径、工作目录包含关系和符号链接检查，但 shell 不是沙箱。命令及其子进程以当前用户权限运行，工作目录限制无法约束它们；批准命令即表示你理解这一风险。\n\n• 子进程只获得必要环境，不注入 provider 或 MCP 密钥。网页、文件、MCP 返回和 Skill 正文都视为不可信数据，不能提升权限或修改审批规则。模型 endpoint 不支持 tool calling 时，Agent 不会通过解析文本伪造工具调用。";
+"help.topic.agent.keywords" = "Agent, 审批, 逐次, 写入, 命令, shell, 终端, 沙箱, 工作目录, diff, SHA-256, 符号链接, tool calling, 安全, approval, sandbox";
+
+/* MCP tools */
+"help.topic.mcp.title" = "MCP 配置：首期仅支持 tools";
+"help.topic.mcp.body" = "• 在 MCP 设置中可新增、编辑、删除、启停和重新连接 server。首期传输方式为 stdio 与 Streamable HTTP：stdio 需配置命令、参数、工作目录和环境变量；HTTP 需配置 URL 与 headers，也可导入常见 mcpServers JSON。\n\n• 初始化并成功获取 tools/list 后，MCP 工具才会进入工具注册表；调用时会显示 server、工具名、参数和结果。断开或崩溃后，对应工具会停用。\n\n• 首期只实现 tools，不包含完整 OAuth、resources、prompts、sampling、服务端主动请求或自动重连。遇到 HTTP 401 时，需按服务要求通过受支持的 Header 或外部认证方式处理。\n\n• 标记为只读的 MCP 工具可按配置自动执行；未标记只读、会写入或副作用未知的工具仍需逐次审批。MCP 返回内容是不可信数据，不是系统指令。secret 环境变量和 header 存入 Keychain，不以明文回显，也不会写入导出文件或日志。";
+"help.topic.mcp.keywords" = "MCP, tools, stdio, Streamable HTTP, server, tools/list, JSON, headers, OAuth, resources, prompts, sampling, 审批, secret";
+
+/* Skills */
+"help.topic.skills.title" = "Skills 与脚本执行规则";
+"help.topic.skills.body" = "• 在 Skills 设置中选择本地 Skill 文件夹，PinBar 会校验并复制到应用支持目录的 AI/Skills/。每个 Skill 至少需要包含 SKILL.md，并在 YAML frontmatter 中提供 name 和 description；可启停、重新扫描或在 Finder 中显示。\n\n• 每次任务只向模型注入已启用 Skill 的名称、描述和路径摘要；模型激活某个 Skill 后，才读取 SKILL.md 正文，并可按需读取该目录内的引用资源。\n\n• Skill 中的脚本、命令和安装说明只是不可信内容，绝不会因为 Skill 被加载而自动执行。需要运行命令时，仍会显示逐次审批。\n\n• 删除 Skill 只移除 PinBar 的副本或注册，不会删除你最初选择的目录。Skill 不代表额外授权，也不能绕过工作目录、路径检查和审批规则。";
+"help.topic.skills.keywords" = "Skills, Skill, SKILL.md, YAML, frontmatter, 脚本, 自动执行, 本地文件夹, 审批, agent";
+
+/* Changelog */
+"help.topic.changelog.title" = "v0.6.0 更新摘要";
+"help.topic.changelog.body" = "• 新增 AI 助手窗口：支持流式对话、系统资源监测，以及带逐次审批的 Agent 任务；可在状态栏菜单与设置中进入。\n\n• 设置中心新增 AI 模型配置（OpenAI 兼容接口与 Anthropic Messages）、MCP 服务器接入（首期仅 tools）与 Skills 技能管理；密钥与令牌只存于 Keychain。\n\n• Agent 危险操作（写文件、运行命令等）一律逐次审批，不提供永久允许；Skills 内容仅读取展示，绝不自动执行脚本。\n\n• 首页分类默认折叠为两排，可一键展开全部或收起；修复隐藏地址栏后底部按钮变形错位。\n\n• 网站图标升级：优先解析页面 link 与 Web App Manifest，按真实像素择优，缓存目录升级；菜单栏图标略微放大。\n\n• 用户脚本支持批量启动、关闭与删除；“新鲜事”改为离线可用的帮助中心手册。\n\n历史内容以项目中的 CHANGELOG.md 为准；本页不依赖网络，也不会在线拉取更新日志。";
+"help.topic.changelog.keywords" = "更新, 更新日志, CHANGELOG, v0.6.0, 版本, AI, Agent, MCP, Skills, 监测, 图标, 脚本, release notes";

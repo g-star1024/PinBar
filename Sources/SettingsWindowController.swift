@@ -46,6 +46,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     var homeImageButtons: [NSButton] = []
 
     private var paneCache: [String: NSView] = [:]
+    private var aiSettingsController: AISettingsViewController?
+    private var mcpSettingsController: MCPSettingsViewController?
+    private var skillsSettingsController: SkillsSettingsViewController?
     private var sidebarButtons = Array<(id: String, view: SidebarRowView)>()
     private var contentScroll: NSScrollView!
     private var contentHost: NSView!
@@ -60,9 +63,12 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         ("privacy", "pane.privacy", "shield", "shield"),
         ("features", "pane.features", "square.grid.2x2", "square.grid.2x2"),
         ("scripts", "pane.scripts", "chevron.left.forwardslash.chevron.right", "doc.text"),
+        ("ai", "settings.title", "sparkles", "cpu"),
+        ("mcp", "mcp.title", "cube.connected.to.folder", "cube"),
+        ("skills", "skills.title", "wand.and.stars", "star"),
         ("pro", "pane.pro", "crown", "star"),
         ("about", "pane.about", "info.circle", "info.circle"),
-        ("news", "pane.news", "sparkles", "sparkles")
+        ("help", "help.title", "questionmark.circle", "questionmark.circle")
     ]
 
     init() {
@@ -126,7 +132,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         sidebar.addSubview(sidebarStack)
 
         for def in Self.tabs {
-            let row = SidebarRowView(title: L(def.title), symbol: def.symbol,
+            let row = SidebarRowView(title: Self.tabTitle(def), symbol: def.symbol,
                                      fallback: def.fallback)
             row.onTap = { [weak self] in self?.selectTab(def.id) }
             sidebarStack.addArrangedSubview(row)
@@ -186,19 +192,20 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             view.setSelected(tid == id)
         }
         if let def = Self.tabs.first(where: { $0.id == id }) {
-            window?.title = L(def.title)
+            window?.title = Self.tabTitle(def)
         }
         let wasCached = paneCache[id] != nil
         let pane = cachedPane(id)
         let isScriptsPane = id == "scripts"
+        let isEdgeToEdgePane = isScriptsPane || id == "ai" || id == "mcp" || id == "skills"
         contentHost.subviews.forEach { $0.removeFromSuperview() }
         pane.translatesAutoresizingMaskIntoConstraints = false
         contentHost.addSubview(pane)
         NSLayoutConstraint.activate([
-            pane.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: isScriptsPane ? 0 : 18),
-            pane.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: isScriptsPane ? 0 : 24),
-            pane.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: isScriptsPane ? 0 : -24),
-            pane.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: isScriptsPane ? 0 : -18)
+            pane.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: isEdgeToEdgePane ? 0 : 18),
+            pane.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor, constant: isEdgeToEdgePane ? 0 : 24),
+            pane.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: isEdgeToEdgePane ? 0 : -24),
+            pane.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor, constant: isEdgeToEdgePane ? 0 : -18)
         ])
         if isScriptsPane {
             ScriptEditorWindowController.shared.prepareForSettingsDisplay(shouldReload: wasCached)
@@ -219,11 +226,33 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         case "scripts": view = ScriptEditorWindowController.shared.settingsContentView
         case "pro": view = buildProPane()
         case "about": view = buildAboutPane()
-        case "news": view = buildNewsPane()
+        case "help": view = HelpCenterPane.makeView()
+        case "ai":
+            let controller = AISettingsViewController()
+            aiSettingsController = controller
+            view = controller.view
+        case "mcp":
+            let controller = MCPSettingsViewController()
+            mcpSettingsController = controller
+            view = controller.view
+        case "skills":
+            let controller = SkillsSettingsViewController()
+            skillsSettingsController = controller
+            view = controller.view
         default: view = NSView()
         }
         paneCache[id] = view
         return view
+    }
+
+    private static func tabTitle(_ tab: (id: String, title: String, symbol: String, fallback: String)) -> String {
+        switch tab.id {
+        case "help": return LT("HelpCenter", tab.title)
+        case "ai": return LT("AI", tab.title)
+        case "mcp": return LT("MCP", tab.title)
+        case "skills": return LT("Skills", tab.title)
+        default: return L(tab.title)
+        }
     }
 
     // MARK: - 状态同步 & 动作

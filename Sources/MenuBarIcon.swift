@@ -5,13 +5,15 @@ import Cocoa
 enum MenuBarIcon {
 
     /// 生成指定尺寸的定位针图标（template）
-    static func statusItemImage(size: CGFloat = 18) -> NSImage {
+    static func statusItemImage(size: CGFloat = 19) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            // 16×16 逻辑画布居中绘制，留 1pt 安全边距，避免菜单栏裁切
-            let inset = (rect.width - 16) / 2
+            // 16×16 路径按统一比例缩放，保留安全边距并略微放大。
+            let scale = rect.width / 18
+            let inset = (rect.width - 16 * scale) / 2
             let ctx = NSGraphicsContext.current
             ctx?.saveGraphicsState()
             ctx?.cgContext.translateBy(x: inset, y: inset)
+            ctx?.cgContext.scaleBy(x: scale, y: scale)
 
             NSColor.black.setFill()
 

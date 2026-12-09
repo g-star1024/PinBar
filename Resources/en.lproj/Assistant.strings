@@ -1,0 +1,59 @@
+/* AI Assistant window (Assistant.strings · English) */
+
+"assistant.title" = "AI Assistant";
+"assistant.tab.chat" = "Chat";
+"assistant.tab.monitor" = "System Monitor";
+
+/* Conversation list */
+"assistant.conversations.header" = "Conversations";
+"assistant.conversations.new" = "New Conversation";
+"assistant.conversations.delete" = "Delete Conversation";
+"assistant.conversations.untitled" = "Untitled Conversation";
+"assistant.conversations.empty" = "No conversations yet. Click “+” to create one.";
+"assistant.conversations.delete_title" = "Delete Conversation?";
+"assistant.conversations.delete_message" = "“%@” and all of its messages will be deleted. This cannot be undone.";
+"assistant.conversations.delete_confirm" = "Delete";
+"assistant.conversations.delete_cancel" = "Cancel";
+
+/* Empty state without a default provider */
+"assistant.empty.title" = "No AI Service Configured";
+"assistant.empty.message" = "Add a model service and set it as the default to start chatting with AI.";
+"assistant.empty.open_settings" = "Open AI Settings";
+
+/* Chat page */
+"assistant.chat.model_format" = "Model: %@ · %@";
+"assistant.chat.status.ready" = "Ready";
+"assistant.chat.status.generating" = "Generating reply…";
+"assistant.chat.status.stopping" = "Stopping…";
+"assistant.chat.status.stopped" = "Stopped";
+"assistant.chat.status.done" = "Reply completed";
+"assistant.chat.role.user" = "You";
+"assistant.chat.role.assistant" = "AI";
+"assistant.chat.transcript_empty" = "Send your first message to start chatting with AI.";
+"assistant.chat.input_placeholder" = "Type a message. Enter to send, Shift+Enter for a new line";
+"assistant.chat.send" = "Send";
+"assistant.chat.stop" = "Stop";
+
+/* Agent page */
+"assistant.tab.agent" = "Agent";
+"assistant.agent.empty.title" = "No AI Service Configured";
+"assistant.agent.empty.message" = "Add a model service and set it as the default to let the agent work inside a working directory.";
+"assistant.agent.workdir.label" = "Working Directory";
+"assistant.agent.workdir.none" = "Not selected — click “Choose…” to set the agent's working directory";
+"assistant.agent.workdir.choose" = "Choose…";
+"assistant.agent.workdir.panel_message" = "Choose the agent's working directory; file and command operations are restricted to it.";
+"assistant.agent.workdir_required" = "Choose a working directory first.";
+"assistant.agent.registry_failed" = "Unable to initialize agent tools: %1$@";
+"assistant.agent.input_placeholder" = "Give the agent a task (Enter to send, Shift+Enter for a new line)";
+"assistant.agent.send" = "Send";
+"assistant.agent.stop" = "Stop";
+"assistant.agent.timeline.empty" = "Pick a working directory and describe a task; the agent timeline appears here.";
+"assistant.agent.round" = "Round %1$d";
+"assistant.agent.tool_requested" = "Call tool %1$@ (%2$@)";
+"assistant.agent.waiting_approval" = "Waiting for approval: approve or reject below.";
+"assistant.agent.tool_finished" = "%1$@ finished: %2$@";
+"assistant.agent.tool_failed" = "%1$@ failed: %2$@";
+"assistant.agent.tool_rejected" = "%1$@ was rejected by the user";
+"assistant.agent.status.done" = "Task finished";
+"assistant.agent.status.failed" = "Task failed: %1$@";
+"assistant.agent.status.cancelled" = "Task cancelled";

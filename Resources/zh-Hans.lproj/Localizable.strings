@@ -194,6 +194,16 @@ v0.1.0
 "script.new" = "新建";
 "script.install" = "URL 安装";
 "script.delete" = "删除";
+"script.delete_selected" = "删除所选";
+"script.enable_selected" = "启用所选";
+"script.disable_selected" = "停用所选";
+"script.selected_count" = "已选择 %d 个脚本";
+"script.delete_selected.confirm_title" = "删除 %d 个所选脚本？";
+"script.delete_selected.confirm_message" = "这些脚本的 GM 数据和 connect 授权也会被删除，且无法撤销。";
+"script.delete_selected.confirm" = "删除所选";
+"script.enabled_count" = "已启用 %d 个所选脚本";
+"script.disabled_count" = "已停用 %d 个所选脚本";
+"script.deleted_count" = "已删除 %d 个所选脚本";
 "script.update_all" = "全部更新";
 "script.url.placeholder" = "粘贴 greasyfork / openuserjs 脚本链接";
 "script.name" = "名称";

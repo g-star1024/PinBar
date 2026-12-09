@@ -1,0 +1,71 @@
+/* Agent — 工具描述（发送给模型，也用于工具列表展示） */
+"tool.list_directory.desc" = "列出工作目录内某个目录的条目。用 \".\" 表示根目录。";
+"tool.read_file.desc" = "读取工作目录内的文本文件（最多 256KB）。";
+"tool.write_file.desc" = "在工作目录内创建或替换文件。必须提供当前内容的 base_sha256；每次写入都需要用户批准。";
+"tool.run_command.desc" = "在工作目录内用 /bin/zsh -c 执行 shell 命令（60 秒超时，环境受限）。每次调用都需要用户批准。";
+
+/* Agent — 工具结果 */
+"tool.list_directory.result" = "%2$@ 下共 %1$d 项：";
+"tool.list_directory.entries_omitted" = "（还有 %1$d 项未列出）";
+"tool.read_file.truncated" = "（文件超过 %1$d 字节，内容已截断）";
+"tool.write_file.result" = "已写入 %1$d 字节到 %2$@（覆盖旧文件）。";
+"tool.write_file.result_new" = "已写入 %1$d 字节到 %2$@（新建文件）。";
+"tool.run_command.result" = "命令在 %2$@ 中执行完毕，退出码 %1$d。";
+"tool.run_command.signal" = "（被信号 %1$d 终止）";
+"tool.run_command.stdout" = "--- 标准输出 ---";
+"tool.run_command.stderr" = "--- 标准错误 ---";
+"tool.output_truncated" = "（输出已截断）";
+
+/* Agent — diff */
+"diff.no_changes" = "（没有变化）";
+"diff.truncated" = "（diff 超过 %1$d 行已截断）";
+
+/* Agent — 错误 */
+"error.invalid_path" = "路径无效：%1$@";
+"error.path_outside_root" = "路径超出工作目录范围：%1$@";
+"error.symlink_escape" = "symlink 解析后逃逸出工作目录：%1$@";
+"error.not_a_file" = "不是普通文件：%1$@";
+"error.not_a_directory" = "不是目录：%1$@";
+"error.parent_missing" = "父目录不存在：%1$@";
+"error.file_not_found" = "文件不存在：%1$@";
+"error.read_failed" = "读取失败：%1$@";
+"error.write_failed" = "写入失败：%1$@";
+"error.invalid_arguments" = "工具参数 JSON 无效：%1$@";
+"error.missing_parameter" = "缺少工具参数：%1$@";
+"error.invalid_parameter" = "工具参数 %1$@ 必须是字符串。";
+"error.hash_conflict" = "写入被拒绝：文件在读取后已发生变化。提供 %1$@，实际 %2$@。";
+"error.expected_new_file" = "预期新建文件，但该文件已存在：%1$@";
+"error.changed_during_approval" = "等待审批期间文件发生了变化，已放弃写入。";
+"error.command_launch_failed" = "无法启动 /bin/zsh：%1$@";
+"error.command_timed_out" = "命令超时（60 秒），已被终止。";
+"error.command_cancelled" = "命令已被取消并终止。";
+"error.rejected_by_user" = "该工具调用已被用户拒绝。";
+"error.duplicate_tool_name" = "已存在同名工具：%1$@";
+"error.unknown_tool" = "未知工具：%1$@";
+"error.approval_unavailable" = "没有可用的审批入口，已拒绝执行该工具。";
+
+/* Agent — 审批 */
+"approval.title" = "Agent 请求批准";
+"approval.tool" = "工具：%1$@";
+"approval.path" = "路径";
+"approval.command" = "命令";
+"approval.diff" = "变更内容";
+"approval.warnings" = "警告";
+"approval.new_file_badge" = "新建文件";
+"approval.approve" = "批准";
+"approval.reject" = "拒绝";
+"approval.summary.new_file" = "新建文件 %1$@";
+"approval.summary.overwrite" = "修改文件 %1$@";
+"approval.summary.command" = "执行命令：%1$@";
+"approval.warn.binary" = "目标文件看起来不是 UTF-8 文本，diff 可能无法阅读。";
+"approval.warn.command_env" = "命令将以你的用户权限在工作目录中运行，仅传入 PATH/HOME/LANG/TMPDIR 四个环境变量。工作目录限制只是路径策略，并非沙箱。";
+
+/* Agent — 编排器 */
+"orchestrator.busy" = "已有一个 Agent 任务正在运行。";
+"orchestrator.max_rounds" = "已达到工具轮次上限（%1$d），已停止。";
+"orchestrator.unknown_tool" = "未知工具：%1$@。";
+"orchestrator.tool_rejected" = "用户拒绝了 %1$@ 工具调用。请不要自动重试同一动作，改由用户决定后续步骤。";
+"orchestrator.tool_error" = "工具 %1$@ 执行失败：%2$@";
+"orchestrator.approval_unavailable" = "未配置审批入口，%1$@ 未执行。";
+"orchestrator.request_failed" = "模型请求失败。";
+"orchestrator.empty_reply" = "（无内容）";

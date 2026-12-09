@@ -193,6 +193,16 @@ v0.1.0
 "script.new" = "New";
 "script.install" = "Install";
 "script.delete" = "Delete";
+"script.delete_selected" = "Delete Selected";
+"script.enable_selected" = "Enable Selected";
+"script.disable_selected" = "Disable Selected";
+"script.selected_count" = "%d scripts selected";
+"script.delete_selected.confirm_title" = "Delete %d selected scripts?";
+"script.delete_selected.confirm_message" = "Their GM data and connect grants will also be deleted. This cannot be undone.";
+"script.delete_selected.confirm" = "Delete Selected";
+"script.enabled_count" = "Enabled %d selected scripts";
+"script.disabled_count" = "Disabled %d selected scripts";
+"script.deleted_count" = "Deleted %d selected scripts";
 "script.update_all" = "Update All";
 "script.url.placeholder" = "Paste greasyfork / openuserjs script URL";
 "script.name" = "Name";

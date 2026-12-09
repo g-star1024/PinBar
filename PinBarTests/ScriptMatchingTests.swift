@@ -1,5 +1,6 @@
 import XCTest
 import JavaScriptCore
+@testable import PinBar
 
 final class ScriptMatchingTests: XCTestCase {
 

@@ -37,7 +37,8 @@ enum SiteMonogram {
 
     /// 生成圆形徽章：字母徽章打底，真实 favicon 加载后淡入覆盖（蓝图 W4）
     static func badge(title: String, key: String,
-                      diameter: CGFloat, fontSize: CGFloat) -> NSView {
+                      diameter: CGFloat, fontSize: CGFloat,
+                      customIconData: Data? = nil) -> NSView {
         let container = NSView()
         container.wantsLayer = true
         container.layer?.backgroundColor = color(for: key).withAlphaComponent(0.92).cgColor
@@ -69,15 +70,25 @@ enum SiteMonogram {
             faviconView.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
-        FaviconCache.shared.load(for: key) { [weak container, weak faviconView] image in
-            guard let image, container != nil, let faviconView else { return }
+        func show(_ image: NSImage, animated: Bool) {
+            container.layer?.backgroundColor = NSColor.white.cgColor
             faviconView.image = image
             faviconView.isHidden = false
+            guard animated else { return }
             faviconView.alphaValue = 0
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Motion.fast
                 context.timingFunction = Motion.easeOut
                 faviconView.animator().alphaValue = 1
+            }
+        }
+
+        if let customIconData, let image = NSImage(data: customIconData) {
+            show(image, animated: false)
+        } else {
+            FaviconCache.shared.load(for: key) { [weak container, weak faviconView] image in
+                guard let image, container != nil, let faviconView else { return }
+                show(image, animated: true)
             }
         }
         return container
@@ -190,9 +201,12 @@ final class HomeGridView: NSVisualEffectView {
     private let column = NSStackView()
     private var gridColumnCount = 4
     private var pendingColumnCount: Int?
-    private var collapsedCategoryIDs = Set(Preferences.collapsedNavCategories)
-    private var categoryGrids: [String: NSView] = [:]
+    private var expandedCategoryIDs = Set(Preferences.expandedNavCategories)
+    private var categoryTiles: [String: [NSView]] = [:]
+    private var categoryGrids: [String: NSStackView] = [:]
     private var categoryChevrons: [String: NSImageView] = [:]
+    private var categoryToggleLabels: [String: NSTextField] = [:]
+    private var categoryHeaders: [String: ClosureControl] = [:]
     private let backgroundView = NSView()
     private let backgroundShade = NSView()
     private var homeLabelColor = NSColor.secondaryLabelColor
@@ -360,8 +374,11 @@ final class HomeGridView: NSVisualEffectView {
         gridColumnCount = responsiveColumnCount(width: layoutWidth)
         applyBackground()
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        categoryTiles.removeAll()
         categoryGrids.removeAll()
         categoryChevrons.removeAll()
+        categoryToggleLabels.removeAll()
+        categoryHeaders.removeAll()
         addCustomSection()
         for cat in SiteNav.categories {
             addSection(cat)
@@ -393,24 +410,29 @@ final class HomeGridView: NSVisualEffectView {
     }
 
     private func addGrid(with tiles: [NSView], categoryID: String) {
-        let grid = grid(with: tiles)
-        grid.isHidden = collapsedCategoryIDs.contains(categoryID)
+        categoryTiles[categoryID] = tiles
+        let grid = NSStackView()
+        grid.orientation = .vertical
+        grid.alignment = .leading
+        grid.spacing = 10
+        grid.translatesAutoresizingMaskIntoConstraints = false
         categoryGrids[categoryID] = grid
         column.addArrangedSubview(grid)
         grid.widthAnchor.constraint(
             equalTo: column.widthAnchor,
             constant: -(column.edgeInsets.left + column.edgeInsets.right)
         ).isActive = true
+        reloadCategoryGrid(categoryID)
+        updateCategoryDisclosure(categoryID)
     }
 
     private func addSectionHeader(id: String, title: String, symbol: String) {
-        let collapsed = collapsedCategoryIDs.contains(id)
         let header = ClosureControl()
         header.hoverBackground = true
         header.setAccessibilityRole(.button)
         header.setAccessibilityLabel(title)
-        header.setAccessibilityValue(L(collapsed ? "nav.expand" : "nav.collapse"))
         header.onTap = { [weak self] in self?.toggleCategory(id) }
+        categoryHeaders[id] = header
 
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
@@ -425,18 +447,20 @@ final class HomeGridView: NSVisualEffectView {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
+        let toggleLabel = NSTextField(labelWithString: "")
+        toggleLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        toggleLabel.textColor = homeTertiaryColor
+        categoryToggleLabels[id] = toggleLabel
+
         let chevron = NSImageView()
-        chevron.image = NSImage(
-            systemSymbolName: collapsed ? "chevron.right" : "chevron.down",
-            accessibilityDescription: nil
-        )?.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         chevron.contentTintColor = homeTertiaryColor
         categoryChevrons[id] = chevron
 
-        let row = NSStackView(views: [icon, label, spacer, chevron])
+        let row = NSStackView(views: [icon, label, spacer, toggleLabel, chevron])
         row.orientation = .horizontal
         row.spacing = 6
         row.alignment = .centerY
+        row.detachesHiddenViews = true
         row.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(row)
         NSLayoutConstraint.activate([
@@ -457,19 +481,44 @@ final class HomeGridView: NSVisualEffectView {
         ).isActive = true
     }
 
-    private func toggleCategory(_ id: String) {
-        let collapsing = !collapsedCategoryIDs.contains(id)
-        if collapsing {
-            collapsedCategoryIDs.insert(id)
-        } else {
-            collapsedCategoryIDs.remove(id)
-        }
-        Preferences.collapsedNavCategories = collapsedCategoryIDs
-        categoryGrids[id]?.isHidden = collapsing
-        categoryChevrons[id]?.image = NSImage(
-            systemSymbolName: collapsing ? "chevron.right" : "chevron.down",
+    private func updateCategoryDisclosure(_ id: String) {
+        guard let tiles = categoryTiles[id],
+              let header = categoryHeaders[id],
+              let toggleLabel = categoryToggleLabels[id],
+              let chevron = categoryChevrons[id] else { return }
+
+        let canExpand = HomeGridLayout.canExpand(total: tiles.count, columns: gridColumnCount)
+        let expanded = expandedCategoryIDs.contains(id)
+        toggleLabel.isHidden = !canExpand
+        chevron.isHidden = !canExpand
+        toggleLabel.stringValue = expanded
+            ? LT("Home", "category.show_less")
+            : LT("Home", "category.show_all")
+        header.setAccessibilityRole(canExpand ? .button : .staticText)
+        header.setAccessibilityValue(canExpand
+            ? L(expanded ? "nav.collapse" : "nav.expand")
+            : "")
+
+        let symbol = expanded ? "chevron.up" : "chevron.down"
+        chevron.image = NSImage(
+            systemSymbolName: symbol,
             accessibilityDescription: nil
         )?.withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+    }
+
+    private func toggleCategory(_ id: String) {
+        guard let tiles = categoryTiles[id],
+              HomeGridLayout.canExpand(total: tiles.count, columns: gridColumnCount) else { return }
+
+        let expanded = !expandedCategoryIDs.contains(id)
+        if expanded {
+            expandedCategoryIDs.insert(id)
+        } else {
+            expandedCategoryIDs.remove(id)
+        }
+        Preferences.expandedNavCategories = expandedCategoryIDs
+        reloadCategoryGrid(id)
+        updateCategoryDisclosure(id)
 
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.16
@@ -479,17 +528,23 @@ final class HomeGridView: NSVisualEffectView {
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    private func grid(with tiles: [NSView]) -> NSView {
-        let columns = gridColumnCount
-        let grid = NSStackView()
-        grid.orientation = .vertical
-        grid.alignment = .leading
-        grid.spacing = 10
-        grid.translatesAutoresizingMaskIntoConstraints = false
+    private func reloadCategoryGrid(_ id: String) {
+        guard let grid = categoryGrids[id], let tiles = categoryTiles[id] else { return }
+        grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
-        stride(from: 0, to: tiles.count, by: columns).forEach { offset in
-            let end = min(offset + columns, tiles.count)
-            var rowViews = Array(tiles[offset..<end])
+        let expanded = expandedCategoryIDs.contains(id)
+        let visibleCount = HomeGridLayout.visibleCount(
+            total: tiles.count,
+            columns: gridColumnCount,
+            expanded: expanded
+        )
+        let visibleTiles = Array(tiles.prefix(visibleCount))
+        guard !visibleTiles.isEmpty else { return }
+
+        let columns = gridColumnCount
+        stride(from: 0, to: visibleTiles.count, by: columns).forEach { offset in
+            let end = min(offset + columns, visibleTiles.count)
+            var rowViews = Array(visibleTiles[offset..<end])
             if rowViews.count < columns {
                 rowViews.append(contentsOf: (rowViews.count..<columns).map { _ in NSView() })
             }
@@ -502,7 +557,6 @@ final class HomeGridView: NSVisualEffectView {
             grid.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
         }
-        return grid
     }
 
     // MARK: - Tile 构造
@@ -510,12 +564,14 @@ final class HomeGridView: NSVisualEffectView {
     /// 通用 tile：徽章 + 标题。
     /// 响应式等宽列使所有分区对齐；
     /// hover 只保留徽章放大，不画灰色底（滚动时 tracking 残留灰块，观感像错位）
-    private func makeTile(title: String, url: String, menu: NSMenu?) -> ClosureControl {
+    private func makeTile(title: String, url: String, menu: NSMenu?,
+                          customIconData: Data? = nil) -> ClosureControl {
         let cell = ClosureControl()
         cell.hoverBackground = false
         cell.toolTip = url
 
-        let badge = SiteMonogram.badge(title: title, key: url, diameter: 40, fontSize: 16)
+        let badge = SiteMonogram.badge(title: title, key: url, diameter: 44,
+                                       fontSize: 17, customIconData: customIconData)
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 10.5)
         label.textColor = homeLabelColor
@@ -553,7 +609,8 @@ final class HomeGridView: NSVisualEffectView {
 
     private func tile(for bookmark: Bookmark) -> NSControl {
         makeTile(title: bookmark.title, url: bookmark.url,
-                 menu: tileMenuProvider?(bookmark))
+                 menu: tileMenuProvider?(bookmark),
+                 customIconData: bookmark.customIconData)
     }
 
     private func tile(for site: NavSite) -> NSControl {
@@ -572,8 +629,8 @@ final class HomeGridView: NSVisualEffectView {
             .withSymbolConfiguration(.init(pointSize: 18, weight: .light))
         iv.contentTintColor = homeTertiaryColor
         iv.translatesAutoresizingMaskIntoConstraints = false
-        iv.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        iv.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        iv.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        iv.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
         let label = NSTextField(labelWithString: L("nav.add"))
         label.font = .systemFont(ofSize: 10.5)

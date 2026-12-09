@@ -40,7 +40,7 @@ final class FaviconCache {
                                   in: .userDomainMask,
                                   appropriateFor: nil,
                                   create: true) {
-            let dir = base.appendingPathComponent("PinBar/favicons-v2", isDirectory: true)
+            let dir = base.appendingPathComponent("PinBar/favicons-v3", isDirectory: true)
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             diskDirectory = dir
         } else {
@@ -106,41 +106,105 @@ final class FaviconCache {
     // MARK: - 抓取流程
 
     private func startFetch(host: String, pageURLString: String) {
-        let domain = host.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? host
-        let guesses = [
-            "https://\(host)/apple-touch-icon.png",
-            "https://www.google.com/s2/favicons?domain=\(domain)&sz=128",
-            "https://\(host)/favicon.ico",
-            "http://\(host)/favicon.ico"
-        ].compactMap { URL(string: $0) }
-
-        attempt(urls: guesses) { [weak self] image in
+        discoverIconURLs(pageURLString: pageURLString) { [weak self] links in
             guard let self else { return }
-            if let image {
-                self.finish(host: host, image: image)
-                return
-            }
-            // 已知路径失败 → 解析首页 <link rel="icon">
-            self.discoverIconURLs(pageURLString: pageURLString) { [weak self] links in
+            var direct = links
+            direct.append(contentsOf: [
+                "https://\(host)/apple-touch-icon.png",
+                "https://\(host)/apple-touch-icon-precomposed.png",
+                "https://\(host)/favicon.ico",
+                "http://\(host)/favicon.ico"
+            ].compactMap { URL(string: $0) })
+            direct = Self.uniqueURLs(direct)
+
+            self.fetchBest(urls: direct) { [weak self] image in
                 guard let self else { return }
-                self.attempt(urls: links) { [weak self] image in
+                if let image {
+                    self.finish(host: host, image: image)
+                    return
+                }
+
+                // 第三方服务只作为最后兜底，避免其缺省地球图标抢先于站点真实图标。
+                let domain = host.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? host
+                guard let fallback = URL(string:
+                    "https://www.google.com/s2/favicons?domain=\(domain)&sz=256") else {
+                    self.finish(host: host, image: nil)
+                    return
+                }
+                self.fetchBest(urls: [fallback]) { [weak self] image in
                     self?.finish(host: host, image: image)
                 }
             }
         }
     }
 
-    /// 依次尝试候选 URL，首个成功解码的图片胜出
-    private func attempt(urls: [URL], completion: @escaping (NSImage?) -> Void) {
-        guard let url = urls.first else { completion(nil); return }
-        session.dataTask(with: url) { [weak self] data, _, _ in
-            if let data, let image = NSImage(data: data),
-               image.size.width > 0, image.size.height > 0 {
-                completion(image)
-            } else {
-                self?.attempt(urls: Array(urls.dropFirst()), completion: completion)
-            }
-        }.resume()
+    /// 并发下载有限数量的站点声明及已知路径，按实际位图像素而非响应顺序选图。
+    private func fetchBest(urls: [URL], completion: @escaping (NSImage?) -> Void) {
+        let candidates = Array(urls.prefix(10))
+        guard !candidates.isEmpty else { completion(nil); return }
+
+        let lock = NSLock()
+        let group = DispatchGroup()
+        var images = [NSImage?](repeating: nil, count: candidates.count)
+
+        for (index, url) in candidates.enumerated() {
+            group.enter()
+            session.dataTask(with: url) { data, response, _ in
+                defer { group.leave() }
+                guard let data, data.count <= 2_000_000,
+                      let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode),
+                      let image = Self.normalizedImage(from: data) else { return }
+                lock.lock()
+                images[index] = image
+                lock.unlock()
+            }.resume()
+        }
+
+        group.notify(queue: .global(qos: .userInitiated)) {
+            let best = images.compactMap { $0 }.enumerated().max { lhs, rhs in
+                Self.quality(of: lhs.element) < Self.quality(of: rhs.element)
+            }?.element
+            completion(best)
+        }
+    }
+
+    static func quality(of image: NSImage) -> Int {
+        let size = pixelSize(of: image)
+        return min(size.width, size.height)
+    }
+
+    static func bestImage(in images: [NSImage]) -> NSImage? {
+        images.max { quality(of: $0) < quality(of: $1) }
+    }
+
+    private static func pixelSize(of image: NSImage) -> (width: Int, height: Int) {
+        let bitmapReps = image.representations.compactMap { $0 as? NSBitmapImageRep }
+        if let rep = bitmapReps.max(by: {
+            min($0.pixelsWide, $0.pixelsHigh) < min($1.pixelsWide, $1.pixelsHigh)
+        }) {
+            return (max(1, rep.pixelsWide), max(1, rep.pixelsHigh))
+        }
+        return (max(1, Int(image.size.width)), max(1, Int(image.size.height)))
+    }
+
+    private static func normalizedImage(from data: Data) -> NSImage? {
+        guard let source = NSImage(data: data), source.size.width > 0, source.size.height > 0 else {
+            return nil
+        }
+        let bitmapReps = source.representations.compactMap { $0 as? NSBitmapImageRep }
+        guard let rep = bitmapReps.max(by: {
+            min($0.pixelsWide, $0.pixelsHigh) < min($1.pixelsWide, $1.pixelsHigh)
+        }), let cgImage = rep.cgImage else {
+            return source
+        }
+        return NSImage(cgImage: cgImage,
+                       size: NSSize(width: rep.pixelsWide, height: rep.pixelsHigh))
+    }
+
+    private static func uniqueURLs(_ urls: [URL]) -> [URL] {
+        var seen = Set<String>()
+        return urls.filter { seen.insert($0.absoluteString).inserted }
     }
 
     /// 拉取首页 HTML 并解析 <link rel="…icon…" href="…">
@@ -154,11 +218,24 @@ final class FaviconCache {
         }
         var request = URLRequest(url: pageURL)
         request.timeoutInterval = 8
-        session.dataTask(with: request) { data, _, _ in
+        session.dataTask(with: request) { [weak self] data, _, _ in
             guard let data, !data.isEmpty else { completion([]); return }
             // 只解析前 400KB，避免大页面浪费内存
             let text = String(decoding: data.prefix(400_000), as: UTF8.self)
-            completion(Self.parseIconLinks(text, base: pageURL))
+            let icons = Self.parseIconLinks(text, base: pageURL)
+            guard let manifestURL = Self.parseManifestLink(text, base: pageURL) else {
+                completion(icons)
+                return
+            }
+            var manifestRequest = URLRequest(url: manifestURL)
+            manifestRequest.timeoutInterval = 6
+            self?.session.dataTask(with: manifestRequest) { manifestData, _, _ in
+                guard let manifestData, manifestData.count <= 1_000_000 else {
+                    completion(icons)
+                    return
+                }
+                completion(icons + Self.parseManifestIcons(manifestData, base: manifestURL))
+            }.resume()
         }.resume()
     }
 
@@ -175,10 +252,48 @@ final class FaviconCache {
             guard let rel = attribute("rel", in: tag)?.lowercased(),
                   rel.contains("icon") else { continue }
             guard let href = attribute("href", in: tag),
-                  let url = URL(string: href, relativeTo: base)?.absoluteURL else { continue }
+                  let url = URL(string: href, relativeTo: base)?.absoluteURL,
+                  Self.isHTTPURL(url) else { continue }
             if !urls.contains(url) { urls.append(url) }
         }
         return urls
+    }
+
+    static func parseManifestLink(_ html: String, base: URL) -> URL? {
+        guard let tagRegex = try? NSRegularExpression(pattern: "<link\\b[^>]*>",
+                                                      options: .caseInsensitive) else {
+            return nil
+        }
+        let ns = html as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        for match in tagRegex.matches(in: html, range: range) {
+            let tag = ns.substring(with: match.range)
+            guard let rel = attribute("rel", in: tag)?.lowercased(),
+                  rel.split(whereSeparator: { $0 == " " || $0 == "\t" }).contains("manifest"),
+                  let href = attribute("href", in: tag),
+                  let url = URL(string: href, relativeTo: base)?.absoluteURL,
+                  isHTTPURL(url) else { continue }
+            return url
+        }
+        return nil
+    }
+
+    static func parseManifestIcons(_ data: Data, base: URL) -> [URL] {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              let manifest = object as? [String: Any],
+              let icons = manifest["icons"] as? [[String: Any]] else { return [] }
+        var urls: [URL] = []
+        for item in icons.prefix(10) {
+            guard let src = item["src"] as? String,
+                  let url = URL(string: src, relativeTo: base)?.absoluteURL,
+                  isHTTPURL(url), !urls.contains(url) else { continue }
+            urls.append(url)
+        }
+        return urls
+    }
+
+    private static func isHTTPURL(_ url: URL) -> Bool {
+        ["http", "https"].contains(url.scheme?.lowercased())
     }
 
     private static func attribute(_ name: String, in tag: String) -> String? {

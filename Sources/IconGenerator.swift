@@ -4,9 +4,12 @@ import Cocoa
 /// 命中缓存用真实 favicon（圆角裁切），否则字母徽章兜底并触发后台抓取。
 enum IconGenerator {
 
+    private static let iconSize: CGFloat = 20
+
     static func statusIcon(for bookmark: Bookmark, badge: Int = 0) -> NSImage {
         if let data = bookmark.customIconData, let image = NSImage(data: data) {
-            return applyingBadge(badge, to: roundedIcon(from: image, size: NSSize(width: 18, height: 18)))
+            return applyingBadge(badge, to: roundedIcon(
+                from: image, size: NSSize(width: iconSize, height: iconSize)))
         }
         return statusIcon(url: bookmark.url, title: bookmark.title, badge: badge)
     }
@@ -14,7 +17,7 @@ enum IconGenerator {
     static func statusIcon(url urlString: String, title: String, badge: Int = 0) -> NSImage {
         let base: NSImage
         if let favicon = FaviconCache.shared.cached(for: urlString) {
-            base = roundedIcon(from: favicon, size: NSSize(width: 18, height: 18))
+            base = roundedIcon(from: favicon, size: NSSize(width: iconSize, height: iconSize))
         } else {
             // 未命中：预热缓存，抓取完成后由 PanelManager 监听通知刷新图标
             FaviconCache.shared.warm(urlString)
@@ -25,11 +28,11 @@ enum IconGenerator {
 
     private static func applyingBadge(_ count: Int, to base: NSImage) -> NSImage {
         guard count > 0 else { return base }
-        let size = NSSize(width: 23, height: 18)
+        let size = NSSize(width: 25, height: iconSize)
         let image = NSImage(size: size, flipped: false) { _ in
-            base.draw(in: NSRect(x: 0, y: 0, width: 18, height: 18))
+            base.draw(in: NSRect(x: 0, y: 0, width: iconSize, height: iconSize))
             let text = count > 99 ? "99+" : "\(count)"
-            let badgeRect = NSRect(x: 12, y: 0, width: 11, height: 11)
+            let badgeRect = NSRect(x: 14, y: 0, width: 11, height: 11)
             NSColor.systemRed.setFill()
             NSBezierPath(ovalIn: badgeRect).fill()
             let attributes: [NSAttributedString.Key: Any] = [
@@ -46,9 +49,9 @@ enum IconGenerator {
         return image
     }
 
-    /// 真实 favicon → 18×18 圆角图标（等比居中，超出部分裁切）
+    /// 真实 favicon → 菜单栏尺寸的圆角图标（等比居中，超出部分裁切）
     private static func roundedIcon(from favicon: NSImage, size: NSSize) -> NSImage {
-        let radius = Preferences.bool(.iconRounded) ? 4.5 : 0
+        let radius = Preferences.bool(.iconRounded) ? CGFloat(5) : CGFloat(0)
         let image = NSImage(size: size, flipped: false) { rect in
             let clip = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
             clip.addClip()
@@ -71,8 +74,8 @@ enum IconGenerator {
 
     /// 字母徽章兜底
     private static func letterIcon(url urlString: String, title: String) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let radius = Preferences.bool(.iconRounded) ? 4.5 : 0
+        let size = NSSize(width: iconSize, height: iconSize)
+        let radius = Preferences.bool(.iconRounded) ? CGFloat(5) : CGFloat(0)
         let image = NSImage(size: size, flipped: false) { rect in
             SiteMonogram.color(for: urlString).setFill()
             NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1),

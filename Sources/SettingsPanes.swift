@@ -427,18 +427,4 @@ extension SettingsWindowController {
     @objc func openReferenceSite() {
         NSWorkspace.shared.open(URL(string: "https://menubarx.app")!)
     }
-
-    // MARK: - 新鲜事（内置更新日志）
-
-    func buildNewsPane() -> NSView {
-        let headline = NSTextField(labelWithString: "What's New")
-        headline.font = .systemFont(ofSize: 20, weight: .bold)
-
-        let log = NSTextField(wrappingLabelWithString: L("news.log"))
-        log.font = .systemFont(ofSize: 12)
-        log.textColor = .secondaryLabelColor
-        log.translatesAutoresizingMaskIntoConstraints = false
-
-        return paneColumn([headline, log])
-    }
 }

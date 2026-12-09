@@ -18,11 +18,17 @@ final class ScriptStore {
     private let maxAssetTotalBytes = 8 * 1024 * 1024
     private let maxAssetCount = 20
 
-    private init() {
+    private convenience init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let directory = support.appendingPathComponent("PinBar", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("scripts.json")
+        self.init(fileURL: directory.appendingPathComponent("scripts.json"))
+    }
+
+    internal init(fileURL: URL) {
+        try? FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        self.fileURL = fileURL
         let configuration = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 45
@@ -69,10 +75,24 @@ final class ScriptStore {
         NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
     }
 
+    func setEnabled(_ enabled: Bool, for ids: Set<UUID>) {
+        for index in scripts.indices where ids.contains(scripts[index].id) {
+            scripts[index].enabled = enabled
+        }
+        save()
+        NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
+    }
+
     func remove(_ id: UUID) {
-        scripts.removeAll { $0.id == id }
-        ScriptGMStorage.shared.removeValues(for: id)
-        ScriptGM.shared.revokeConnectGrants(for: id)
+        remove([id])
+    }
+
+    func remove(_ ids: Set<UUID>) {
+        scripts.removeAll { ids.contains($0.id) }
+        for id in ids {
+            ScriptGMStorage.shared.removeValues(for: id)
+            ScriptGM.shared.revokeConnectGrants(for: id)
+        }
         save()
         NotificationCenter.default.post(name: Self.configChangedNotification, object: nil)
     }

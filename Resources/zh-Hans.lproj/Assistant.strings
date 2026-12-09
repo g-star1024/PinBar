@@ -1,0 +1,59 @@
+/* AI 助手窗口（Assistant.strings · 简体中文） */
+
+"assistant.title" = "AI 助手";
+"assistant.tab.chat" = "对话";
+"assistant.tab.monitor" = "系统监测";
+
+/* 会话列表 */
+"assistant.conversations.header" = "会话";
+"assistant.conversations.new" = "新建会话";
+"assistant.conversations.delete" = "删除会话";
+"assistant.conversations.untitled" = "未命名会话";
+"assistant.conversations.empty" = "暂无会话，点击“+”新建。";
+"assistant.conversations.delete_title" = "删除会话？";
+"assistant.conversations.delete_message" = "将删除“%@”及其全部消息，此操作无法撤销。";
+"assistant.conversations.delete_confirm" = "删除";
+"assistant.conversations.delete_cancel" = "取消";
+
+/* 无默认服务空态 */
+"assistant.empty.title" = "尚未配置 AI 服务";
+"assistant.empty.message" = "添加一个模型服务并设为默认后，即可在这里与 AI 对话。";
+"assistant.empty.open_settings" = "打开 AI 设置";
+
+/* 对话页 */
+"assistant.chat.model_format" = "模型：%@ · %@";
+"assistant.chat.status.ready" = "已就绪";
+"assistant.chat.status.generating" = "正在生成回复…";
+"assistant.chat.status.stopping" = "正在停止…";
+"assistant.chat.status.stopped" = "已停止生成";
+"assistant.chat.status.done" = "回复完成";
+"assistant.chat.role.user" = "你";
+"assistant.chat.role.assistant" = "AI";
+"assistant.chat.transcript_empty" = "发送第一条消息，开始与 AI 对话。";
+"assistant.chat.input_placeholder" = "输入消息，Enter 发送，Shift+Enter 换行";
+"assistant.chat.send" = "发送";
+"assistant.chat.stop" = "停止";
+
+/* Agent 页 */
+"assistant.tab.agent" = "Agent";
+"assistant.agent.empty.title" = "尚未配置 AI 服务";
+"assistant.agent.empty.message" = "添加一个模型服务并设为默认后，即可让 Agent 在工作目录内执行任务。";
+"assistant.agent.workdir.label" = "工作目录";
+"assistant.agent.workdir.none" = "未选择：点击「选择目录…」指定 Agent 的工作目录";
+"assistant.agent.workdir.choose" = "选择目录…";
+"assistant.agent.workdir.panel_message" = "选择 Agent 的工作目录；Agent 的文件与命令操作都限制在该目录内。";
+"assistant.agent.workdir_required" = "请先选择工作目录。";
+"assistant.agent.registry_failed" = "无法初始化 Agent 工具：%1$@";
+"assistant.agent.input_placeholder" = "向 Agent 下达任务（Enter 发送，Shift+Enter 换行）";
+"assistant.agent.send" = "发送";
+"assistant.agent.stop" = "停止";
+"assistant.agent.timeline.empty" = "选择工作目录并下达任务后，这里会显示 Agent 的执行时间线。";
+"assistant.agent.round" = "第 %1$d 轮";
+"assistant.agent.tool_requested" = "调用工具 %1$@（%2$@）";
+"assistant.agent.waiting_approval" = "等待审批：请在下方批准或拒绝。";
+"assistant.agent.tool_finished" = "%1$@ 完成：%2$@";
+"assistant.agent.tool_failed" = "%1$@ 失败：%2$@";
+"assistant.agent.tool_rejected" = "%1$@ 已被用户拒绝";
+"assistant.agent.status.done" = "任务完成";
+"assistant.agent.status.failed" = "任务失败：%1$@";
+"assistant.agent.status.cancelled" = "任务已取消";
