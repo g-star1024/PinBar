@@ -177,19 +177,34 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     func showToastMessage(_ text: String) {
         sizeToast.stringValue = text
         sizeToast.isHidden = false
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(Motion.spring)
-        CATransaction.setAnimationTimingFunction(Motion.easeSpring)
-        sizeToast.layer?.setAffineTransform(.identity)
-        CATransaction.commit()
-        sizeToast.alphaValue = 1
+        if Motion.reduceMotion {
+            // 减弱动态效果：跳过 spring 与淡入淡出，瞬时显隐。
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            sizeToast.layer?.setAffineTransform(.identity)
+            sizeToast.alphaValue = 1
+            CATransaction.commit()
+        } else {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(Motion.spring)
+            CATransaction.setAnimationTimingFunction(Motion.easeSpring)
+            sizeToast.layer?.setAffineTransform(.identity)
+            CATransaction.commit()
+            sizeToast.alphaValue = 1
+        }
         sizeToastHideTask?.cancel()
         let task = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if Motion.reduceMotion {
+                self.sizeToast.alphaValue = 0
+                self.sizeToast.isHidden = true
+                return
+            }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Motion.slow
-                self?.sizeToast.animator().alphaValue = 0
+                self.sizeToast.animator().alphaValue = 0
             } completionHandler: {
-                self?.sizeToast.isHidden = true
+                self.sizeToast.isHidden = true
             }
         }
         sizeToastHideTask = task
@@ -478,6 +493,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // 脚本桥：页面 → App（脚本错误上报等）。Weak 盒子断开 controller→self 的保留环
         config.userContentController.add(WeakScriptMessageHandler(target: self),
                                          name: ScriptStore.bridgeName)
+        // 机器人验证检测器：必须最早注入，主帧与子帧都要。它只识别验证上下文、
+        // 不修改任何浏览器特征；其余增强脚本在验证页据此主动停手，避免污染指纹证据链。
+        config.userContentController.addUserScript(WKUserScript(
+            source: BotChallengeBypass.detector,
+            injectionTime: .atDocumentStart, forMainFrameOnly: false))
         config.userContentController.addUserScript(WKUserScript(
             source: TweakJS.interactionState,
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -487,9 +507,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         ScriptGM.shared.register(on: config.userContentController)
         WebsitePermissionBridge.shared.install(into: config.userContentController)
 
-        let applyRules = siteEffectiveAdBlock(host: adHost)
+        // v0.6.2：敏感站点或本站手动停用防护时，广告规则与 scriptlet 整体不挂载
+        let applyRules = siteEffectiveAdBlock(host: adHost) && !SiteProtection.isPaused(host: adHost)
         configHasAdRules = applyRules
-        if Preferences.bool(.locationOverride) {
+        if Preferences.bool(.locationOverride), !SiteProtection.isPaused(host: adHost) {
             let script = WKUserScript(source: TweakJS.locationOverride,
                                       injectionTime: .atDocumentStart, forMainFrameOnly: true)
             config.userContentController.addUserScript(script)
@@ -502,13 +523,17 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // 隐私保护（默认关闭）：document-start 指纹防护。
         // 不再注入 navigator.doNotTrack——macOS WKWebView 默认不暴露 DNT，
         // 强制设置反而成为风控识别的异常信号。
-        if Preferences.privacyProtectionEnabled {
+        // v0.6.2：敏感站点（如 x.com）豁免指纹改写，避免重型 SPA 检测到环境矛盾。
+        if Preferences.privacyProtectionEnabled, !SiteProtection.isPaused(host: adHost) {
             let shield = WKUserScript(source: PrivacyBlocker.fingerprintShield,
                                       injectionTime: .atDocumentStart, forMainFrameOnly: true)
             config.userContentController.addUserScript(shield)
         }
         // v0.3.0 防跟踪：跟踪器域名拦截规则（内置离线）
-        PrivacyBlocker.shared.apply(to: config.userContentController)
+        // v0.6.2：敏感站点整体豁免，避免遥测/资源域名被拦导致 chunk 加载失败
+        if !SiteProtection.isPaused(host: adHost) {
+            PrivacyBlocker.shared.apply(to: config.userContentController)
+        }
         // v0.3.0 移动端显示优化：首屏前注入，由脚本按 UA 和实际宽度启用
         if Preferences.mobileOptimizeEnabled {
             config.userContentController.addUserScript(WKUserScript(
@@ -797,8 +822,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.wantsLayer = true
         sizeToast.layer?.backgroundColor = NSColor.controlBackgroundColor
             .resolvedCGColor(for: view.effectiveAppearance)
-        sizeToast.layer?.cornerRadius = 5
-        sizeToast.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        sizeToast.layer?.cornerRadius = Radius.sheet
+        sizeToast.font = .monospacedDigitSystemFont(ofSize: Typography.caption, weight: .medium)
         sizeToast.textColor = .labelColor
         sizeToast.alignment = .center
         sizeToast.alphaValue = 0
@@ -861,20 +886,29 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private func showSizeToast(_ text: String) {
         sizeToast.stringValue = text
         sizeToast.isHidden = false
-        // spring 出场（蓝图 W3）：位移+缩放回弹归位
+        // spring 出场（蓝图 W3）：位移+缩放回弹归位；减弱动态效果时瞬时归位。
         CATransaction.begin()
-        CATransaction.setAnimationDuration(Motion.spring)
-        CATransaction.setAnimationTimingFunction(Motion.easeSpring)
+        if Motion.reduceMotion { CATransaction.setDisableActions(true) }
+        else {
+            CATransaction.setAnimationDuration(Motion.spring)
+            CATransaction.setAnimationTimingFunction(Motion.easeSpring)
+        }
         sizeToast.layer?.setAffineTransform(.identity)
         CATransaction.commit()
         sizeToast.alphaValue = 1
         sizeToastHideTask?.cancel()
         let task = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if Motion.reduceMotion {
+                self.sizeToast.alphaValue = 0
+                self.sizeToast.isHidden = true
+                return
+            }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Motion.slow
-                self?.sizeToast.animator().alphaValue = 0
+                self.sizeToast.animator().alphaValue = 0
             } completionHandler: {
-                self?.sizeToast.isHidden = true
+                self.sizeToast.isHidden = true
             }
         }
         sizeToastHideTask = task
@@ -883,6 +917,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     private func hideSizeToast() {
         sizeToastHideTask?.cancel()
+        if Motion.reduceMotion {
+            sizeToast.alphaValue = 0
+            sizeToast.isHidden = true
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.fast
             sizeToast.animator().alphaValue = 0
@@ -1547,7 +1586,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             return
         }
         // v0.3.0 隐私保护：导航前清洗跟踪参数（utm_*/fbclid/gclid 等）
-        let cleaned = PrivacyBlocker.shared.cleanURL(url.absoluteString)
+        // v0.6.2：敏感站点保留原始 URL，避免改写影响其路由与模块加载
+        let cleaned = SiteProtection.isPaused(host: url.host)
+            ? url.absoluteString
+            : PrivacyBlocker.shared.cleanURL(url.absoluteString)
         let target = URL(string: cleaned) ?? url
         guard let context = beginMainFrameNavigation() else { return }
         webView.stopLoading()
@@ -1659,6 +1701,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             guard let self, self.homeGridVisible else { return }
             self.homeGrid.scrollToTop()
         }
+        // 减弱动态效果：首页遮罩瞬时显示，不做淡入。
+        if Motion.reduceMotion {
+            homeGrid.alphaValue = 1
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.fast
             context.timingFunction = Motion.easeOut
@@ -1743,6 +1790,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         homeGridVisible = false
         updateToolbarState()
         updateToolbarAppearance()
+        // 减弱动态效果：首页遮罩瞬时隐藏，不做淡出。
+        if Motion.reduceMotion {
+            homeGrid.alphaValue = 0
+            homeGrid.isHidden = true
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.fast
             context.timingFunction = Motion.easeOut
@@ -1989,7 +2042,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         if navigationAction.targetFrame?.isMainFrame == true,
            let url = navigationAction.request.url {
             if let httpURL = Self.validAdblockHTTPURL(url),
-               siteEffectiveAdBlock(host: httpURL.host) != configHasAdRules {
+               (siteEffectiveAdBlock(host: httpURL.host) && !SiteProtection.isPaused(host: httpURL.host))
+                != configHasAdRules {
                 // 在文档开始前按目标站点重建 content rules / document-start scriptlet。
                 decisionHandler(.cancel)
                 rebuildWebViewNow(targetURL: httpURL.absoluteString)
@@ -2001,7 +2055,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 webView.load(URLRequest(url: replacement))
                 return
             }
-            let cleaned = PrivacyBlocker.shared.cleanURL(url.absoluteString)
+            let cleaned = SiteProtection.isPaused(host: url.host)
+                ? url.absoluteString
+                : PrivacyBlocker.shared.cleanURL(url.absoluteString)
             if cleaned != url.absoluteString, let cleanURL = URL(string: cleaned) {
                 decisionHandler(.cancel)
                 webView.load(URLRequest(url: cleanURL))
@@ -2072,7 +2128,7 @@ private final class OpacitySliderViewController: NSViewController {
 
     override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 64, height: 286))
-        percentLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        percentLabel.font = .monospacedDigitSystemFont(ofSize: Typography.caption, weight: .medium)
         percentLabel.textColor = .secondaryLabelColor
         percentLabel.alignment = .center
 

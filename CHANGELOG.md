@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.6.2 — 2026-12-09
+
+### 优化与修复 / Improved & Fixed
+- 修复 Cloudflare Turnstile/Managed Challenge 等机器人验证页永久停留在“正在验证…”转圈的问题。新增只读的验证上下文检测器（主帧与子帧均生效，本身不修改任何浏览器特征）：检测到验证页时，指纹防护、触摸事件桥、定位改写与深色反色滤镜自动停手，避免制造互相矛盾的浏览器指纹；广告拦截、防跟踪与用户规则在编译期统一追加验证/风控域名的 ignore-previous-rules 放行规则（覆盖 Cloudflare、腾讯防水墙、极验、阿里云盾、网易易盾、reCAPTCHA、hCaptcha 等），验证遥测请求不再被拦截。
+- Fixed bot-challenge pages (e.g. Cloudflare Turnstile/Managed Challenge) spinning forever on a “Verifying…” screen. A read-only challenge detector now runs in both the main frame and subframes without altering any browser fingerprint: on challenge pages the fingerprint shield, touch-event bridge, geolocation override and dark-mode inversion filter automatically stand down to avoid contradictory fingerprints, while the ad blocker, anti-tracker and user rule lists each compile in ignore-previous-rules exceptions for challenge/risk-control domains (Cloudflare, Tencent Captcha, GeeTest, Aliyun, NetEase Yidun, reCAPTCHA, hCaptcha, etc.) so verification telemetry is never blocked.
+- 工程配置修正：为 PinBarTests 显式设置 PRODUCT_NAME，并在 Debug 配置启用 ENABLE_TESTABILITY，修复本地 `xcodebuild test` 的空模块名与 “module not compiled for testing” 报错；CI 仅构建应用 target 故此前未暴露。
+- Project fix: PinBarTests now sets PRODUCT_NAME explicitly and Debug builds enable ENABLE_TESTABILITY, fixing local `xcodebuild test` failures (empty module name and “module not compiled for testing”); CI only builds the app target so this was previously hidden.
+- 修复 X（x.com）等敏感站点在移动窗口尺寸下仍渲染桌面页并频繁报脚本错误的问题：新增站点防护模块，内置对 x.com/twitter.com/twimg.com 的自动豁免——这些站点默认停用广告拦截、防跟踪、指纹盾与定位改写，避免 EasyList scriptlet 打断 SPA 的 JS chunk 链（failedScript=i18n）；右键菜单「本站设置 › 增强防护」支持手动停用/恢复，手动选择优先级高于内置规则。移动适配脚本新增 SPA 视图：包装 history.pushState/replaceState 并监听 popstate/hashchange 与 DOM 变更，客户端路由后重放窄屏 viewport，移动 UA 下页面可正确进入移动版。窗口尺寸与用户代理解耦，尺寸子菜单底部新增提示说明。
+- Fixed sensitive sites such as X (x.com) rendering the desktop layout in mobile-sized windows and repeatedly throwing script errors: a new site-protection module ships built-in exemptions for x.com/twitter.com/twimg.com, where ad blocking, anti-tracking, the fingerprint shield and geolocation override now stand down by default so EasyList scriptlets can no longer break the SPA's JS chunk chain (failedScript=i18n). The context menu “Site Settings › Enhanced Protection” allows manually pausing or resuming protection, with manual choices taking precedence over the built-in rules. The mobile-fit script now understands SPAs: it wraps history.pushState/replaceState, observes popstate/hashchange and DOM mutations, and replays the narrow viewport after client-side navigation so the mobile layout is actually applied under a mobile UA. Window size and user agent are decoupled, with an explanatory hint at the bottom of the window-size submenu.
+- 隐藏地址栏时，后退/前进/刷新按钮保持原位不再横向漂移（地址栏容器保留占位，仅隐藏输入框本身）。
+- When the address bar is hidden, the Back/Forward/Reload buttons now stay in place instead of shifting horizontally (the address container keeps its slot and only the text field is hidden).
+- 首页分类展开/收起全面重构：分类行预建缓存并按可见行数增量显隐，不再每次全量销毁重建；动效统一走设计令牌（spring 缓动、系统减弱动态效果时瞬时切换），chevron 箭头淡入淡出切换，并补偿滚动位置，展开过程不再跳动。
+- Home category expand/collapse was rebuilt: category rows are pre-built and cached, then shown/hidden incrementally by visible row count instead of being destroyed and recreated every time; animations now run through design tokens (spring easing, instant changes when Reduce Motion is on), the chevron cross-fades, and scroll offset is compensated so expanding no longer jumps.
+- 右键菜单对标系统原生质感增强：瓦片菜单与页面菜单补齐 SF Symbols 图标与分组分隔线，删除类操作使用系统红色 destructive 样式，子菜单标题带图标，窗口尺寸子菜单增加尺寸与 UA 解耦提示。
+- Context menus now match native system styling: tile and page menus gain SF Symbol icons and grouped separators, destructive actions use the system red color, submenu titles carry icons, and the window-size submenu explains the size/UA decoupling.
+- 设计令牌收敛：新增 9 级 Typography 字体令牌与 Motion.reduceMotion，全仓约百处裸写 systemFont 字号、裸圆角与裸材质统一收敛到令牌（图标内部绘制、代码编辑器等宽字体等图形文字例外并就近注释）。
+- Design-token consolidation: a 9-level Typography token set and Motion.reduceMotion were introduced; roughly a hundred hardcoded systemFont sizes, corner radii and visual-effect materials across the app now reference tokens (graphic text such as in-icon drawing and monospace code fonts are documented exceptions).
+- 无障碍增强：首页站点卡片、「添加网站」卡片与标签页单元格补全 VoiceOver 标签与当前状态；自定义卡片控件支持键盘焦点，可用 Tab 加空格/回车激活；Toast、首页遮罩、favicon 淡入、hover 与按压缩放等全部非必要动效在系统「减弱动态效果」下退化为瞬时切换。
+- Accessibility: home tiles, the “add site” tile and tab cells now expose VoiceOver labels and state; custom tile controls accept keyboard focus and can be activated with Tab + Space/Enter; all non-essential motion (toasts, home overlay, favicon fades, hover and press scaling) degrades to instant transitions under the system Reduce Motion setting.
+
+---
+
 ## v0.6.1 — 2026-12-09
 
 ### 优化与修复 / Improved & Fixed

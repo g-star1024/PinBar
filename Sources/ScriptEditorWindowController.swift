@@ -121,7 +121,7 @@ final class ScriptEditorWindowController: NSWindowController {
         newButton.bezelStyle = .rounded
         let installFieldLocal = NSTextField()
         installFieldLocal.placeholderString = L("script.url.placeholder")
-        installFieldLocal.font = .systemFont(ofSize: 11)
+        installFieldLocal.font = Typography.caption()
         installField = installFieldLocal
         let installButton = NSButton(title: L("script.install"), target: self,
                                      action: #selector(installFromURL))
@@ -161,7 +161,7 @@ final class ScriptEditorWindowController: NSWindowController {
         batchRow.spacing = 6
         batchRow.distribution = .fillEqually
         let selection = NSTextField(labelWithString: "")
-        selection.font = .systemFont(ofSize: 11)
+        selection.font = Typography.caption()
         selection.textColor = .secondaryLabelColor
         selection.lineBreakMode = .byTruncatingTail
         selectionLabel = selection
@@ -184,7 +184,7 @@ final class ScriptEditorWindowController: NSWindowController {
         enabledSwitch.target = self
         enabledSwitch.action = #selector(enabledChanged)
         let enabledLabel = NSTextField(labelWithString: L("script.enabled"))
-        enabledLabel.font = .systemFont(ofSize: 11)
+        enabledLabel.font = Typography.caption()
 
         runAtPopup = NSPopUpButton(frame: .zero, pullsDown: false)
         runAtPopup.addItems(withTitles: [L("script.runat.end"), L("script.runat.start")])
@@ -201,7 +201,7 @@ final class ScriptEditorWindowController: NSWindowController {
         sourceField.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let matchHint = NSTextField(labelWithString: L("script.match.hint"))
-        matchHint.font = .systemFont(ofSize: 10)
+        matchHint.font = Typography.mini()
         matchHint.textColor = .tertiaryLabelColor
         matchField = NSTextField()
         matchField.placeholderString = "*://example.com/*"
@@ -215,7 +215,7 @@ final class ScriptEditorWindowController: NSWindowController {
         cssText = cssView
 
         statusLabel = NSTextField(labelWithString: "")
-        statusLabel.font = .systemFont(ofSize: 10.5)
+        statusLabel.font = Typography.micro()
         statusLabel.textColor = .secondaryLabelColor
 
         let save = NSButton(title: L("script.save"), target: self, action: #selector(saveScript))
@@ -271,7 +271,7 @@ final class ScriptEditorWindowController: NSWindowController {
 
     private func sectionLabel(_ text: String) -> NSTextField {
         let l = NSTextField(labelWithString: text)
-        l.font = .systemFont(ofSize: 11, weight: .semibold)
+        l.font = Typography.caption(.semibold)
         l.textColor = .secondaryLabelColor
         return l
     }
@@ -665,7 +665,7 @@ final class ScriptEditorWindowController: NSWindowController {
             textView.isSelectable = true
             textView.isRichText = false
             textView.drawsBackground = false
-            textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            textView.font = .monospacedSystemFont(ofSize: Typography.caption, weight: .regular)
             textView.textContainerInset = NSSize(width: 6, height: 6)
             textView.isVerticallyResizable = true
             textView.isHorizontallyResizable = false
@@ -777,7 +777,7 @@ extension ScriptEditorWindowController: NSTableViewDataSource, NSTableViewDelega
         dot.layer?.cornerRadius = 3
         dot.translatesAutoresizingMaskIntoConstraints = false
         let label = NSTextField(labelWithString: script.name)
-        label.font = .systemFont(ofSize: 12)
+        label.font = Typography.body()
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         cell.textField = label

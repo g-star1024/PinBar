@@ -92,10 +92,10 @@ final class MCPSettingsViewController: NSViewController,
 
     private func buildInterface() {
         titleLabel.stringValue = LT("MCP", "mcp.title")
-        titleLabel.font = .boldSystemFont(ofSize: 20)
+        titleLabel.font = Typography.title()
 
         subtitleLabel.stringValue = LT("MCP", "mcp.subtitle")
-        subtitleLabel.font = .systemFont(ofSize: 12)
+        subtitleLabel.font = Typography.body()
         subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -138,7 +138,7 @@ final class MCPSettingsViewController: NSViewController,
         listButtons.spacing = Spacing.s
 
         listEmptyLabel.stringValue = LT("MCP", "mcp.list.empty")
-        listEmptyLabel.font = .systemFont(ofSize: 12)
+        listEmptyLabel.font = Typography.body()
         listEmptyLabel.textColor = .secondaryLabelColor
         listEmptyLabel.alignment = .center
 
@@ -156,15 +156,15 @@ final class MCPSettingsViewController: NSViewController,
         connectionButtons.orientation = .horizontal
         connectionButtons.spacing = Spacing.s
 
-        statusLabel.font = .systemFont(ofSize: 12)
+        statusLabel.font = Typography.body()
         statusLabel.textColor = .secondaryLabelColor
 
         toolsHeaderLabel.stringValue = LT("MCP", "mcp.tools.header")
-        toolsHeaderLabel.font = .boldSystemFont(ofSize: 12)
+        toolsHeaderLabel.font = Typography.body(.bold)
 
         toolsTextView.isEditable = false
         toolsTextView.isRichText = false
-        toolsTextView.font = .systemFont(ofSize: 11)
+        toolsTextView.font = Typography.caption()
         toolsTextView.textColor = .secondaryLabelColor
         toolsTextView.autoresizingMask = [.width]
         toolsTextView.isVerticallyResizable = true
@@ -250,7 +250,7 @@ final class MCPSettingsViewController: NSViewController,
 
     private func makeFieldLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = .boldSystemFont(ofSize: 11)
+        label.font = Typography.caption(.bold)
         label.textColor = .secondaryLabelColor
         return label
     }
@@ -272,7 +272,7 @@ final class MCPSettingsViewController: NSViewController,
 
         environmentTextView.isEditable = true
         environmentTextView.isRichText = false
-        environmentTextView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        environmentTextView.font = .monospacedSystemFont(ofSize: Typography.caption, weight: .regular)
         environmentTextView.autoresizingMask = [.width]
         environmentTextView.isVerticallyResizable = true
         environmentTextView.isHorizontallyResizable = false
@@ -284,11 +284,11 @@ final class MCPSettingsViewController: NSViewController,
         environmentScroll.heightAnchor.constraint(equalToConstant: 76).isActive = true
 
         environmentHintLabel.stringValue = LT("MCP", "mcp.form.environment_hint")
-        environmentHintLabel.font = .systemFont(ofSize: 10)
+        environmentHintLabel.font = Typography.mini()
         environmentHintLabel.textColor = .tertiaryLabelColor
 
         urlHintLabel.stringValue = LT("MCP", "mcp.form.url_hint")
-        urlHintLabel.font = .systemFont(ofSize: 10)
+        urlHintLabel.font = Typography.mini()
         urlHintLabel.textColor = .tertiaryLabelColor
 
         enabledCheckbox.title = LT("MCP", "mcp.form.enabled")
@@ -340,7 +340,7 @@ final class MCPSettingsViewController: NSViewController,
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let nameLabel = NSTextField(labelWithString: server.name)
-        nameLabel.font = .systemFont(ofSize: 13)
+        nameLabel.font = Typography.emphasized()
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -356,7 +356,7 @@ final class MCPSettingsViewController: NSViewController,
             statusText = LT("MCP", "mcp.status.disconnected")
         }
         let detailLabel = NSTextField(labelWithString: transportText + " · " + statusText)
-        detailLabel.font = .systemFont(ofSize: 11)
+        detailLabel.font = Typography.caption()
         detailLabel.textColor = server.enabled && manager.isConnected(id: server.id)
             ? .systemGreen
             : .secondaryLabelColor

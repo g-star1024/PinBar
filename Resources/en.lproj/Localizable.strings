@@ -195,6 +195,11 @@ v0.1.0
 "menu.adblock_on" = "Block";
 "menu.adblock_off" = "Allow";
 "menu.adblock_whitelist" = "Whitelist This Site";
+"menu.site_protection" = "Enhanced Protection";
+"menu.site_protection_pause" = "Pause Protection on This Site";
+"menu.site_protection_resume" = "Resume Protection on This Site";
+"menu.site_protection_auto" = "Auto-exempt on sensitive sites";
+"menu.window_size_hint" = "Resizes the window only; User Agent unchanged";
 "menu.scripts" = "User Scripts…";
 "script.title" = "User Scripts";
 "script.new" = "New";
@@ -243,6 +248,9 @@ v0.1.0
 // MARK: v0.3.0 home nav / theme / privacy / proxy
 "nav.custom" = "My Sites";
 "nav.add" = "Add";
+"a11y.tab" = "Tab";
+"a11y.tab_active" = "active";
+"a11y.add_custom_tile" = "Add custom site";
 "nav.add_title" = "Add Custom Site";
 "nav.add_hint" = "Frequent sites stay pinned at the top of Home";
 "nav.add_to_custom" = "Add to My Sites";

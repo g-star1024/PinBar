@@ -34,13 +34,13 @@ final class ScriptMetadataWindowController: NSWindowController {
     private func setupUI() {
         guard let content = window?.contentView else { return }
         let titleLabel = NSTextField(labelWithString: script.name)
-        titleLabel.font = .boldSystemFont(ofSize: 14)
+        titleLabel.font = Typography.subheadline()
         titleLabel.lineBreakMode = .byTruncatingTail
 
         let hintLabel = NSTextField(wrappingLabelWithString: scriptLocalized(
             "script.metadata.hint",
             fallback: "Include、排除规则、@connect 与 @grant 使用逗号或换行分隔；Include 支持 * 通配和 /正则/。@require 和 @resource 在更新时下载缓存。"))
-        hintLabel.font = .systemFont(ofSize: 10)
+        hintLabel.font = Typography.mini()
         hintLabel.textColor = .secondaryLabelColor
 
         let form = NSStackView()
@@ -64,7 +64,7 @@ final class ScriptMetadataWindowController: NSWindowController {
 
         let requireText = script.require.isEmpty ? "—" : script.require.joined(separator: "\n")
         let requireLabel = NSTextField(wrappingLabelWithString: requireText)
-        requireLabel.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        requireLabel.font = .monospacedSystemFont(ofSize: Typography.mini, weight: .regular)
         requireLabel.textColor = .secondaryLabelColor
         requireLabel.maximumNumberOfLines = 4
         requireLabel.lineBreakMode = .byTruncatingTail
@@ -74,7 +74,7 @@ final class ScriptMetadataWindowController: NSWindowController {
             ? "—"
             : script.resource.map { "\($0.name) = \($0.url)" }.joined(separator: "\n")
         let resourceLabel = NSTextField(wrappingLabelWithString: resourceText)
-        resourceLabel.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
+        resourceLabel.font = .monospacedSystemFont(ofSize: Typography.mini, weight: .regular)
         resourceLabel.textColor = .secondaryLabelColor
         resourceLabel.maximumNumberOfLines = 4
         resourceLabel.lineBreakMode = .byTruncatingTail
@@ -116,7 +116,7 @@ final class ScriptMetadataWindowController: NSWindowController {
 
     private func row(_ title: String, _ control: NSView) -> NSStackView {
         let label = NSTextField(labelWithString: title)
-        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        label.font = .monospacedSystemFont(ofSize: Typography.caption, weight: .regular)
         label.alignment = .right
         label.widthAnchor.constraint(equalToConstant: 126).isActive = true
 

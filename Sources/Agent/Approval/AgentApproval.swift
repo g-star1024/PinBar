@@ -110,11 +110,11 @@ final class AgentApprovalView: NSView {
         }
 
         let titleLabel = NSTextField(labelWithString: LT("Agent", "approval.title"))
-        titleLabel.font = NSFont.boldSystemFont(ofSize: 13)
+        titleLabel.font = Typography.emphasized(.bold)
         stackView.addArrangedSubview(titleLabel)
 
         let toolLabel = NSTextField(labelWithString: LT("Agent", "approval.tool", request.toolName))
-        toolLabel.font = NSFont.systemFont(ofSize: 12)
+        toolLabel.font = Typography.body()
         stackView.addArrangedSubview(toolLabel)
 
         if let path = request.displayPath {
@@ -122,7 +122,7 @@ final class AgentApprovalView: NSView {
                                                      body: path))
             if case .writeFile(_, _, let isNewFile) = request.kind, isNewFile {
                 let badge = NSTextField(labelWithString: LT("Agent", "approval.new_file_badge"))
-                badge.font = NSFont.boldSystemFont(ofSize: 11)
+                badge.font = Typography.caption(.bold)
                 badge.textColor = NSColor.controlAccentColor
                 stackView.addArrangedSubview(badge)
             }
@@ -142,12 +142,12 @@ final class AgentApprovalView: NSView {
 
         if !request.warnings.isEmpty {
             let header = NSTextField(labelWithString: LT("Agent", "approval.warnings"))
-            header.font = NSFont.boldSystemFont(ofSize: 12)
+            header.font = Typography.body(.bold)
             header.textColor = NSColor.systemOrange
             stackView.addArrangedSubview(header)
             for warning in request.warnings {
                 let label = NSTextField(wrappingLabelWithString: "• " + warning)
-                label.font = NSFont.systemFont(ofSize: 11)
+                label.font = Typography.caption()
                 label.textColor = NSColor.systemOrange
                 stackView.addArrangedSubview(label)
             }
@@ -168,7 +168,7 @@ final class AgentApprovalView: NSView {
         container.spacing = 2
 
         let headerLabel = NSTextField(labelWithString: header)
-        headerLabel.font = NSFont.boldSystemFont(ofSize: 12)
+        headerLabel.font = Typography.body(.bold)
         container.addArrangedSubview(headerLabel)
 
         if monospaced {
@@ -180,7 +180,7 @@ final class AgentApprovalView: NSView {
             let textView = NSTextView()
             textView.isEditable = false
             textView.isRichText = false
-            textView.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+            textView.font = NSFont.monospacedSystemFont(ofSize: Typography.caption, weight: .regular)
             textView.string = body
             textView.autoresizingMask = [.width]
             textView.isVerticallyResizable = true
@@ -192,8 +192,8 @@ final class AgentApprovalView: NSView {
         } else {
             let label = NSTextField(wrappingLabelWithString: body)
             label.font = monospaced
-                ? NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-                : NSFont.systemFont(ofSize: 12)
+                ? NSFont.monospacedSystemFont(ofSize: Typography.caption, weight: .regular)
+                : Typography.body()
             label.isSelectable = true
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             container.addArrangedSubview(label)

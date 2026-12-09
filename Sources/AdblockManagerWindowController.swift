@@ -138,7 +138,7 @@ final class AdblockManagerWindowController: NSWindowController {
         updateAllButton.controlSize = .small
 
         updateAllStatusLabel = NSTextField(labelWithString: "")
-        updateAllStatusLabel.font = .systemFont(ofSize: 10.5)
+        updateAllStatusLabel.font = Typography.micro()
         updateAllStatusLabel.textColor = .secondaryLabelColor
         updateAllStatusLabel.lineBreakMode = .byTruncatingTail
         updateAllStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -250,7 +250,7 @@ final class AdblockManagerWindowController: NSWindowController {
 
         userRulesFailureRow = NSView()
         userRulesFailureLabel = NSTextField(wrappingLabelWithString: "")
-        userRulesFailureLabel.font = .systemFont(ofSize: 10.5)
+        userRulesFailureLabel.font = Typography.micro()
         userRulesFailureLabel.textColor = .systemRed
         userRulesFailureLabel.translatesAutoresizingMaskIntoConstraints = false
         userRulesFailureRow.addSubview(userRulesFailureLabel)
@@ -324,7 +324,7 @@ final class AdblockManagerWindowController: NSWindowController {
 
         scriptletNoteRow = NSView()
         let noteLabel = NSTextField(wrappingLabelWithString: L("adblock.manager.scriptlet.note"))
-        noteLabel.font = .systemFont(ofSize: 11)
+        noteLabel.font = Typography.caption()
         noteLabel.textColor = .secondaryLabelColor
         noteLabel.translatesAutoresizingMaskIntoConstraints = false
         scriptletNoteRow.addSubview(noteLabel)
@@ -343,7 +343,7 @@ final class AdblockManagerWindowController: NSWindowController {
     private func makeSection(title: String, accessory: NSView? = nil, card: NSView) -> NSView {
         let header = NSView()
         let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        titleLabel.font = Typography.caption(.semibold)
         titleLabel.textColor = .secondaryLabelColor
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(titleLabel)
@@ -429,7 +429,7 @@ final class AdblockManagerWindowController: NSWindowController {
 
     private func makeFieldLabel(_ title: String) -> NSTextField {
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 11)
+        label.font = Typography.caption()
         label.textColor = .secondaryLabelColor
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -438,7 +438,7 @@ final class AdblockManagerWindowController: NSWindowController {
 
     private func makeTextField(placeholder: String, accessibilityLabel: String) -> NSTextField {
         let field = NSTextField()
-        field.font = .systemFont(ofSize: 12)
+        field.font = Typography.body()
         field.placeholderString = placeholder
         field.setAccessibilityLabel(accessibilityLabel)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -621,7 +621,7 @@ final class AdblockManagerWindowController: NSWindowController {
     private func addEmptyRow(_ text: String, to stack: NSStackView) {
         let row = NSView()
         let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: 11)
+        label.font = Typography.caption()
         label.textColor = .tertiaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(label)
@@ -814,10 +814,10 @@ private final class SubscriptionRowView: NSView {
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
 
-        nameLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        nameLabel.font = Typography.body(.medium)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        kindLabel.font = .systemFont(ofSize: 10)
+        kindLabel.font = Typography.mini()
         kindLabel.textColor = .secondaryLabelColor
         kindLabel.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -992,7 +992,7 @@ private final class UserRuleRowView: NSView {
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        selectorLabel.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        selectorLabel.font = .monospacedSystemFont(ofSize: Typography.micro, weight: .regular)
         selectorLabel.textColor = .secondaryLabelColor
         selectorLabel.lineBreakMode = .byTruncatingMiddle
         selectorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

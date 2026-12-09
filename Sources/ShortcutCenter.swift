@@ -464,7 +464,7 @@ final class ShortcutsWindowController: NSWindowController {
 
     private func sectionLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.font = Typography.caption(.semibold)
         label.textColor = .secondaryLabelColor
         return label
     }
@@ -510,7 +510,7 @@ final class ShortcutsWindowController: NSWindowController {
         let title = NSTextField(labelWithString: command.title)
         title.translatesAutoresizingMaskIntoConstraints = false
         let shortcut = NSTextField(labelWithString: command.shortcut)
-        shortcut.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        shortcut.font = .monospacedDigitSystemFont(ofSize: Typography.caption, weight: .medium)
         shortcut.textColor = .secondaryLabelColor
         shortcut.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(title)

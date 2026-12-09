@@ -87,7 +87,7 @@ final class DownloadManagerWindowController: NSWindowController {
         let emptyLabel = NSTextField(labelWithString: L("downloads.empty"))
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
         emptyLabel.textColor = .secondaryLabelColor
-        emptyLabel.font = .systemFont(ofSize: 13)
+        emptyLabel.font = Typography.emphasized()
         emptyLabel.alignment = .center
         self.emptyLabel = emptyLabel
 
@@ -225,19 +225,19 @@ private final class DownloadRowView: NSTableCellView {
         super.init(frame: frameRect)
         identifier = Self.identifier
 
-        configureLabel(fileNameLabel, font: .systemFont(ofSize: 13, weight: .medium), color: .labelColor)
+        configureLabel(fileNameLabel, font: Typography.emphasized(.medium), color: .labelColor)
         fileNameLabel.lineBreakMode = .byTruncatingMiddle
         fileNameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        configureLabel(sourceLabel, font: .systemFont(ofSize: 10.5), color: .secondaryLabelColor)
+        configureLabel(sourceLabel, font: Typography.micro(), color: .secondaryLabelColor)
         sourceLabel.lineBreakMode = .byTruncatingMiddle
         sourceLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        configureLabel(statusLabel, font: .systemFont(ofSize: 11, weight: .medium), color: .secondaryLabelColor)
+        configureLabel(statusLabel, font: Typography.caption(.medium), color: .secondaryLabelColor)
         statusLabel.alignment = .right
         statusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        configureLabel(detailLabel, font: .systemFont(ofSize: 10.5), color: .secondaryLabelColor)
+        configureLabel(detailLabel, font: Typography.micro(), color: .secondaryLabelColor)
         detailLabel.lineBreakMode = .byTruncatingTail
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -396,7 +396,7 @@ private final class DownloadRowView: NSTableCellView {
         button.tag = action.rawValue
         button.bezelStyle = .rounded
         button.controlSize = .small
-        button.font = .systemFont(ofSize: 11)
+        button.font = Typography.caption()
         return button
     }
 

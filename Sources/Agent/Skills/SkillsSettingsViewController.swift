@@ -74,10 +74,10 @@ final class SkillsSettingsViewController: NSViewController,
 
     private func buildInterface() {
         titleLabel.stringValue = LT("Skills", "skills.title")
-        titleLabel.font = .boldSystemFont(ofSize: 20)
+        titleLabel.font = Typography.title()
 
         subtitleLabel.stringValue = LT("Skills", "skills.subtitle")
-        subtitleLabel.font = .systemFont(ofSize: 12)
+        subtitleLabel.font = Typography.body()
         subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -137,7 +137,7 @@ final class SkillsSettingsViewController: NSViewController,
         listPane.addSubview(rescanButton)
 
         listEmptyLabel.stringValue = LT("Skills", "skills.list.empty")
-        listEmptyLabel.font = .systemFont(ofSize: 12)
+        listEmptyLabel.font = Typography.body()
         listEmptyLabel.textColor = .secondaryLabelColor
         listEmptyLabel.alignment = .center
         listEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -169,22 +169,22 @@ final class SkillsSettingsViewController: NSViewController,
         detailPane.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(detailPane)
 
-        detailTitleLabel.font = .boldSystemFont(ofSize: 15)
+        detailTitleLabel.font = Typography.subhead(.bold)
         detailTitleLabel.translatesAutoresizingMaskIntoConstraints = false
         detailPane.addSubview(detailTitleLabel)
 
-        detailDirLabel.font = .systemFont(ofSize: 10)
+        detailDirLabel.font = Typography.mini()
         detailDirLabel.textColor = .tertiaryLabelColor
         detailDirLabel.lineBreakMode = .byTruncatingMiddle
         detailDirLabel.translatesAutoresizingMaskIntoConstraints = false
         detailPane.addSubview(detailDirLabel)
 
-        detailDescLabel.font = .systemFont(ofSize: 12)
+        detailDescLabel.font = Typography.body()
         detailDescLabel.textColor = .secondaryLabelColor
         detailDescLabel.translatesAutoresizingMaskIntoConstraints = false
         detailPane.addSubview(detailDescLabel)
 
-        detailNoteLabel.font = .systemFont(ofSize: 11)
+        detailNoteLabel.font = Typography.caption()
         detailNoteLabel.textColor = .tertiaryLabelColor
         detailNoteLabel.translatesAutoresizingMaskIntoConstraints = false
         detailPane.addSubview(detailNoteLabel)
@@ -192,7 +192,7 @@ final class SkillsSettingsViewController: NSViewController,
         detailTextView.isEditable = false
         detailTextView.isSelectable = true
         detailTextView.isRichText = false
-        detailTextView.font = .systemFont(ofSize: 12)
+        detailTextView.font = Typography.body()
         detailTextView.autoresizingMask = [.width]
         detailTextView.isVerticallyResizable = true
         detailTextView.isHorizontallyResizable = false
@@ -228,7 +228,7 @@ final class SkillsSettingsViewController: NSViewController,
         ])
 
         // 底部：未通过扫描的目录
-        invalidLabel.font = .systemFont(ofSize: 11)
+        invalidLabel.font = Typography.caption()
         invalidLabel.textColor = .systemOrange
         invalidLabel.isHidden = true
         invalidLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -273,19 +273,19 @@ final class SkillsSettingsViewController: NSViewController,
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let nameLabel = NSTextField(labelWithString: skill.name)
-        nameLabel.font = .systemFont(ofSize: 13)
+        nameLabel.font = Typography.emphasized()
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let descriptionLabel = NSTextField(labelWithString: skill.description)
-        descriptionLabel.font = .systemFont(ofSize: 11)
+        descriptionLabel.font = Typography.caption()
         descriptionLabel.textColor = .secondaryLabelColor
         descriptionLabel.lineBreakMode = .byTruncatingTail
         descriptionLabel.toolTip = skill.description
         descriptionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let directoryLabel = NSTextField(labelWithString: LT("Skills", "skills.dir.format", skill.id))
-        directoryLabel.font = .systemFont(ofSize: 10)
+        directoryLabel.font = Typography.mini()
         directoryLabel.textColor = .tertiaryLabelColor
         directoryLabel.lineBreakMode = .byTruncatingTail
         directoryLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

@@ -117,7 +117,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 
         // 左侧 sidebar 使用系统材质，自动适配深浅色，避免半透明灰色叠成重底
         let sidebar = NSVisualEffectView()
-        sidebar.material = .sidebar
+        sidebar.material = Glass.sidebar
         sidebar.blendingMode = .behindWindow
         sidebar.state = .active
         sidebar.translatesAutoresizingMaskIntoConstraints = false
@@ -767,7 +767,7 @@ final class SidebarRowView: NSControl {
     init(title: String, symbol: String, fallback: String) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = Radius.control
         layer?.cornerCurve = .continuous
 
         icon.image = NSImage(systemSymbolName: symbol,
@@ -779,7 +779,7 @@ final class SidebarRowView: NSControl {
         icon.heightAnchor.constraint(equalToConstant: 17).isActive = true
 
         label.stringValue = title
-        label.font = .systemFont(ofSize: 13)
+        label.font = Typography.emphasized()
         label.textColor = .secondaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true)
@@ -817,7 +817,7 @@ final class SidebarRowView: NSControl {
         layer?.backgroundColor = background.resolvedCGColor(for: effectiveAppearance)
         icon.contentTintColor = selected ? ThemeManager.accent : .secondaryLabelColor
         label.textColor = selected ? ThemeManager.accent : .labelColor
-        label.font = selected ? .systemFont(ofSize: 13, weight: .medium) : .systemFont(ofSize: 13)
+        label.font = selected ? Typography.emphasized(.medium) : Typography.emphasized()
     }
 
     override func viewDidChangeEffectiveAppearance() {

@@ -196,6 +196,11 @@ v0.1.0
 "menu.adblock_on" = "拦截";
 "menu.adblock_off" = "放行";
 "menu.adblock_whitelist" = "本站加入白名单";
+"menu.site_protection" = "增强防护";
+"menu.site_protection_pause" = "本站停用防护";
+"menu.site_protection_resume" = "本站启用防护";
+"menu.site_protection_auto" = "敏感站点已自动豁免";
+"menu.window_size_hint" = "仅调整窗口大小，不改变 User Agent";
 "menu.scripts" = "用户脚本…";
 "script.title" = "用户脚本";
 "script.new" = "新建";
@@ -244,6 +249,9 @@ v0.1.0
 // MARK: v0.3.0 首页导航 / 主题 / 隐私 / 代理
 "nav.custom" = "自定义";
 "nav.add" = "添加";
+"a11y.tab" = "标签页";
+"a11y.tab_active" = "当前标签";
+"a11y.add_custom_tile" = "添加自定义站点";
 "nav.add_title" = "添加自定义站点";
 "nav.add_hint" = "常去网站会固定展示在首页顶部";
 "nav.add_to_custom" = "加入自定义";

@@ -1,0 +1,85 @@
+import WebKit
+
+/// 机器人验证（Cloudflare Turnstile/Managed Challenge、极验、reCAPTCHA、hCaptcha、
+/// 阿里云盾、网易易盾等）放行中枢。
+///
+/// 背景：这些验证会采集一整套浏览器特征并对一致性做严格打分。PinBar 的指纹加噪、
+/// 触摸模拟、跟踪/广告拦截等增强一旦作用到验证页，会制造相互矛盾的特征
+/// （例如移动 UA 却跑在 macOS、canvas 读数被改写、验证遥测请求被拦），
+/// 导致验证服务端无法建立可信证据，页面永久停在“正在验证…”。
+///
+/// 根治思路分两层：
+/// ① JS 层：document-start 最早注入一个轻量检测器，其余增强脚本在验证页主动停手；
+/// ② 网络层：用 WKContentRuleList 的 ignore-previous-rules，对验证/风控域名
+///    无条件放行，且该列表最后挂载以压过广告拦截与防跟踪的 block 规则。
+enum BotChallengeBypass {
+
+    /// 验证/风控域名的 url-filter 正则（子串匹配，命中即放行）。
+    /// 与 PrivacyBlocker.captchaAllowlistDomains 保持同源覆盖，另补 Cloudflare 挑战页。
+    static let hostPatterns = [
+        // Cloudflare 挑战与 Turnstile
+        "challenges\\.cloudflare\\.com",
+        "cloudflareinsights\\.com",
+        // 腾讯防水墙 / 天御
+        "captcha\\.qq\\.com", "captcha\\.gtimg\\.com",
+        "pingjs\\.qq\\.com", "turing\\.captcha\\.qcloud\\.com",
+        // 极验
+        "geetest\\.com", "geevisit\\.com",
+        // 阿里 / 阿里云盾
+        "aliyuncs\\.com", "alicdn\\.com", "ynuf\\.alipay\\.com", "cf\\.aliyun\\.com",
+        // 网易易盾
+        "dun\\.163\\.com", "nos\\.netease\\.com", "126\\.net",
+        // Google reCAPTCHA / hCaptcha
+        "recaptcha\\.net", "gstatic\\.com/recaptcha", "hcaptcha\\.com"
+    ]
+
+    /// document-start 最早注入（主帧与子帧都要）。
+    /// 只负责“识别当前文档是否处于验证上下文”，不修改任何浏览器特征，
+    /// 因此它本身不会成为风控扣分点。其余脚本通过 window.__pinbarIsBotChallenge() 查询。
+    static let detector = """
+    (() => {
+      if (window.__pinbarBotChallengeInstalled) return;
+      window.__pinbarBotChallengeInstalled = true;
+      // 命中的主机名/路径特征：覆盖独立挑战子帧与主帧挑战页两种部署形态
+      const HOST_RE = /(^|\\.)(challenges\\.cloudflare\\.com|cloudflareinsights\\.com|captcha\\.qq\\.com|captcha\\.gtimg\\.com|pingjs\\.qq\\.com|turing\\.captcha\\.qcloud\\.com|geetest\\.com|geevisit\\.com|aliyuncs\\.com|alicdn\\.com|ynuf\\.alipay\\.com|cf\\.aliyun\\.com|dun\\.163\\.com|nos\\.netease\\.com|126\\.net|recaptcha\\.net|hcaptcha\\.com)$/i;
+      const PATH_RE = /(^|\\/)(cdn-cgi\\/challenge|cdn-cgi\\/bm-|recaptcha|hcaptcha|turnstile|captcha|geetest|yidun|nocaptcha)/i;
+      window.__pinbarIsBotChallenge = function () {
+        try {
+          const loc = window.location;
+          if (HOST_RE.test(loc.hostname)) return true;
+          if (PATH_RE.test(loc.pathname)) return true;
+          // Cloudflare 托管挑战主帧会留下全局标记
+          if (window._cf_chl_opt || window.turnstile) return true;
+          if (document.documentElement &&
+              /cf-(challenge|turnstile|captcha)|cloudflare/i.test(
+                document.documentElement.className || '')) return true;
+        } catch (_) {}
+        return false;
+      };
+    })();
+    """
+
+    /// 网络层放行规则：对验证域名执行 ignore-previous-rules，
+    /// 抵消此前已编译列表里的 block / css-display-none 动作。
+    /// 注意：ignore-previous-rules 只在「同一个 WKContentRuleList 内」生效，
+    /// 因此这些规则必须追加进每个待编译列表 JSON 的末尾，而非单独建一个列表。
+    /// - Parameter existingJSON: 已有的规则数组文本（形如 "[...]"，允许 "[]"）
+    /// - Returns: 在原数组末尾追加放行规则后的合法 JSON 文本
+    static func appendingExceptions(to existingJSON: String) -> String {
+        let exceptions = hostPatterns.map { pattern -> String in
+            "{\"trigger\":{\"url-filter\":\"\(pattern)\"},"
+            + "\"action\":{\"type\":\"ignore-previous-rules\"}}"
+        }
+        let body = exceptions.joined(separator: ",")
+        // 空数组直接返回新规则；非空则在右括号前插入逗号与新规则
+        if let inner = existingJSON.first == "["
+            ? existingJSON.dropFirst().last == "]"
+                ? String(existingJSON.dropFirst().dropLast()) : nil
+            : nil {
+            let trimmed = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "[\(body)]" : "[\(trimmed),\(body)]"
+        }
+        // 兜底：无法识别结构时不破坏原规则
+        return existingJSON
+    }
+}

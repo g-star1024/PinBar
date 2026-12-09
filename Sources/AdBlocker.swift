@@ -57,7 +57,8 @@ final class AdBlocker {
             + " div[class^='ad-display'], div[id^='ad-'], .ad-banner, .ad-container,"
             + " .adsbygoogle, .ad-slot, .sponsor-box, .promoted-content"
         ].forEach { css($0.key, $0.value) }
-        return "[\(rules.joined(separator: ","))]"
+        // 末尾追加机器人验证放行规则（同列表内 ignore-previous-rules 压过上面的 block）
+        return BotChallengeBypass.appendingExceptions(to: "[\(rules.joined(separator: ","))]")
     }()
 
     /// 旧版本所有在线列表共用的缓存有效期与时间戳；现迁移为每列表独立状态。
@@ -401,7 +402,7 @@ final class AdBlocker {
                 }
                 contentStore.compileContentRuleList(
                     forIdentifier: id,
-                    encodedContentRuleList: json
+                    encodedContentRuleList: BotChallengeBypass.appendingExceptions(to: json)
                 ) { list, compileError in
                     DispatchQueue.main.async {
                         if let list, compileError == nil {
@@ -542,7 +543,7 @@ final class AdBlocker {
         }
         contentStore.compileContentRuleList(
             forIdentifier: Self.userRulesIdentifier,
-            encodedContentRuleList: json
+            encodedContentRuleList: BotChallengeBypass.appendingExceptions(to: json)
         ) { [weak self] list, error in
             DispatchQueue.main.async {
                 guard let self, self.userRuleActiveSignature == signature,

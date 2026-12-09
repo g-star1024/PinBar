@@ -206,7 +206,7 @@ final class WebsiteDataWindowController: NSWindowController, NSTableViewDataSour
                                    action: #selector(clearSelected))
         let closeButton = NSButton(title: L("external.close"), target: self,
                                    action: #selector(closeWindow))
-        statusLabel.font = .systemFont(ofSize: 11)
+        statusLabel.font = Typography.caption()
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.stringValue = L("site_data.size_unavailable")
 
@@ -251,7 +251,7 @@ final class WebsiteDataWindowController: NSWindowController, NSTableViewDataSour
         } else {
             label.stringValue = records[row].dataTypes.map(Self.typeName).sorted().joined(separator: ", ")
         }
-        label.font = .systemFont(ofSize: 11)
+        label.font = Typography.caption()
         cell.addSubview(label)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),

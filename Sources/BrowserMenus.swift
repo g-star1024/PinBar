@@ -221,11 +221,21 @@ extension BrowserViewController: NSMenuDelegate {
         menu.removeAllItems()
 
         func item(_ titleKey: String, _ action: Selector?, key: String = "",
-                  mask: NSEvent.ModifierFlags = []) -> NSMenuItem {
+                  mask: NSEvent.ModifierFlags = [], symbol: String? = nil,
+                  destructive: Bool = false) -> NSMenuItem {
             let it = NSMenuItem(title: L(titleKey), action: action, keyEquivalent: key)
             it.target = action == nil ? nil : self
             it.keyEquivalentModifierMask = mask
             it.isEnabled = action != nil
+            if let symbol {
+                it.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
+            }
+            if destructive {
+                it.attributedTitle = NSAttributedString(
+                    string: it.title,
+                    attributes: [.foregroundColor: NSColor.systemRed])
+            }
             return it
         }
 
@@ -235,11 +245,15 @@ extension BrowserViewController: NSMenuDelegate {
         // ② 用户代理 ›
         refreshDeviceMenuState()
         let uaTitle = NSMenuItem(title: L("menu.user_agent"), action: nil, keyEquivalent: "")
+        uaTitle.image = NSImage(systemSymbolName: "safari", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
         uaTitle.submenu = deviceMenu
         menu.addItem(uaTitle)
 
         // ③ 窗口尺寸 ›
         let sizeTitle = NSMenuItem(title: L("menu.window_size"), action: nil, keyEquivalent: "")
+        sizeTitle.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
         let sizeMenu = NSMenu()
         for preset in WindowSizes.all {
             let it = NSMenuItem(title: "\(L(preset.titleKey))  \(Int(preset.width))×\(Int(preset.height))",
@@ -248,12 +262,19 @@ extension BrowserViewController: NSMenuDelegate {
             it.representedObject = NSSize(width: preset.width, height: preset.height)
             sizeMenu.addItem(it)
         }
+        // v0.6.2：明确尺寸与 UA 是两套独立设置，消除“手机尺寸却没移动版”的困惑
+        sizeMenu.addItem(.separator())
+        let hint = NSMenuItem(title: L("menu.window_size_hint"), action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        sizeMenu.addItem(hint)
         sizeTitle.submenu = sizeMenu
         menu.addItem(sizeTitle)
 
         // ③b 本站设置 ›（P0：按站点覆盖 UA / 广告拦截）
         if let host = currentSiteHost {
             let siteTitle = NSMenuItem(title: L("menu.site"), action: nil, keyEquivalent: "")
+            siteTitle.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
             let siteMenu = NSMenu()
 
             let uaItem = NSMenuItem(title: L("menu.site_ua"), action: nil, keyEquivalent: "")
@@ -298,6 +319,24 @@ extension BrowserViewController: NSMenuDelegate {
             adsItem.submenu = adsSub
             siteMenu.addItem(adsItem)
 
+            // v0.6.2：增强防护总开关（广告 scriptlet / 网络拦截 / 防跟踪 / 指纹 / 参数清洗）
+            let protectionItem = NSMenuItem(title: L("menu.site_protection"), action: nil, keyEquivalent: "")
+            let protectionSub = NSMenu()
+            let manualOff = SiteOverrides.override(forHost: host)?.blockAds == false
+            let toggleEntry = NSMenuItem(
+                title: L(manualOff ? "menu.site_protection_resume" : "menu.site_protection_pause"),
+                action: #selector(menuToggleSiteProtection), keyEquivalent: "")
+            toggleEntry.target = self
+            protectionSub.addItem(toggleEntry)
+            if SiteProtection.isBuiltinSensitive(host: host) {
+                let autoItem = NSMenuItem(title: L("menu.site_protection_auto"),
+                                          action: nil, keyEquivalent: "")
+                autoItem.state = manualOff ? .off : .on
+                protectionSub.addItem(autoItem)
+            }
+            protectionItem.submenu = protectionSub
+            siteMenu.addItem(protectionItem)
+
             let openItem = NSMenuItem(title: L("menu.site_open_refresh"), action: nil, keyEquivalent: "")
             let openSub = NSMenu()
             let currentOpenMode = SiteOverrides.openReloadMode(forHost: host)
@@ -322,7 +361,7 @@ extension BrowserViewController: NSMenuDelegate {
         }
 
         // ④ 刷新 / 释放内存
-        menu.addItem(item("menu.reload_release", #selector(menuReloadRelease)))
+        menu.addItem(item("menu.reload_release", #selector(menuReloadRelease), symbol: "arrow.clockwise"))
 
         menu.addItem(.separator())
 
@@ -420,12 +459,13 @@ extension BrowserViewController: NSMenuDelegate {
         menu.addItem(item("toolbar.reload", #selector(menuReload),
                           key: "R", mask: [.command]))
 
-        // ⑯ 删除网站数据
-        menu.addItem(item("menu.clear_site_data", #selector(menuClearSiteData)))
+        // ⑯ 删除网站数据（红色 destructive）
+        menu.addItem(item("menu.clear_site_data", #selector(menuClearSiteData),
+                          symbol: "trash", destructive: true))
 
         // ⑰ 在浏览器中打开 ⇧⌘O
         menu.addItem(item("menu.open_in_browser", #selector(openInSystemBrowser),
-                          key: "O", mask: [.command, .shift]))
+                          key: "O", mask: [.command, .shift], symbol: "safari"))
 
         menu.addItem(.separator())
         menu.addItem(item("menu.settings", #selector(menuOpenSettings), key: ",", mask: [.command]))
@@ -508,6 +548,17 @@ extension BrowserViewController: NSMenuDelegate {
         rebuildWebView()
     }
 
+    /// v0.6.2：本站增强防护一键停用/恢复（复用广告站点覆盖承载，重建 WebView 后全链路生效）
+    @objc func menuToggleSiteProtection() {
+        guard let host = currentSiteHost else { return }
+        if SiteOverrides.override(forHost: host)?.blockAds == false {
+            SiteOverrides.clearAds(host: host)
+        } else {
+            SiteOverrides.setAds(false, host: host)
+        }
+        rebuildWebView()
+    }
+
     @objc func menuSiteOpenRefresh(_ sender: NSMenuItem) {
         guard let host = currentSiteHost else { return }
         let mode: OpenRefreshMode?
@@ -570,6 +621,25 @@ extension BrowserViewController: NSMenuDelegate {
         NotificationCenter.default.post(name: .pinbarOpenSettings, object: nil)
     }
 
+    // MARK: - 菜单样式助手（v0.6.2 统一图标与 destructive 着色）
+
+    /// 给菜单项挂 SF Symbol 图标，统一 13pt 中等权重与模板渲染，保证深浅色自适应。
+    @discardableResult
+    func styled(_ item: NSMenuItem, symbol: String, destructive: Bool = false) -> NSMenuItem {
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) {
+            item.image = image
+        }
+        if destructive {
+            // 系统红色 destructive 项，与 macOS 删除操作的视觉约定一致
+            item.attributedTitle = NSAttributedString(
+                string: item.title,
+                attributes: [.foregroundColor: NSColor.systemRed])
+        }
+        return item
+    }
+
     // MARK: - 起始页 tile 右键
 
     func makeTileMenu(_ bookmark: Bookmark) -> NSMenu {
@@ -603,7 +673,20 @@ extension BrowserViewController: NSMenuDelegate {
                                 action: #selector(deleteBookmark(_:)), keyEquivalent: "")
         delete.target = self
         delete.representedObject = bookmark.id.uuidString
-        [open, independent, internalTab, icon, resetIcon, pin, delete].forEach { menu.addItem($0) }
+
+        // 打开方式 / 外观与钉选 / 删除 三段分组，图标语义化，删除项红色
+        styled(open, symbol: "globe")
+        styled(independent, symbol: "macwindow")
+        styled(internalTab, symbol: "square.stack")
+        menu.addItem(open); menu.addItem(independent); menu.addItem(internalTab)
+        menu.addItem(.separator())
+        styled(icon, symbol: "photo")
+        styled(resetIcon, symbol: "arrow.counterclockwise")
+        styled(pin, symbol: bookmark.pinnedToMenuBar ? "pin.slash" : "pin")
+        menu.addItem(icon); menu.addItem(resetIcon); menu.addItem(pin)
+        menu.addItem(.separator())
+        styled(delete, symbol: "trash", destructive: true)
+        menu.addItem(delete)
         return menu
     }
 
@@ -699,7 +782,16 @@ extension BrowserViewController: NSMenuDelegate {
         let add = NSMenuItem(title: L("nav.add_to_custom"),
                              action: #selector(builtinAddToCustom(_:)), keyEquivalent: "")
         add.target = self; add.representedObject = payload
-        [open, independent, internalTab, pin, add].forEach { menu.addItem($0) }
+
+        // 与自定义 tile 菜单保持一致的图标语言与分组
+        styled(open, symbol: "globe")
+        styled(independent, symbol: "macwindow")
+        styled(internalTab, symbol: "square.stack")
+        menu.addItem(open); menu.addItem(independent); menu.addItem(internalTab)
+        menu.addItem(.separator())
+        styled(pin, symbol: "pin")
+        styled(add, symbol: "plus.square.on.square")
+        menu.addItem(pin); menu.addItem(add)
         return menu
     }
 

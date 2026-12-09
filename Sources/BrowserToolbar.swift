@@ -157,9 +157,7 @@ final class BottomToolbar: NSVisualEffectView {
     private let urlContainer = NSView()
     private let flexibleSpacer = NSView()
     private var urlVisibleWidthConstraint: NSLayoutConstraint?
-    private var urlHiddenWidthConstraint: NSLayoutConstraint?
     private var spacerVisibleWidthConstraint: NSLayoutConstraint?
-    private var spacerHiddenWidthConstraint: NSLayoutConstraint?
     private let homeButton = IconButton(icon: .home, tip: "toolbar.home")
     private let backButton = IconButton(icon: .back, tip: "toolbar.back")
     private let forwardButton = IconButton(icon: .forward, tip: "toolbar.forward")
@@ -269,7 +267,7 @@ final class BottomToolbar: NSVisualEffectView {
         urlField.isBezeled = false
         urlField.drawsBackground = false
         urlField.focusRingType = .none
-        urlField.font = .systemFont(ofSize: 12)
+        urlField.font = Typography.body()
         urlField.placeholderString = L("toolbar.url_placeholder")
         urlField.textColor = .secondaryLabelColor
         urlField.lineBreakMode = .byTruncatingTail
@@ -280,8 +278,6 @@ final class BottomToolbar: NSVisualEffectView {
         urlContainer.translatesAutoresizingMaskIntoConstraints = false
         urlContainer.addSubview(urlField)
         urlVisibleWidthConstraint = urlContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: 40)
-        urlHiddenWidthConstraint = urlContainer.widthAnchor.constraint(equalToConstant: 0)
-        urlHiddenWidthConstraint?.isActive = false
 
         // 分隔线（对标交互原型：导航组与视图组之间）
         separatorView.wantsLayer = true
@@ -292,8 +288,6 @@ final class BottomToolbar: NSVisualEffectView {
         flexibleSpacer.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
         flexibleSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         spacerVisibleWidthConstraint = flexibleSpacer.widthAnchor.constraint(equalToConstant: 0)
-        spacerHiddenWidthConstraint = flexibleSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
-        spacerHiddenWidthConstraint?.isActive = false
 
         let stack = NSStackView(views: [homeButton, urlContainer, backButton, forwardButton,
                                         reloadButton, separatorView, flexibleSpacer,
@@ -374,16 +368,13 @@ final class BottomToolbar: NSVisualEffectView {
     }
 
     /// 隐藏地址栏（对标 MenubarX ⇧⌘B，工具栏紧凑模式）
+    /// 只隐藏输入框本体，urlContainer 保留占位与原约束，
+    /// 保证后退/前进/刷新的位置在两种状态下完全一致、不发生横向漂移。
     func setURLBarHidden(_ hidden: Bool) {
         if hidden, window?.firstResponder != nil {
             window?.makeFirstResponder(nil)
         }
         urlField.isHidden = hidden
-        urlContainer.isHidden = hidden
-        urlVisibleWidthConstraint?.isActive = !hidden
-        urlHiddenWidthConstraint?.isActive = hidden
-        spacerVisibleWidthConstraint?.isActive = !hidden
-        spacerHiddenWidthConstraint?.isActive = hidden
         needsLayout = true
     }
 
@@ -507,7 +498,7 @@ final class IconButton: NSControl {
         super.init(frame: .zero)
 
         wantsLayer = true
-        layer?.cornerRadius = 5
+        layer?.cornerRadius = Radius.sheet
         layer?.backgroundColor = NSColor.clear.cgColor
 
         imageView.image = PinBarIcon.image(icon)

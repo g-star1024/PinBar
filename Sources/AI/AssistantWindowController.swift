@@ -269,7 +269,7 @@ final class AIAssistantWindowController: NSWindowController,
         let headerHeight: CGFloat = 46
         tabSegment.target = self
         tabSegment.action = #selector(tabSegmentChanged(_:))
-        tabSegment.font = .systemFont(ofSize: 12)
+        tabSegment.font = .systemFont(ofSize: Typography.body)
         tabSegment.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(tabSegment)
 
@@ -323,7 +323,7 @@ final class AIAssistantWindowController: NSWindowController,
         sidebarSeparator.translatesAutoresizingMaskIntoConstraints = false
         chatPage.addSubview(sidebarSeparator)
 
-        conversationsLabel.font = .boldSystemFont(ofSize: 13)
+        conversationsLabel.font = Typography.emphasized(.bold)
         conversationsLabel.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(conversationsLabel)
 
@@ -367,7 +367,7 @@ final class AIAssistantWindowController: NSWindowController,
         listScroll.documentView = tableView
         sidebar.addSubview(listScroll)
 
-        conversationsEmptyLabel.font = .systemFont(ofSize: 12)
+        conversationsEmptyLabel.font = .systemFont(ofSize: Typography.body)
         conversationsEmptyLabel.textColor = .secondaryLabelColor
         conversationsEmptyLabel.alignment = .center
         conversationsEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -409,13 +409,13 @@ final class AIAssistantWindowController: NSWindowController,
         chatColumn.translatesAutoresizingMaskIntoConstraints = false
         chatPage.addSubview(chatColumn)
 
-        modelLabel.font = .systemFont(ofSize: 12)
+        modelLabel.font = .systemFont(ofSize: Typography.body)
         modelLabel.textColor = .secondaryLabelColor
         modelLabel.lineBreakMode = .byTruncatingTail
         modelLabel.translatesAutoresizingMaskIntoConstraints = false
         chatColumn.addSubview(modelLabel)
 
-        statusLabel.font = .systemFont(ofSize: 12)
+        statusLabel.font = .systemFont(ofSize: Typography.body)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.alignment = .right
@@ -433,7 +433,7 @@ final class AIAssistantWindowController: NSWindowController,
         transcriptView.isSelectable = true
         transcriptView.drawsBackground = false
         transcriptView.textContainerInset = NSSize(width: 0, height: Spacing.m)
-        transcriptView.font = .systemFont(ofSize: 13)
+        transcriptView.font = .systemFont(ofSize: Typography.emphasized)
         transcriptView.minSize = .zero
         transcriptView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         transcriptView.isVerticallyResizable = true
@@ -459,7 +459,7 @@ final class AIAssistantWindowController: NSWindowController,
 
         inputTextView.isRichText = false
         inputTextView.drawsBackground = false
-        inputTextView.font = .systemFont(ofSize: 13)
+        inputTextView.font = .systemFont(ofSize: Typography.emphasized)
         inputTextView.textColor = .labelColor
         inputTextView.delegate = self
         inputTextView.onEnter = { [weak self] in
@@ -474,7 +474,7 @@ final class AIAssistantWindowController: NSWindowController,
         inputTextView.textContainerInset = NSSize(width: 0, height: Spacing.s)
         inputScroll.documentView = inputTextView
 
-        inputPlaceholderLabel.font = .systemFont(ofSize: 13)
+        inputPlaceholderLabel.font = .systemFont(ofSize: Typography.emphasized)
         inputPlaceholderLabel.textColor = .tertiaryLabelColor
         inputPlaceholderLabel.lineBreakMode = .byTruncatingTail
         inputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -556,10 +556,10 @@ final class AIAssistantWindowController: NSWindowController,
         icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
 
         let title = NSTextField(labelWithString: LT("Assistant", "assistant.empty.title"))
-        title.font = .boldSystemFont(ofSize: 15)
+        title.font = Typography.subhead(.bold)
 
         let message = NSTextField(wrappingLabelWithString: LT("Assistant", "assistant.empty.message"))
-        message.font = .systemFont(ofSize: 13)
+        message.font = .systemFont(ofSize: Typography.emphasized)
         message.textColor = .secondaryLabelColor
         message.alignment = .center
         message.preferredMaxLayoutWidth = 360
@@ -609,10 +609,10 @@ final class AIAssistantWindowController: NSWindowController,
         icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
 
         let title = NSTextField(labelWithString: LT("Assistant", "assistant.agent.empty.title"))
-        title.font = .boldSystemFont(ofSize: 15)
+        title.font = Typography.subhead(.bold)
 
         let message = NSTextField(wrappingLabelWithString: LT("Assistant", "assistant.agent.empty.message"))
-        message.font = .systemFont(ofSize: 13)
+        message.font = .systemFont(ofSize: Typography.emphasized)
         message.textColor = .secondaryLabelColor
         message.alignment = .center
         message.preferredMaxLayoutWidth = 360
@@ -643,11 +643,11 @@ final class AIAssistantWindowController: NSWindowController,
         agentMainView.translatesAutoresizingMaskIntoConstraints = false
         agentContainer.addSubview(agentMainView)
 
-        agentWorkdirTitleLabel.font = .boldSystemFont(ofSize: 12)
+        agentWorkdirTitleLabel.font = Typography.body(.bold)
         agentWorkdirTitleLabel.translatesAutoresizingMaskIntoConstraints = false
         agentMainView.addSubview(agentWorkdirTitleLabel)
 
-        agentWorkdirPathLabel.font = .systemFont(ofSize: 11)
+        agentWorkdirPathLabel.font = .systemFont(ofSize: Typography.caption)
         agentWorkdirPathLabel.textColor = .secondaryLabelColor
         agentWorkdirPathLabel.lineBreakMode = .byTruncatingMiddle
         agentWorkdirPathLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -671,7 +671,7 @@ final class AIAssistantWindowController: NSWindowController,
         agentTimelineView.isSelectable = true
         agentTimelineView.drawsBackground = false
         agentTimelineView.textContainerInset = NSSize(width: 0, height: Spacing.m)
-        agentTimelineView.font = .systemFont(ofSize: 12)
+        agentTimelineView.font = .systemFont(ofSize: Typography.body)
         agentTimelineView.string = LT("Assistant", "assistant.agent.timeline.empty")
         agentTimelineView.minSize = .zero
         agentTimelineView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -703,7 +703,7 @@ final class AIAssistantWindowController: NSWindowController,
 
         agentInputTextView.isRichText = false
         agentInputTextView.drawsBackground = false
-        agentInputTextView.font = .systemFont(ofSize: 13)
+        agentInputTextView.font = .systemFont(ofSize: Typography.emphasized)
         agentInputTextView.textColor = .labelColor
         agentInputTextView.delegate = self
         agentInputTextView.onEnter = { [weak self] in
@@ -718,7 +718,7 @@ final class AIAssistantWindowController: NSWindowController,
         agentInputTextView.textContainerInset = NSSize(width: 0, height: Spacing.s)
         agentInputScroll.documentView = agentInputTextView
 
-        agentInputPlaceholderLabel.font = .systemFont(ofSize: 13)
+        agentInputPlaceholderLabel.font = .systemFont(ofSize: Typography.emphasized)
         agentInputPlaceholderLabel.textColor = .tertiaryLabelColor
         agentInputPlaceholderLabel.lineBreakMode = .byTruncatingTail
         agentInputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -1049,7 +1049,7 @@ final class AIAssistantWindowController: NSWindowController,
         style.paragraphSpacing = 4
         storage.append(NSAttributedString(
             string: text + "\n",
-            attributes: [.font: bold ? NSFont.boldSystemFont(ofSize: 12) : NSFont.systemFont(ofSize: 12),
+            attributes: [.font: bold ? NSFont.boldSystemFont(ofSize: Typography.body) : NSFont.systemFont(ofSize: Typography.body),
                          .foregroundColor: color,
                          .paragraphStyle: style]
         ))
@@ -1061,7 +1061,7 @@ final class AIAssistantWindowController: NSWindowController,
         guard let storage = agentTimelineView.textStorage, !text.isEmpty else { return }
         storage.append(NSAttributedString(
             string: text,
-            attributes: [.font: NSFont.systemFont(ofSize: 13),
+            attributes: [.font: NSFont.systemFont(ofSize: Typography.emphasized),
                          .foregroundColor: NSColor.labelColor]
         ))
         scrollAgentTimelineToBottom()
@@ -1115,7 +1115,7 @@ final class AIAssistantWindowController: NSWindowController,
             ? LT("Assistant", "assistant.conversations.untitled")
             : summary.title
         let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: 13)
+        titleLabel.font = .systemFont(ofSize: Typography.emphasized)
         titleLabel.textColor = .labelColor
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -1123,7 +1123,7 @@ final class AIAssistantWindowController: NSWindowController,
 
         let timeLabel = NSTextField(labelWithString: relativeFormatter.localizedString(
             for: summary.updatedAt, relativeTo: Date()))
-        timeLabel.font = .systemFont(ofSize: 11)
+        timeLabel.font = .systemFont(ofSize: Typography.caption)
         timeLabel.textColor = .secondaryLabelColor
 
         stack.addArrangedSubview(titleLabel)
@@ -1185,13 +1185,13 @@ final class AIAssistantWindowController: NSWindowController,
         let style = NSMutableParagraphStyle()
         style.paragraphSpacingBefore = spacingBefore
         style.paragraphSpacing = 5
-        return [.font: NSFont.boldSystemFont(ofSize: 12),
+        return [.font: NSFont.boldSystemFont(ofSize: Typography.body),
                 .foregroundColor: color,
                 .paragraphStyle: style]
     }
 
     private static func contentAttributes(color: NSColor = .labelColor) -> [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: color]
+        [.font: NSFont.systemFont(ofSize: Typography.emphasized), .foregroundColor: color]
     }
 
     private func renderTranscript(conversation: Conversation?) {
@@ -1202,7 +1202,7 @@ final class AIAssistantWindowController: NSWindowController,
         if messages.isEmpty {
             result.append(NSAttributedString(
                 string: LT("Assistant", "assistant.chat.transcript_empty"),
-                attributes: [.font: NSFont.systemFont(ofSize: 13),
+                attributes: [.font: NSFont.systemFont(ofSize: Typography.emphasized),
                              .foregroundColor: NSColor.secondaryLabelColor]))
         } else {
             for (index, message) in messages.enumerated() {

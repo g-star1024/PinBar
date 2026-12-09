@@ -34,13 +34,13 @@ final class ScriptZipImportWindowController: NSWindowController, NSTableViewData
         guard let content = window?.contentView else { return }
 
         let titleLabel = NSTextField(labelWithString: archiveURL.lastPathComponent)
-        titleLabel.font = .boldSystemFont(ofSize: 14)
+        titleLabel.font = Typography.subheadline()
         titleLabel.lineBreakMode = .byTruncatingMiddle
 
         let warningLabel = NSTextField(wrappingLabelWithString: scriptLocalized(
             "script.zip.warning",
             fallback: "仅导入源码与基础元数据，不恢复 GM 存储、订阅或管理器设置。导入后默认停用；含 @require、XHR 或 @connect 的脚本请先审查权限。"))
-        warningLabel.font = .systemFont(ofSize: 11)
+        warningLabel.font = Typography.caption()
         warningLabel.textColor = .secondaryLabelColor
         warningLabel.maximumNumberOfLines = 3
 
@@ -49,7 +49,7 @@ final class ScriptZipImportWindowController: NSWindowController, NSTableViewData
         selectAllButton.action = #selector(toggleSelectAll(_:))
         selectAllButton.allowsMixedState = true
 
-        countLabel.font = .systemFont(ofSize: 11)
+        countLabel.font = Typography.caption()
         countLabel.textColor = .secondaryLabelColor
 
         let toolbar = NSStackView(views: [selectAllButton, countLabel])
@@ -74,14 +74,14 @@ final class ScriptZipImportWindowController: NSWindowController, NSTableViewData
         tableView.addTableColumn(column)
 
         let conflictLabel = NSTextField(labelWithString: scriptLocalized("script.zip.conflict", fallback: "重名冲突："))
-        conflictLabel.font = .systemFont(ofSize: 11)
+        conflictLabel.font = Typography.caption()
         conflictPopup.addItems(withTitles: [
             scriptLocalized("script.zip.conflict.skip", fallback: "跳过"),
             scriptLocalized("script.zip.conflict.replace", fallback: "替换原脚本"),
             scriptLocalized("script.zip.conflict.duplicate", fallback: "保留两者")
         ])
         conflictPopup.selectItem(at: 0)
-        conflictPopup.font = .systemFont(ofSize: 11)
+        conflictPopup.font = Typography.caption()
 
         let cancelButton = NSButton(title: scriptLocalized("script.cancel", fallback: "取消"),
                                     target: self, action: #selector(cancelImport))
@@ -207,11 +207,11 @@ private final class ScriptZipTableRow: NSTableCellView {
         super.init(frame: NSRect(x: 0, y: 0, width: 780, height: 68))
         self.identifier = identifier
 
-        nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        nameLabel.font = Typography.body(.semibold)
         nameLabel.lineBreakMode = .byTruncatingTail
-        versionLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        versionLabel.font = .monospacedDigitSystemFont(ofSize: Typography.mini, weight: .regular)
         versionLabel.textColor = .secondaryLabelColor
-        conflictLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        conflictLabel.font = Typography.mini(.medium)
         conflictLabel.textColor = .systemOrange
         conflictLabel.stringValue = scriptLocalized("script.zip.conflictDetected", fallback: "与现有脚本重名或来源相同")
 
@@ -220,11 +220,11 @@ private final class ScriptZipTableRow: NSTableCellView {
         nameStack.alignment = .leading
         nameStack.spacing = 2
 
-        matchLabel.font = .systemFont(ofSize: 10)
+        matchLabel.font = Typography.mini()
         matchLabel.textColor = .secondaryLabelColor
-        permissionLabel.font = .systemFont(ofSize: 10)
+        permissionLabel.font = Typography.mini()
         permissionLabel.textColor = .secondaryLabelColor
-        sourceLabel.font = .systemFont(ofSize: 10)
+        sourceLabel.font = Typography.mini()
         sourceLabel.textColor = .tertiaryLabelColor
         sourceLabel.lineBreakMode = .byTruncatingMiddle
 

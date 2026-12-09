@@ -71,7 +71,7 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
 
     private func buildUI() {
         let titleLabel = NSTextField(labelWithString: LT("HelpCenter", "help.title"))
-        titleLabel.font = .systemFont(ofSize: 20, weight: .bold)
+        titleLabel.font = Typography.title()
 
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         let versionText = version?.isEmpty == false
@@ -80,7 +80,7 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         let versionLabel = NSTextField(
             labelWithString: LT("HelpCenter", "help.version.format", versionText)
         )
-        versionLabel.font = .systemFont(ofSize: 11)
+        versionLabel.font = Typography.caption()
         versionLabel.textColor = .tertiaryLabelColor
 
         let titleRow = NSStackView(views: [titleLabel, versionLabel])
@@ -89,14 +89,14 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         titleRow.spacing = Spacing.m
 
         searchField.placeholderString = LT("HelpCenter", "help.search.placeholder")
-        searchField.font = .systemFont(ofSize: 12)
+        searchField.font = Typography.body()
         searchField.delegate = self
         searchField.target = self
         searchField.action = #selector(searchFieldAction)
         searchField.sendsSearchStringImmediately = true
         searchField.setAccessibilityLabel(LT("HelpCenter", "help.search.accessibility"))
 
-        resultLabel.font = .systemFont(ofSize: 10.5)
+        resultLabel.font = Typography.micro()
         resultLabel.textColor = .tertiaryLabelColor
 
         let headerStack = NSStackView(views: [titleRow, searchField, resultLabel])
@@ -249,7 +249,7 @@ private final class HelpCardView: NSView {
 
         if let title {
             let label = NSTextField(wrappingLabelWithString: title)
-            label.font = .systemFont(ofSize: 13, weight: .semibold)
+            label.font = Typography.emphasized()
             label.textColor = .labelColor
             stack.addArrangedSubview(label)
             wrappingLabels.append(label)
@@ -258,7 +258,7 @@ private final class HelpCardView: NSView {
 
         for paragraph in paragraphs {
             let label = NSTextField(wrappingLabelWithString: paragraph)
-            label.font = .systemFont(ofSize: 12)
+            label.font = Typography.body()
             label.textColor = .secondaryLabelColor
             stack.addArrangedSubview(label)
             wrappingLabels.append(label)

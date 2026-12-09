@@ -98,13 +98,14 @@ final class PrivacyBlocker {
                 + "\"unless-domain\":\(allowlistJSON)},"
                 + "\"action\":{\"type\":\"block\"}}")
         }
-        let json = "[\(rules.joined(separator: ","))]"
+        // 末尾追加机器人验证放行规则（同列表 ignore-previous-rules，与 unless-domain 双保险）
+        let finalJSON = BotChallengeBypass.appendingExceptions(to: "[\(rules.joined(separator: ","))]")
         guard let store = WKContentRuleListStore.default() else {
             pendingCompilations.forEach { $0(nil) }; pendingCompilations.removeAll()
             return
         }
         store.compileContentRuleList(forIdentifier: Self.ruleIdentifier,
-                                     encodedContentRuleList: json) { list, error in
+                                     encodedContentRuleList: finalJSON) { list, error in
             DispatchQueue.main.async {
                 self.compiledList = list
                 self.pendingCompilations.forEach { $0(list) }
@@ -143,7 +144,11 @@ final class PrivacyBlocker {
     ///    这类真机不可能出现的字符串，保证与 UA、平台特征一致。
     static let fingerprintShield = """
     (() => {
-      if (window.__pinbarPrivacy) return; window.__pinbarPrivacy = true;
+      if (window.__pinbarPrivacy) return;
+      // 机器人验证页（Cloudflare/Turnstile 等）一律不加噪：任何 canvas/音频改写都会
+      // 破坏其设备可信证据链，导致验证永久转圈。检测器在本脚本之前已注入。
+      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
+      window.__pinbarPrivacy = true;
       // 页面级一次性种子 + 确定性 PRNG（mulberry32），全程读数稳定
       let seed = (Date.now() ^ ((Math.random() * 0xffffffff) >>> 0)) >>> 0;
       const rand = () => {

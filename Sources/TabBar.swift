@@ -61,6 +61,7 @@ final class TabBar: NSView {
         newButton.translatesAutoresizingMaskIntoConstraints = false
         newButton.target = self
         newButton.action = #selector(newClicked)
+        newButton.setAccessibilityLabel(L("menu.new_tab"))
         addSubview(newButton)
 
         NSLayoutConstraint.activate([
@@ -138,7 +139,7 @@ final class TabBar: NSView {
         cell.layer?.backgroundColor = active
             ? ThemeManager.accent.withAlphaComponent(0.16).cgColor
             : NSColor.clear.cgColor
-        cell.layer?.cornerRadius = 6
+        cell.layer?.cornerRadius = Radius.control
         // 微交互：非活动 cell 绘制 hover 底；全部 cell 按压缩放 0.97（蓝图 W2）
         cell.hoverBackground = !active
         cell.pressScale = 0.97
@@ -149,7 +150,7 @@ final class TabBar: NSView {
         let badge = SiteMonogram.badge(title: tab.title.isEmpty ? tab.url : tab.title,
                                        key: tab.url, diameter: 14, fontSize: 8)
         let title = NSTextField(labelWithString: tab.title.isEmpty ? tab.url : tab.title)
-        title.font = .systemFont(ofSize: 10)
+        title.font = Typography.mini()
         title.textColor = active ? .textColor : .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 1
@@ -181,6 +182,11 @@ final class TabBar: NSView {
         ])
 
         cell.toolTip = tab.url
+        // VoiceOver：朗读「标签页：标题」，活动标签追加当前状态；关闭钮已有 SF Symbol 描述。
+        cell.setAccessibilityLabel(L("a11y.tab") + " — " + (tab.title.isEmpty ? tab.url : tab.title))
+        if active {
+            cell.setAccessibilityValue(L("a11y.tab_active"))
+        }
         cell.onTap = { [weak self] in self?.onSelect?(index) }
         return cell
     }

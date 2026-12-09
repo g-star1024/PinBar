@@ -177,8 +177,8 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
         ])
 
         let header = makeHeader()
-        let uptime = makeLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
-        let sampled = makeLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
+        let uptime = makeLabel("", font: .systemFont(ofSize: Typography.caption), color: .secondaryLabelColor)
+        let sampled = makeLabel("", font: .systemFont(ofSize: Typography.caption), color: .secondaryLabelColor)
         uptimeLabel = uptime
         sampledAtLabel = sampled
         let metadata = makeMetadataRow(uptime: uptime, sampledAt: sampled)
@@ -190,7 +190,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
             color: .labelColor
         )
         cpuBar = MonitorUsageBar()
-        cpuDetailLabel = makeLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
+        cpuDetailLabel = makeLabel("", font: .systemFont(ofSize: Typography.caption), color: .secondaryLabelColor)
         cpu.body.addArrangedSubview(cpuValueLabel)
         cpu.body.addArrangedSubview(cpuBar)
         cpu.body.addArrangedSubview(cpuDetailLabel)
@@ -205,8 +205,8 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
             color: .labelColor
         )
         memoryBar = MonitorUsageBar()
-        memoryAvailableLabel = makeLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
-        memoryPressureLabel = makeLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
+        memoryAvailableLabel = makeLabel("", font: .systemFont(ofSize: Typography.caption), color: .secondaryLabelColor)
+        memoryPressureLabel = makeLabel("", font: .systemFont(ofSize: Typography.caption), color: .secondaryLabelColor)
         memory.body.addArrangedSubview(memoryValueLabel)
         memory.body.addArrangedSubview(memoryBar)
         memory.body.addArrangedSubview(memoryAvailableLabel)
@@ -225,7 +225,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let memoryFootnote = makeWrappingLabel(
             LT("Monitor", "monitor.memory.footnote"),
-            font: .systemFont(ofSize: 10),
+            font: Typography.mini(),
             color: .tertiaryLabelColor
         )
 
@@ -249,12 +249,12 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
         let header = NSView()
         let titleLabel = makeLabel(
             LT("Monitor", "monitor.title"),
-            font: .systemFont(ofSize: 20, weight: .semibold),
+            font: Typography.title(.semibold),
             color: .labelColor
         )
         let subtitleLabel = makeWrappingLabel(
             LT("Monitor", "monitor.subtitle"),
-            font: .systemFont(ofSize: 11),
+            font: .systemFont(ofSize: Typography.caption),
             color: .secondaryLabelColor
         )
         let textStack = NSStackView(views: [titleLabel, subtitleLabel])
@@ -317,7 +317,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let titleLabel = makeLabel(
             title,
-            font: .systemFont(ofSize: 11, weight: .semibold),
+            font: Typography.caption(.semibold),
             color: .secondaryLabelColor
         )
         body.addArrangedSubview(titleLabel)
@@ -343,12 +343,12 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let titleLabel = makeLabel(
             LT("Monitor", "monitor.processes.title"),
-            font: .systemFont(ofSize: 13, weight: .semibold),
+            font: Typography.emphasized(),
             color: .labelColor
         )
         let subtitleLabel = makeWrappingLabel(
             LT("Monitor", "monitor.processes.subtitle"),
-            font: .systemFont(ofSize: 10),
+            font: Typography.mini(),
             color: .secondaryLabelColor
         )
 
@@ -381,7 +381,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let footer = makeWrappingLabel(
             "",
-            font: .systemFont(ofSize: 10),
+            font: Typography.mini(),
             color: .tertiaryLabelColor
         )
         processFooterLabel = footer
@@ -424,17 +424,17 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let titleLabel = makeLabel(
             LT("Monitor", "monitor.gpu.title"),
-            font: .systemFont(ofSize: 13, weight: .semibold),
+            font: Typography.emphasized(),
             color: .labelColor
         )
         let gpuTitle = makeLabel(
             LT("Monitor", "monitor.gpu.unavailable.title"),
-            font: .systemFont(ofSize: 12, weight: .medium),
+            font: Typography.body(.medium),
             color: .labelColor
         )
         let gpuDetail = makeWrappingLabel(
             LT("Monitor", "monitor.gpu.unavailable.detail"),
-            font: .systemFont(ofSize: 11),
+            font: .systemFont(ofSize: Typography.caption),
             color: .secondaryLabelColor
         )
         let separator = NSBox()
@@ -450,7 +450,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let urlLabel = makeLabel(
             LT("Monitor", "monitor.ollama.url"),
-            font: .systemFont(ofSize: 11),
+            font: .systemFont(ofSize: Typography.caption),
             color: .secondaryLabelColor
         )
         let urlField = NSTextField()
@@ -479,7 +479,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let status = makeWrappingLabel(
             "",
-            font: .systemFont(ofSize: 10),
+            font: Typography.mini(),
             color: .secondaryLabelColor
         )
         ollamaStatusLabel = status
@@ -680,8 +680,8 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
         let process = processes[row]
         let isName = column.identifier.rawValue == "name"
         label.font = isName
-            ? .systemFont(ofSize: 11)
-            : .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+            ? .systemFont(ofSize: Typography.caption)
+            : .monospacedDigitSystemFont(ofSize: Typography.caption, weight: .regular)
         label.alignment = isName ? .left : .right
         label.textColor = .labelColor
 
@@ -904,7 +904,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
 
         let name = makeLabel(
             model.name?.isEmpty == false ? model.name! : LT("Monitor", "monitor.ollama.model.unnamed"),
-            font: .systemFont(ofSize: 11, weight: .medium),
+            font: Typography.caption(.medium),
             color: .labelColor
         )
         let details = makeWrappingLabel(
@@ -914,7 +914,7 @@ final class MonitorViewController: NSViewController, NSTableViewDataSource, NSTa
                 formatBytes(model.sizeBytes),
                 formatBytes(model.vramBytes)
             ),
-            font: .monospacedDigitSystemFont(ofSize: 10, weight: .regular),
+            font: .monospacedDigitSystemFont(ofSize: Typography.mini, weight: .regular),
             color: .secondaryLabelColor
         )
         entry.addArrangedSubview(name)

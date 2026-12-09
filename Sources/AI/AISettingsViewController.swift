@@ -91,7 +91,7 @@ final class AISettingsViewController: NSViewController,
 
     private func buildInterface() {
         titleLabel.stringValue = LT("AI", "settings.title")
-        titleLabel.font = .boldSystemFont(ofSize: 20)
+        titleLabel.font = Typography.title()
 
         subtitleLabel.stringValue = LT("AI", "settings.subtitle")
         subtitleLabel.font = .systemFont(ofSize: NSFont.systemFontSize)
@@ -125,7 +125,7 @@ final class AISettingsViewController: NSViewController,
         emptyStateView.spacing = 10
         emptyStateView.translatesAutoresizingMaskIntoConstraints = false
         emptyTitleLabel.stringValue = LT("AI", "settings.empty_title")
-        emptyTitleLabel.font = .boldSystemFont(ofSize: 15)
+        emptyTitleLabel.font = Typography.subhead(.bold)
         emptyMessageLabel.stringValue = LT("AI", "settings.empty_message")
         emptyMessageLabel.textColor = .secondaryLabelColor
         emptyMessageLabel.alignment = .center
@@ -140,7 +140,7 @@ final class AISettingsViewController: NSViewController,
         view.addSubview(emptyStateView)
 
         securityNoteLabel.stringValue = LT("AI", "settings.security_note")
-        securityNoteLabel.font = .systemFont(ofSize: 11)
+        securityNoteLabel.font = Typography.caption()
         securityNoteLabel.textColor = .secondaryLabelColor
         securityNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         securityNoteLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -219,7 +219,7 @@ final class AISettingsViewController: NSViewController,
         formStack.spacing = 10
 
         formTitleLabel.stringValue = LT("AI", "settings.provider_details")
-        formTitleLabel.font = .boldSystemFont(ofSize: 13)
+        formTitleLabel.font = Typography.emphasized(.bold)
 
         nameField.placeholderString = LT("AI", "settings.name_placeholder")
         nameField.delegate = self
@@ -270,7 +270,7 @@ final class AISettingsViewController: NSViewController,
         connectionSpinner.isDisplayedWhenStopped = false
         connectionSpinner.translatesAutoresizingMaskIntoConstraints = false
 
-        statusLabel.font = .systemFont(ofSize: 11)
+        statusLabel.font = Typography.caption()
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -789,7 +789,7 @@ private final class ProviderTableCellView: NSTableCellView {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        defaultLabel.font = .systemFont(ofSize: 10)
+        defaultLabel.font = Typography.mini()
         defaultLabel.textColor = .secondaryLabelColor
         defaultLabel.setContentHuggingPriority(.required, for: .horizontal)
 

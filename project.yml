@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.6.1"
-    CURRENT_PROJECT_VERSION: "12"
+    MARKETING_VERSION: "0.6.2"
+    CURRENT_PROJECT_VERSION: "13"
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     COMBINE_HIDPI_IMAGES: YES
@@ -18,6 +18,7 @@ settings:
     debug:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
       ONLY_ACTIVE_ARCH: YES
+      ENABLE_TESTABILITY: YES
     release:
       ONLY_ACTIVE_ARCH: NO
 targets:
@@ -43,6 +44,7 @@ targets:
       - target: PinBar
     settings:
       base:
+        PRODUCT_NAME: PinBarTests
         PRODUCT_BUNDLE_IDENTIFIER: com.pinbar.tests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/PinBar.app/Contents/MacOS/PinBar"

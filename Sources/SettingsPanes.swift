@@ -9,7 +9,7 @@ extension SettingsWindowController {
 
     private func sectionTitle(_ key: String) -> NSTextField {
         let l = NSTextField(labelWithString: L(key))
-        l.font = .systemFont(ofSize: 11, weight: .semibold)
+        l.font = Typography.caption(.semibold)
         l.textColor = .secondaryLabelColor
         return l
     }
@@ -61,7 +61,7 @@ extension SettingsWindowController {
         let controlColumn: NSView
         if let hint {
             let h = NSTextField(labelWithString: hint)
-            h.font = .systemFont(ofSize: 10.5)
+            h.font = Typography.micro()
             h.textColor = .secondaryLabelColor
             let col = NSStackView(views: [control, h])
             col.orientation = .vertical
@@ -95,7 +95,7 @@ extension SettingsWindowController {
 
     private func metaText(_ text: String) -> NSTextField {
         let l = NSTextField(labelWithString: text)
-        l.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+        l.font = .monospacedDigitSystemFont(ofSize: Typography.micro, weight: .regular)
         l.textColor = .tertiaryLabelColor
         return l
     }
@@ -361,10 +361,10 @@ extension SettingsWindowController {
 
     func buildProPane() -> NSView {
         let headline = NSTextField(labelWithString: L("pro.title"))
-        headline.font = .systemFont(ofSize: 16, weight: .semibold)
+        headline.font = Typography.headline()
         let freeBadge = NSTextField(labelWithString: L("pro.free_badge"))
         freeBadge.textColor = .systemGreen
-        freeBadge.font = .systemFont(ofSize: 12, weight: .medium)
+        freeBadge.font = Typography.body(.medium)
 
         let items = L("pro.list").components(separatedBy: "\n").map {
             NSTextField(labelWithString: "· " + $0)
@@ -384,7 +384,7 @@ extension SettingsWindowController {
         icon.heightAnchor.constraint(equalToConstant: 72).isActive = true
 
         let name = NSTextField(labelWithString: "PinBar · 钉栏")
-        name.font = .systemFont(ofSize: 20, weight: .semibold)
+        name.font = Typography.title(.semibold)
         let slogan = NSTextField(labelWithString: L("about.slogan"))
         slogan.textColor = .secondaryLabelColor
         let version = NSTextField(labelWithString: "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1")")
@@ -398,7 +398,7 @@ extension SettingsWindowController {
         websiteButton.bezelStyle = .rounded
 
         let copyright = NSTextField(labelWithString: "Copyright © 2026 PinBar · 学习项目，Clean-room 复刻自 MenubarX")
-        copyright.font = .systemFont(ofSize: 10)
+        copyright.font = Typography.mini()
         copyright.textColor = .tertiaryLabelColor
 
         let buttonRow = NSStackView(views: [homeButton, websiteButton])

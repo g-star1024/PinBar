@@ -349,11 +349,11 @@ private final class PageAlertOverlayView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.16).cgColor
 
-        card.material = .popover
+        card.material = Glass.popover
         card.blendingMode = .withinWindow
         card.state = .active
         card.wantsLayer = true
-        card.layer?.cornerRadius = 14
+        card.layer?.cornerRadius = Radius.card
         card.layer?.masksToBounds = true
         card.layer?.borderWidth = 0.5
         card.layer?.borderColor = NSColor.separatorColor.cgColor
@@ -363,13 +363,13 @@ private final class PageAlertOverlayView: NSView {
         card.addSubview(icon)
 
         title.stringValue = alert.messageText
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        title.font = Typography.subhead()
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 2
         card.addSubview(title)
 
         message.stringValue = alert.informativeText
-        message.font = .systemFont(ofSize: 12)
+        message.font = Typography.body()
         message.textColor = .secondaryLabelColor
         message.maximumNumberOfLines = 12
         message.lineBreakMode = .byCharWrapping
@@ -382,7 +382,7 @@ private final class PageAlertOverlayView: NSView {
             button.action = #selector(buttonClicked(_:))
             button.bezelStyle = .rounded
             button.controlSize = .small
-            button.font = .systemFont(ofSize: 12)
+            button.font = Typography.body()
             if index == 0 { button.keyEquivalent = "\r" }
             card.addSubview(button)
             return button
@@ -481,7 +481,7 @@ final class ExternalAppAuthorizationWindowController: NSWindowController,
         scroll.documentView = tableView
 
         let note = NSTextField(wrappingLabelWithString: L("website_permission.manager_note"))
-        note.font = .systemFont(ofSize: 10.5)
+        note.font = Typography.micro()
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
         note.maximumNumberOfLines = 2

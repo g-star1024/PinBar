@@ -74,7 +74,8 @@ enum SiteMonogram {
             container.layer?.backgroundColor = NSColor.white.cgColor
             faviconView.image = image
             faviconView.isHidden = false
-            guard animated else { return }
+            // 减弱动态效果：favicon 直接显示，跳过淡入。
+            guard animated, !Motion.reduceMotion else { return }
             faviconView.alphaValue = 0
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Motion.fast
@@ -122,8 +123,27 @@ class ClosureControl: NSControl {
 
     private func commonInit() {
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = Radius.control
         layer?.backgroundColor = NSColor.clear.cgColor
+        // 键盘可达：自定义 NSControl 默认不进 Tab 焦点环，显式打开，
+        // VoiceOver/全键盘用户可通过 Tab + 空格触发与鼠标点击相同的动作。
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override var canBecomeKeyView: Bool { true }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// 键盘激活：空格/回车触发点击；焦点环由系统按键盘焦点偏好自动绘制。
+    override func keyDown(with event: NSEvent) {
+        if event.specialKey == .carriageReturn
+            || event.charactersIgnoringModifiers == " " {
+            onTap?()
+        } else {
+            super.keyDown(with: event)
+        }
     }
 
     override func updateTrackingAreas() {
@@ -158,6 +178,11 @@ class ClosureControl: NSControl {
 
     override func mouseDown(with event: NSEvent) {
         let scale = pressScale
+        // 系统「减弱动态效果」：跳过按压缩放，仅保留点击语义。
+        if Motion.reduceMotion {
+            super.mouseDown(with: event)
+            return
+        }
         animateLayer { [weak self] in
             self?.layer?.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
         }
@@ -176,6 +201,14 @@ class ClosureControl: NSControl {
     }
 
     private func animateLayer(_ change: @escaping () -> Void) {
+        // 减弱动态效果：直接应用终态，关闭隐式补间。
+        if Motion.reduceMotion {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            change()
+            CATransaction.commit()
+            return
+        }
         CATransaction.begin()
         CATransaction.setAnimationDuration(Motion.fast)
         CATransaction.setAnimationTimingFunction(Motion.easeOut)
@@ -206,6 +239,8 @@ final class HomeGridView: NSVisualEffectView {
     private var expandedCategoryIDs = Set(Preferences.expandedNavCategories)
     private var categoryTiles: [String: [NSView]] = [:]
     private var categoryGrids: [String: NSStackView] = [:]
+    /// v0.6.2：每个分类按完整展开态预建的全部行，切换时只做显隐，不再销毁重建
+    private var categoryRows: [String: [NSStackView]] = [:]
     private var categoryChevrons: [String: NSImageView] = [:]
     private var categoryToggleLabels: [String: NSTextField] = [:]
     private var categoryHeaders: [String: ClosureControl] = [:]
@@ -221,7 +256,7 @@ final class HomeGridView: NSVisualEffectView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         // Intel 稳定档降级纯色，去除 withinWindow 模糊（蓝图 §05）
-        material = Perf.tier == .performance ? .underWindowBackground : .windowBackground
+        material = Glass.homeOverlay
         blendingMode = .withinWindow
         state = .active
 
@@ -372,6 +407,7 @@ final class HomeGridView: NSVisualEffectView {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         categoryTiles.removeAll()
         categoryGrids.removeAll()
+        categoryRows.removeAll()
         categoryChevrons.removeAll()
         categoryToggleLabels.removeAll()
         categoryHeaders.removeAll()
@@ -416,8 +452,83 @@ final class HomeGridView: NSVisualEffectView {
             equalTo: column.widthAnchor,
             constant: -(column.edgeInsets.left + column.edgeInsets.right)
         ).isActive = true
-        reloadCategoryGrid(categoryID)
+        buildCategoryRows(categoryID)
         updateCategoryDisclosure(categoryID)
+        applyCategoryVisibility(categoryID, animated: false)
+    }
+
+    /// 一次性按完整展开态预建全部行并缓存；折叠/展开仅切换行的 isHidden，避免视图销毁重建造成的跳变。
+    private func buildCategoryRows(_ id: String) {
+        guard let grid = categoryGrids[id], let tiles = categoryTiles[id] else { return }
+        grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        guard !tiles.isEmpty else { categoryRows[id] = []; return }
+
+        let columns = gridColumnCount
+        var rows: [NSStackView] = []
+        stride(from: 0, to: tiles.count, by: columns).forEach { offset in
+            let end = min(offset + columns, tiles.count)
+            var rowViews = Array(tiles[offset..<end])
+            if rowViews.count < columns {
+                rowViews.append(contentsOf: (rowViews.count..<columns).map { _ in NSView() })
+            }
+            let row = NSStackView(views: rowViews)
+            row.orientation = .horizontal
+            row.distribution = .fillEqually
+            row.spacing = Spacing.s
+            row.translatesAutoresizingMaskIntoConstraints = false
+            grid.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
+            rows.append(row)
+        }
+        categoryRows[id] = rows
+    }
+
+    /// 依据当前折叠态设置每行的可见性；animated 时对 alpha 与布局做 spring 补间。
+    private func applyCategoryVisibility(_ id: String, animated: Bool) {
+        guard let rows = categoryRows[id], !rows.isEmpty else { return }
+        let tiles = categoryTiles[id] ?? []
+        let expanded = expandedCategoryIDs.contains(id)
+        let visibleCount = HomeGridLayout.visibleCount(
+            total: tiles.count, columns: gridColumnCount, expanded: expanded)
+        let visibleRows = Int(ceil(Double(visibleCount) / Double(max(1, gridColumnCount))))
+
+        let apply = {
+            for (index, row) in rows.enumerated() {
+                let shouldShow = index < visibleRows
+                if row.isHidden != !shouldShow { row.isHidden = !shouldShow }
+                row.alphaValue = shouldShow ? 1 : 0
+            }
+            self.column.layoutSubtreeIfNeeded()
+        }
+
+        guard animated, !Motion.reduceMotion else {
+            // 瞬时态：先给对 alpha 再布局，无动画
+            for (index, row) in rows.enumerated() {
+                let shouldShow = index < visibleRows
+                row.isHidden = !shouldShow
+                row.alphaValue = shouldShow ? 1 : 0
+            }
+            column.layoutSubtreeIfNeeded()
+            return
+        }
+
+        // 目标隐藏行先保留显示参与布局，动画结束后再置 isHidden，让收起有高度补间
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Motion.base
+            context.timingFunction = Motion.easeSpring
+            context.allowsImplicitAnimation = true
+            for (index, row) in rows.enumerated() {
+                let shouldShow = index < visibleRows
+                if shouldShow { row.isHidden = false }
+                row.animator().alphaValue = shouldShow ? 1 : 0
+            }
+            apply()
+        }, completionHandler: {
+            for (index, row) in rows.enumerated() {
+                row.isHidden = index >= visibleRows
+            }
+            self.column.layoutSubtreeIfNeeded()
+        })
     }
 
     private func addSectionHeader(id: String, title: String, symbol: String) {
@@ -436,14 +547,14 @@ final class HomeGridView: NSVisualEffectView {
         icon.contentTintColor = homeLabelColor
 
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.font = Typography.caption(.semibold)
         label.textColor = homeLabelColor
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let toggleLabel = NSTextField(labelWithString: "")
-        toggleLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        toggleLabel.font = Typography.mini(.medium)
         toggleLabel.textColor = homeTertiaryColor
         categoryToggleLabels[id] = toggleLabel
 
@@ -505,53 +616,59 @@ final class HomeGridView: NSVisualEffectView {
         guard let tiles = categoryTiles[id],
               HomeGridLayout.canExpand(total: tiles.count, columns: gridColumnCount) else { return }
 
-        let expanded = !expandedCategoryIDs.contains(id)
-        if expanded {
+        let willExpand = !expandedCategoryIDs.contains(id)
+        let clipView = scroll.contentView
+        let oldOffset = clipView.bounds.origin.y
+
+        if willExpand {
             expandedCategoryIDs.insert(id)
         } else {
             expandedCategoryIDs.remove(id)
         }
         Preferences.expandedNavCategories = expandedCategoryIDs
-        reloadCategoryGrid(id)
         updateCategoryDisclosure(id)
+        animateChevron(id, expanding: willExpand)
+        applyCategoryVisibility(id, animated: true)
 
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.16
-            context.allowsImplicitAnimation = true
-            column.layoutSubtreeIfNeeded()
+        // 展开时保持视口内已有内容不跳位：动画后把滚动偏移补回原来的视觉位置
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if willExpand {
+                clipView.scroll(to: NSPoint(x: 0, y: oldOffset))
+            }
+            self.scroll.reflectScrolledClipView(clipView)
         }
-        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    private func reloadCategoryGrid(_ id: String) {
-        guard let grid = categoryGrids[id], let tiles = categoryTiles[id] else { return }
-        grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        let expanded = expandedCategoryIDs.contains(id)
-        let visibleCount = HomeGridLayout.visibleCount(
-            total: tiles.count,
-            columns: gridColumnCount,
-            expanded: expanded
-        )
-        let visibleTiles = Array(tiles.prefix(visibleCount))
-        guard !visibleTiles.isEmpty else { return }
-
-        let columns = gridColumnCount
-        stride(from: 0, to: visibleTiles.count, by: columns).forEach { offset in
-            let end = min(offset + columns, visibleTiles.count)
-            var rowViews = Array(visibleTiles[offset..<end])
-            if rowViews.count < columns {
-                rowViews.append(contentsOf: (rowViews.count..<columns).map { _ in NSView() })
-            }
-
-            let row = NSStackView(views: rowViews)
-            row.orientation = .horizontal
-            row.distribution = .fillEqually
-            row.spacing = 8
-            row.translatesAutoresizingMaskIntoConstraints = false
-            grid.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
+    /// chevron 用旋转过渡替代直接换图；减弱动态效果时仍瞬时切换符号。
+    private func animateChevron(_ id: String, expanding: Bool) {
+        guard let chevron = categoryChevrons[id] else { return }
+        let symbol = expanding ? "chevron.up" : "chevron.down"
+        let newImage = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        if Motion.reduceMotion {
+            chevron.image = newImage
+            return
         }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.fast
+            context.timingFunction = Motion.easeOut
+            context.allowsImplicitAnimation = true
+            chevron.animator().alphaValue = 0
+        } completionHandler: {
+            chevron.image = newImage
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.fast
+                context.timingFunction = Motion.easeOut
+                chevron.animator().alphaValue = 1
+            }
+        }
+    }
+
+    /// 数据或列数变化后重建该分类的行缓存，并立即套用当前折叠态（无动画）。
+    private func reloadCategoryGrid(_ id: String) {
+        buildCategoryRows(id)
+        applyCategoryVisibility(id, animated: false)
     }
 
     // MARK: - Tile 构造
@@ -564,11 +681,13 @@ final class HomeGridView: NSVisualEffectView {
         let cell = ClosureControl()
         cell.hoverBackground = false
         cell.toolTip = url
+        cell.setAccessibilityLabel(title)
+        cell.setAccessibilityValue(url)
 
         let badge = SiteMonogram.badge(title: title, key: url, diameter: 44,
                                        fontSize: 17, customIconData: customIconData)
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 10.5)
+        label.font = Typography.micro()
         label.textColor = homeLabelColor
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
@@ -590,6 +709,11 @@ final class HomeGridView: NSVisualEffectView {
         cell.onTap = { [weak self] in self?.onSelectURL?(url) }
         // 起始页微交互（蓝图 T6）：hover 徽章放大上浮
         cell.onHoverChange = { hovered in
+            // 减弱动态效果：hover 不做放大上浮，仅保留底色等即时反馈。
+            if Motion.reduceMotion {
+                badge.layer?.setAffineTransform(.identity)
+                return
+            }
             CATransaction.begin()
             CATransaction.setAnimationDuration(Motion.fast)
             CATransaction.setAnimationTimingFunction(Motion.easeOut)
@@ -618,6 +742,7 @@ final class HomeGridView: NSVisualEffectView {
         let cell = ClosureControl()
         cell.hoverBackground = false
         cell.toolTip = L("nav.add_hint")
+        cell.setAccessibilityLabel(L("a11y.add_custom_tile"))
 
         let iv = NSImageView()
         iv.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
@@ -628,7 +753,7 @@ final class HomeGridView: NSVisualEffectView {
         iv.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
         let label = NSTextField(labelWithString: L("nav.add"))
-        label.font = .systemFont(ofSize: 10.5)
+        label.font = Typography.micro()
         label.textColor = homeTertiaryColor
         label.alignment = .center
 

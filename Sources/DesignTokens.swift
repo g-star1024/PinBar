@@ -20,14 +20,46 @@ enum Motion {
             ? CAMediaTimingFunction(controlPoints: 0.34, 1.56, 0.64, 1)
             : easeOut
     }
+
+    /// 系统「减弱动态效果」：开启后所有非必要动效退化为瞬时切换，仅保留布局变化。
+    static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
 }
 
 enum Radius {
-    static let window: CGFloat = 10
-    static let panel: CGFloat = 12
+    /// 卡片/设置分组/大型浮层
     static let card: CGFloat = 14
-    static let control: CGFloat = 7
+    /// 小控件（单元格、工具栏控件）——统一此前裸写的 5/6
+    static let control: CGFloat = 6
+    /// Toast/轻量弹层
+    static let sheet: CGFloat = 5
+    /// 胶囊徽标
     static let badge: CGFloat = 999
+}
+
+/// 字体（点）：全站文字尺寸单一事实源，UI 代码禁止裸写 systemFont(ofSize:)。
+/// 图标内部绘制（IconGenerator）等图形文字可例外并就近注释。
+enum Typography {
+    static let title: CGFloat = 20       // 页面/面板大标题
+    static let subhead: CGFloat = 15     // 卡片/弹窗标题
+    static let subheadline: CGFloat = 14 // 次级弹窗标题
+    static let headline: CGFloat = 16    // 区块标题
+    static let emphasized: CGFloat = 13  // 强调正文/小标题
+    static let body: CGFloat = 12        // 正文
+    static let caption: CGFloat = 11     // 辅助说明/标签
+    static let micro: CGFloat = 10.5     // 紧凑标注
+    static let mini: CGFloat = 10        // 标签页、网格角标
+
+    static func title(_ weight: NSFont.Weight = .bold) -> NSFont { .systemFont(ofSize: title, weight: weight) }
+    static func subhead(_ weight: NSFont.Weight = .semibold) -> NSFont { .systemFont(ofSize: subhead, weight: weight) }
+    static func subheadline(_ weight: NSFont.Weight = .bold) -> NSFont { .systemFont(ofSize: subheadline, weight: weight) }
+    static func headline(_ weight: NSFont.Weight = .semibold) -> NSFont { .systemFont(ofSize: headline, weight: weight) }
+    static func emphasized(_ weight: NSFont.Weight = .semibold) -> NSFont { .systemFont(ofSize: emphasized, weight: weight) }
+    static func body(_ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: body, weight: weight) }
+    static func caption(_ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: caption, weight: weight) }
+    static func micro(_ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: micro, weight: weight) }
+    static func mini(_ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: mini, weight: weight) }
 }
 
 enum Spacing {
@@ -51,10 +83,11 @@ enum Metrics {
 enum Glass {
     /// 底部工具栏
     static var toolbar: NSVisualEffectView.Material { .contentBackground }
-    /// 悬浮弹层（透明度滑块等）
-    static var hud: NSVisualEffectView.Material { .hudWindow }
+    /// 弹层/卡片/授权卡统一材质（替代各处裸写的 .popover/.sidebar）
+    static var popover: NSVisualEffectView.Material { .popover }
+    static var sidebar: NSVisualEffectView.Material { .sidebar }
     /// 起始页遮罩 —— Intel 稳定档降级纯色，去掉 withinWindow 模糊
-    static var overlay: NSVisualEffectView.Material {
+    static var homeOverlay: NSVisualEffectView.Material {
         Perf.tier == .performance ? .underWindowBackground : .windowBackground
     }
 }

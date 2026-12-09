@@ -188,6 +188,8 @@ enum TweakJS {
     static let locationOverride = """
     (() => {
       if (!navigator.geolocation) return;
+      // 机器人验证页不伪造地理位置：固定坐标与 IP 地理信息矛盾会被风控判负。
+      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
       let nextWatchID = 0;
       const activeWatches = new Set();
       const position = () => ({
@@ -235,6 +237,8 @@ enum TweakJS {
     /// 经典反色方案 —— 页面整体反色 + 媒体元素反回来
     static let darkModeFilter = """
     (() => {
+      // 机器人验证页不做反色：给 canvas/iframe 加滤镜会破坏挑战渲染与特征采集。
+      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
       const root = document.documentElement;
       root.style.backgroundColor = '#111';
       root.style.filter = 'invert(1) hue-rotate(180deg)';
@@ -335,6 +339,30 @@ enum TweakJS {
       };
       narrowQuery.addEventListener('change', update);
       document.addEventListener('DOMContentLoaded', update, { once: true });
+      // v0.6.2：SPA（如 x.com）客户端路由会重建 <head>，把修正后的 viewport 丢掉，
+      // 导致移动 UA 下仍渲染桌面布局。hook history 变化并监听 head 变动后重放。
+      // rAF 合帧去抖：MutationObserver 在高频 DOM 变动下每帧最多重放一次。
+      let frameQueued = false;
+      const fireUpdate = () => {
+        if (frameQueued) return;
+        frameQueued = true;
+        requestAnimationFrame(() => { frameQueued = false; update(); });
+      };
+      const wrapHistory = (name) => {
+        const original = history[name];
+        if (typeof original !== 'function') return;
+        history[name] = function() {
+          const result = original.apply(this, arguments);
+          fireUpdate();
+          return result;
+        };
+      };
+      wrapHistory('pushState');
+      wrapHistory('replaceState');
+      window.addEventListener('popstate', fireUpdate);
+      window.addEventListener('hashchange', fireUpdate);
+      new MutationObserver(fireUpdate)
+        .observe(document.documentElement, { childList: true, subtree: true });
       update();
     })();
     """
@@ -348,6 +376,9 @@ enum TweakJS {
     (() => {
       if (window.__pinbarMobileTouch) return;
       if (!/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent)) return;
+      // 机器人验证页不伪造触摸能力：maxTouchPoints/ontouchstart 与合成 touch 事件
+      // 会和真实 macOS 环境特征冲突，干扰 Cloudflare/Turnstile 等验证。
+      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
       window.__pinbarMobileTouch = true;
       try {
         Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
