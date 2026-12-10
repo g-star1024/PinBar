@@ -5,11 +5,18 @@ import Cocoa
 /// 内置技能来自 Bundle 只读资源，禁用删除；用户技能来自 Application Support，
 /// 支持导入/删除。两者都经 SkillCoordinator 统一路由。
 final class SkillsSettingsViewController: NSViewController {
+    /// 左侧技能列表固定宽度，详情面板从该列右侧开始布局。
+    static let listWidth: CGFloat = 300
+
     private let coordinator: SkillCoordinator
     var skills: [Skill] = []
     private var selectedSkill: Skill?
     private var detailWorkItem: DispatchWorkItem?
     private var statusWorkItem: DispatchWorkItem?
+
+    /// 详情面板的布局参考：leading 位于 300pt 列表右侧，top 与列表顶边对齐，
+    /// 避免详情卡片与表格横向压盖。
+    let detailPaneGuide = NSLayoutGuide()
 
     let titleLabel = NSTextField(labelWithString: L("skills.title"))
     let subtitleLabel = NSTextField(wrappingLabelWithString: L("skills.subtitle"))
@@ -103,6 +110,7 @@ final class SkillsSettingsViewController: NSViewController {
         noteLabel.font = .systemFont(ofSize: Typography.caption)
         noteLabel.textColor = .secondaryLabelColor
         noteLabel.translatesAutoresizingMaskIntoConstraints = false
+        noteLabel.isHidden = true
         view.addSubview(noteLabel)
 
         let detailScroll = NSScrollView()
@@ -129,19 +137,27 @@ final class SkillsSettingsViewController: NSViewController {
         view.addSubview(deleteButton)
 
         NSLayoutConstraint.activate([
+            // 详情区从列表右侧开始，避免与 300pt 宽的表格横向压盖。
             detailTitleLabel.leadingAnchor.constraint(equalTo: detailScroll.leadingAnchor),
-            detailTitleLabel.topAnchor.constraint(equalTo: invalidLabel.bottomAnchor, constant: Spacing.l),
+            detailTitleLabel.topAnchor.constraint(equalTo: detailPaneGuide.topAnchor),
             detailMetaLabel.leadingAnchor.constraint(equalTo: detailTitleLabel.leadingAnchor),
-            detailMetaLabel.topAnchor.constraint(equalTo: detailTitleLabel.bottomAnchor, constant: Spacing.xs),
+            detailMetaLabel.trailingAnchor.constraint(equalTo: detailScroll.trailingAnchor),
+            detailMetaLabel.topAnchor.constraint(equalTo: detailTitleLabel.bottomAnchor,
+                                                  constant: Spacing.xs),
             noteLabel.leadingAnchor.constraint(equalTo: detailTitleLabel.leadingAnchor),
             noteLabel.trailingAnchor.constraint(equalTo: detailScroll.trailingAnchor),
-            noteLabel.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor, constant: Spacing.xs),
-            detailScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
-            detailScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.l),
-            detailScroll.topAnchor.constraint(equalTo: noteLabel.bottomAnchor, constant: Spacing.s),
-            detailScroll.bottomAnchor.constraint(equalTo: deleteButton.topAnchor, constant: -Spacing.m),
+            noteLabel.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor,
+                                           constant: Spacing.xs),
+            detailScroll.leadingAnchor.constraint(equalTo: detailPaneGuide.leadingAnchor),
+            detailScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor,
+                                                    constant: -Spacing.l),
+            detailScroll.topAnchor.constraint(equalTo: noteLabel.bottomAnchor,
+                                              constant: Spacing.s),
+            detailScroll.bottomAnchor.constraint(equalTo: deleteButton.topAnchor,
+                                                  constant: -Spacing.m),
             deleteButton.trailingAnchor.constraint(equalTo: detailScroll.trailingAnchor),
-            deleteButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Spacing.l)
+            deleteButton.bottomAnchor.constraint(equalTo: view.bottomAnchor,
+                                                  constant: -Spacing.l)
         ])
     }
 
@@ -231,6 +247,7 @@ final class SkillsSettingsViewController: NSViewController {
     private func showEmptyDetail() {
         detailTitleLabel.stringValue = L("skills.detail.empty.title")
         detailMetaLabel.stringValue = ""
+        noteLabel.isHidden = true
         detailTextView.string = L("skills.detail.empty.body")
         deleteButton.isHidden = true
     }
@@ -240,6 +257,7 @@ final class SkillsSettingsViewController: NSViewController {
         detailTitleLabel.stringValue = skill.name
         detailMetaLabel.stringValue = String(format: L("skills.dir.format"), skill.directoryURL.path)
         deleteButton.isHidden = skill.isBundled
+        noteLabel.isHidden = skill.isBundled
         detailWorkItem?.cancel()
         if !skill.isEnabled {
             detailTextView.string = L("skills.detail.disabled.body")

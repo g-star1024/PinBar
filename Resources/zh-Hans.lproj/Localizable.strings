@@ -637,3 +637,28 @@ v0.1.0
 "script.zip.totalLimit" = "解压总大小超过 200 MB 限制";
 "script.zip.unsafePath" = "拒绝不安全的 ZIP 路径：%@";
 "script.zip.warning" = "仅导入源码与基础元数据，不恢复 GM 存储、订阅或管理器设置。导入后默认停用；含 @require、XHR 或 @connect 的脚本请先审查权限。";
+
+/* 技能管理 */
+"skills.title" = "技能管理";
+"skills.subtitle" = "管理内置与已导入的 AI 技能，开关即时生效。";
+"skills.import" = "导入技能";
+"skills.rescan" = "重新扫描";
+"skills.delete" = "删除技能";
+"skills.list.empty" = "未发现可用技能";
+"skills.source.bundled" = "内置";
+"skills.source.user" = "导入";
+"skills.invalid.header" = "以下技能无法加载：";
+"skills.import.panel_message" = "选择包含 SKILL.md 的技能文件夹";
+"skills.status.imported" = "已导入技能：%@";
+"skills.status.deleted" = "已删除技能：%@";
+"skills.status.rescanned" = "扫描完成，共 %d 个技能";
+"skills.confirm.delete_title" = "删除技能";
+"skills.confirm.delete_message" = "确定删除技能「%@」吗？此操作不可撤销。";
+"skills.confirm.delete_confirm" = "删除";
+"skills.confirm.delete_cancel" = "取消";
+"skills.detail.empty.title" = "技能详情";
+"skills.detail.empty.body" = "从左侧选择一个技能查看说明。";
+"skills.detail.untrusted_note" = "用户技能来自本地目录，启用前请确认来源可信。";
+"skills.detail.disabled.body" = "该技能已停用，启用后可查看完整说明。";
+"skills.detail.loading" = "正在加载技能说明…";
+"skills.dir.format" = "目录：%@";

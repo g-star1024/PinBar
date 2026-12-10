@@ -234,16 +234,46 @@ enum TweakJS {
     """
 
     /// 网页深色模式（对标 MenubarX v1.6.1 Dark mode for web pages）：
-    /// 经典反色方案 —— 页面整体反色 + 媒体元素反回来
+    /// 经典反色方案 —— 页面整体反色 + 媒体元素反回来。
+    /// SPA（x.com 等）在 document-end 之后才插入视频/图片，一次性扫描会漏掉，
+    /// 因此用 MutationObserver 给后续新增媒体节点补还原滤镜。
     static let darkModeFilter = """
     (() => {
       // 机器人验证页不做反色：给 canvas/iframe 加滤镜会破坏挑战渲染与特征采集。
       if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
+      if (window.__pinbarDarkModeInstalled) return;
+      window.__pinbarDarkModeInstalled = true;
+      const MEDIA = 'img, video, picture, canvas, svg, iframe';
+      const RESTORE = 'invert(1) hue-rotate(180deg)';
       const root = document.documentElement;
       root.style.backgroundColor = '#111';
-      root.style.filter = 'invert(1) hue-rotate(180deg)';
-      document.querySelectorAll('img, video, picture, canvas, svg, iframe')
-        .forEach(el => { el.style.filter = 'invert(1) hue-rotate(180deg)'; });
+      root.style.filter = RESTORE;
+      const restoreNode = node => {
+        if (!node || node.nodeType !== 1) return;
+        if (node.matches(MEDIA)) node.style.filter = RESTORE;
+        if (node.querySelectorAll) {
+          node.querySelectorAll(MEDIA).forEach(el => { el.style.filter = RESTORE; });
+        }
+      };
+      // 微任务批处理，避免高频 DOM 变动下反复扫描子树。
+      let pending = [];
+      let scheduled = false;
+      const flush = () => {
+        scheduled = false;
+        const batch = pending;
+        pending = [];
+        batch.forEach(restoreNode);
+      };
+      new MutationObserver(records => {
+        records.forEach(record => {
+          record.addedNodes.forEach(node => pending.push(node));
+        });
+        if (!scheduled && pending.length) {
+          scheduled = true;
+          queueMicrotask(flush);
+        }
+      }).observe(root, { childList: true, subtree: true });
+      document.querySelectorAll(MEDIA).forEach(el => { el.style.filter = RESTORE; });
     })();
     """
 

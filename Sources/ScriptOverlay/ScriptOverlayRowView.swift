@@ -50,6 +50,15 @@ final class ScriptOverlayRowView: NSView {
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 2
+        // 长脚本名/描述不得反向撑宽弹层：文本栈在水平方向拥抱可用宽度，
+        // 抗压优先级低于开关，空间不足时由 label 尾部截断而非外扩。
+        textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        [nameLabel, detailLabel, sourceLabel].forEach { label in
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        toggle.setContentHuggingPriority(.required, for: .horizontal)
+        toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let row = NSStackView(views: [textStack, toggle])
         row.orientation = .horizontal
@@ -62,7 +71,12 @@ final class ScriptOverlayRowView: NSView {
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.s),
             row.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.xs),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.xs),
-            toggle.widthAnchor.constraint(lessThanOrEqualToConstant: 52)
+            toggle.widthAnchor.constraint(lessThanOrEqualToConstant: 52),
+            // 文本栈宽度被开关与内边距封顶，确保 fitting size 不会被长文案撑出卡片宽。
+            textStack.widthAnchor.constraint(
+                lessThanOrEqualTo: row.widthAnchor,
+                multiplier: 1,
+                constant: -(52 + Spacing.s))
         ])
     }
 

@@ -1028,7 +1028,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let popover = NSPopover()
         popover.contentViewController = controller
         popover.behavior = .transient
-        popover.contentSize = NSSize(width: 320, height: 360)
+        popover.contentSize = NSSize(width: 320, height: 440)
         return popover
     }
 
@@ -1042,6 +1042,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 (self.scriptPopover.contentViewController as? ScriptOverlayViewController)?
                     .currentURLProvider = { [weak self] in self?.webView.url }
                 (self.scriptPopover.contentViewController as? ScriptOverlayViewController)?.reload()
+                // 卡片固定 320 宽，不超过面板最小可视宽度（Preferences.panelWidth 下限 320）；
+                // 高度 440，内容超出时弹窗内部滚动。
+                self.scriptPopover.contentSize = NSSize(width: 320, height: 440)
                 self.scriptPopover.show(relativeTo: self.toolbar.scriptButton.bounds,
                                         of: self.toolbar.scriptAnchor,
                                         preferredEdge: .maxY)

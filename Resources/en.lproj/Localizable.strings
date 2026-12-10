@@ -637,3 +637,28 @@ v0.1.0
 "script.zip.totalLimit" = "Total extracted size exceeds 200 MB";
 "script.zip.unsafePath" = "Unsafe ZIP path rejected: %@";
 "script.zip.warning" = "Only source code and basic metadata are imported. GM storage, subscriptions and manager settings are not restored. Imported scripts are disabled by default; review @require, XHR and @connect permissions before enabling them.";
+
+/* Skills */
+"skills.title" = "Skills";
+"skills.subtitle" = "Manage built-in and imported AI skills. Toggles take effect immediately.";
+"skills.import" = "Import Skill";
+"skills.rescan" = "Rescan";
+"skills.delete" = "Delete Skill";
+"skills.list.empty" = "No skills found";
+"skills.source.bundled" = "Built-in";
+"skills.source.user" = "Imported";
+"skills.invalid.header" = "The following skills failed to load:";
+"skills.import.panel_message" = "Select a skill folder containing SKILL.md";
+"skills.status.imported" = "Skill imported: %@";
+"skills.status.deleted" = "Skill deleted: %@";
+"skills.status.rescanned" = "Scan complete: %d skills";
+"skills.confirm.delete_title" = "Delete Skill";
+"skills.confirm.delete_message" = "Delete skill \"%@\"? This cannot be undone.";
+"skills.confirm.delete_confirm" = "Delete";
+"skills.confirm.delete_cancel" = "Cancel";
+"skills.detail.empty.title" = "Skill Details";
+"skills.detail.empty.body" = "Select a skill on the left to view its description.";
+"skills.detail.untrusted_note" = "User skills come from local folders. Make sure the source is trusted before enabling them.";
+"skills.detail.disabled.body" = "This skill is disabled. Enable it to view the full description.";
+"skills.detail.loading" = "Loading skill description…";
+"skills.dir.format" = "Directory: %@";

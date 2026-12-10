@@ -15,8 +15,7 @@ final class BrowserChatOverlayView: DynamicColorView {
     private let topBar = DynamicColorView()
     private let titleLabel = NSTextField(labelWithString: LT("Assistant", "assistant.title"))
     private let statusLabel = NSTextField(labelWithString: "")
-    private let transcriptScroll = NSScrollView()
-    private let transcriptView = ChatTranscriptRenderer.makeTranscriptView()
+    private let messageStream = ChatMessageStreamView()
     private let emptyStateStack = NSStackView()
 
     private(set) var hasProvider = true
@@ -47,7 +46,7 @@ final class BrowserChatOverlayView: DynamicColorView {
         self.hasProvider = hasProvider
         self.isStreaming = streaming
         emptyStateStack.isHidden = hasProvider
-        transcriptScroll.isHidden = !hasProvider
+        messageStream.isHidden = !hasProvider
         inputCard.isHidden = !hasProvider
         updateControls()
     }
@@ -123,13 +122,8 @@ final class BrowserChatOverlayView: DynamicColorView {
     }
 
     private func buildTranscript() {
-        transcriptScroll.drawsBackground = false
-        transcriptScroll.hasVerticalScroller = true
-        transcriptScroll.autohidesScrollers = true
-        transcriptScroll.borderType = .noBorder
-        transcriptScroll.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(transcriptScroll)
-        transcriptScroll.documentView = transcriptView
+        messageStream.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(messageStream)
     }
 
     private func buildInputCard() {
@@ -140,11 +134,11 @@ final class BrowserChatOverlayView: DynamicColorView {
         inputCard.onTextChange = { [weak self] in self?.updateControls() }
 
         NSLayoutConstraint.activate([
-            transcriptScroll.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            transcriptScroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
-            transcriptScroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.l),
+            messageStream.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            messageStream.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
+            messageStream.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.l),
 
-            inputCard.topAnchor.constraint(equalTo: transcriptScroll.bottomAnchor, constant: Spacing.m),
+            inputCard.topAnchor.constraint(equalTo: messageStream.bottomAnchor, constant: Spacing.m),
             inputCard.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
             inputCard.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.l),
             inputCard.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.m),
@@ -195,14 +189,22 @@ final class BrowserChatOverlayView: DynamicColorView {
         ])
     }
 
-    // MARK: 消息渲染（排版复用 ChatTranscriptRenderer）
+    // MARK: 消息渲染（气泡流，与独立助手窗口同一套排版）
 
     func renderTranscript(conversation: Conversation?) {
-        ChatTranscriptRenderer.render(conversation, into: transcriptView)
+        messageStream.render(conversation: conversation)
+    }
+
+    func beginStreaming(conversation: Conversation) {
+        messageStream.beginStreaming(conversation: conversation)
     }
 
     func appendStreamingText(_ text: String) {
-        ChatTranscriptRenderer.append(text, into: transcriptView)
+        messageStream.appendStreamText(text)
+    }
+
+    func endStreaming() {
+        messageStream.endStreaming()
     }
 
     func focusInput() {

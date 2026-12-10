@@ -151,7 +151,7 @@ final class BrowserChatOverlayController: NSObject {
         case .started(let requestID, let conversation):
             activeRequestID = requestID
             overlay.statusText = LT("Assistant", "assistant.chat.status.generating")
-            overlay.renderTranscript(conversation: conversation)
+            overlay.beginStreaming(conversation: conversation)
             overlay.updateState(hasProvider: true, streaming: true)
 
         case .textDelta(let requestID, _, let text):

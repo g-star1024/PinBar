@@ -21,7 +21,7 @@ final class ScriptOverlayViewController: NSViewController {
     private var configObserver: NSObjectProtocol?
 
     private let cardWidth: CGFloat = 320
-    private let cardHeight: CGFloat = 360
+    private let cardHeight: CGFloat = 440
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight))
@@ -29,6 +29,7 @@ final class ScriptOverlayViewController: NSViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        lockCardWidth()
         setupBackground()
         setupHeader()
         setupSearch()
@@ -36,6 +37,18 @@ final class ScriptOverlayViewController: NSViewController {
         setupList()
         setupEmptyState()
         observeConfigChanges()
+    }
+
+    /// NSPopover 会按 Auto Layout 拟合尺寸拉伸内容视图，长脚本名的
+    /// intrinsic size 可把弹窗撑到近屏幕宽。用 required 宽度锁强制 fitting
+    /// 宽度收敛到卡片宽，内部长文案由 label 截断承载，只允许纵向滚动。
+    private func lockCardWidth() {
+        let widthConstraint = view.widthAnchor.constraint(equalToConstant: cardWidth)
+        widthConstraint.priority = .required
+        widthConstraint.isActive = true
+        view.setContentHuggingPriority(.required, for: .horizontal)
+        view.setContentCompressionResistancePriority(.required, for: .horizontal)
+        preferredContentSize = NSSize(width: cardWidth, height: cardHeight)
     }
 
     override func viewWillAppear() {

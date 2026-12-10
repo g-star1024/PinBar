@@ -28,6 +28,7 @@ extension SkillsSettingsViewController {
     func activateTableConstraints(_ listScroll: NSScrollView) {
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(emptyLabel)
+        view.addLayoutGuide(detailPaneGuide)
 
         NSLayoutConstraint.activate([
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
@@ -50,7 +51,15 @@ extension SkillsSettingsViewController {
             listScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
             listScroll.topAnchor.constraint(equalTo: invalidLabel.bottomAnchor, constant: Spacing.s),
             listScroll.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Spacing.l),
-            listScroll.widthAnchor.constraint(equalToConstant: 300),
+            listScroll.widthAnchor.constraint(equalToConstant: Self.listWidth),
+
+            // 详情面板参考线：列表右边 + 列间距，顶边与列表对齐。
+            detailPaneGuide.leadingAnchor.constraint(
+                equalTo: listScroll.trailingAnchor, constant: Spacing.l),
+            detailPaneGuide.trailingAnchor.constraint(
+                equalTo: view.trailingAnchor, constant: -Spacing.l),
+            detailPaneGuide.topAnchor.constraint(equalTo: listScroll.topAnchor),
+            detailPaneGuide.bottomAnchor.constraint(equalTo: listScroll.bottomAnchor),
 
             emptyLabel.leadingAnchor.constraint(equalTo: listScroll.leadingAnchor, constant: Spacing.m),
             emptyLabel.trailingAnchor.constraint(equalTo: listScroll.trailingAnchor, constant: -Spacing.m),
