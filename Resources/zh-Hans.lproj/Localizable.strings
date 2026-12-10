@@ -20,6 +20,18 @@
 "toolbar.detach.tip" = "分离为独立窗口";
 "toolbar.reattach.tip" = "收回菜单栏面板";
 "toolbar.url_placeholder" = "搜索或输入网址";
+"toolbar.script.tip" = "当前页脚本管理";
+
+/* 脚本管理弹层 */
+"script.overlay.title" = "当前页脚本";
+"script.overlay.stats" = "运行 %1$d / %2$d";
+"script.overlay.search.placeholder" = "搜索脚本";
+"script.overlay.empty" = "当前页面没有匹配的脚本";
+"script.overlay.directory_hint" = "目录脚本 · %@";
+"script.overlay.directory_toggle_tip" = "目录脚本随文件生效，请在 scripts 文件夹中删除或修改文件";
+"script.overlay.close" = "关闭";
+"settings.scripts.floating" = "工具栏脚本按钮";
+"settings.scripts.floating_hint" = "在底部工具栏显示当前页脚本管理入口";
 
 /* 右键菜单 */
 "menu.reload_hard" = "清缓存刷新";

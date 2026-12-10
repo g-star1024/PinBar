@@ -55,6 +55,8 @@ enum Preferences {
         case proxyPassword = "pinbar.proxyPassword"
         // v0.8.0 访问窗 AI 悬浮入口
         case aiFloatingButton = "pinbar.aiFloatingButton"
+        // v0.9.0 底部工具栏脚本管理入口
+        case scriptToolbarButton = "pinbar.scriptToolbarButton"
     }
 
     static func string(_ key: Key) -> String? {
@@ -169,6 +171,15 @@ enum Preferences {
             return bool(.aiFloatingButton)
         }
         set { set(newValue, for: .aiFloatingButton) }
+    }
+
+    /// 底部工具栏脚本管理按钮（默认开）
+    static var scriptToolbarButtonEnabled: Bool {
+        get {
+            guard defaults.object(forKey: Key.scriptToolbarButton.rawValue) != nil else { return true }
+            return bool(.scriptToolbarButton)
+        }
+        set { set(newValue, for: .scriptToolbarButton) }
     }
 
     static var collapsedNavCategories: Set<String> {

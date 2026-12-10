@@ -25,6 +25,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     let icloudSwitch = NSSwitch()
     let adblockSwitch = NSSwitch()
     let inspectorSwitch = NSSwitch()
+    // v0.9.0：底部工具栏脚本管理入口
+    let scriptToolbarSwitch = NSSwitch()
     // 高级
     let locationSwitch = NSSwitch()
     let autoClearSwitch = NSSwitch()
@@ -282,6 +284,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         newTabExternalSwitch.state = Preferences.openNewTabInPanel ? .on : .off
         bookmarksNewTabSwitch.state = Preferences.bool(.openBookmarksInNewTab) ? .on : .off
         adblockSwitch.state = AdBlocker.shared.isEnabled ? .on : .off
+        scriptToolbarSwitch.state = Preferences.scriptToolbarButtonEnabled ? .on : .off
         #if DEBUG
         inspectorSwitch.isEnabled = true
         inspectorSwitch.state = Preferences.bool(.allowInspector) ? .on : .off
@@ -410,6 +413,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
             notifyWebConfig()
         case restoreSessionSwitch:
             Preferences.set(on, for: .restoreLastSession)
+        case scriptToolbarSwitch:
+            // 仅控制工具栏按钮可见性，不影响 WebView 配置，无需 notifyWebConfig。
+            Preferences.scriptToolbarButtonEnabled = on
         default: break
         }
     }

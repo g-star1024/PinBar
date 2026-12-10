@@ -132,7 +132,7 @@ extension SettingsWindowController {
         [restoreSessionSwitch, hoverSwitch, iconRoundedSwitch, newTabExternalSwitch,
          bookmarksNewTabSwitch, adblockSwitch, inspectorSwitch, locationSwitch,
          autoClearSwitch, clearCacheOnQuitSwitch, autoDestroySwitch, darkModeSwitch, icloudSwitch,
-         privacySwitch, antiTrackingSwitch, mobileOptSwitch].forEach {
+         privacySwitch, antiTrackingSwitch, mobileOptSwitch, scriptToolbarSwitch].forEach {
             $0.target = self
             $0.action = #selector(switchChanged(_:))
         }
@@ -382,6 +382,9 @@ extension SettingsWindowController {
                 settingRow(labelKey: "settings.scripts",
                            control: actionButton("settings.scripts.open", #selector(showScripts)),
                            hint: L("settings.scripts.hint")),
+                settingRow(labelKey: "settings.scripts.floating",
+                           control: scriptToolbarSwitch,
+                           hint: L("settings.scripts.floating_hint")),
                 settingRow(labelKey: "settings.config",
                            control: NSStackView(views: [
                                actionButton("settings.export", #selector(exportConfig)),

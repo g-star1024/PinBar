@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.9.0 — 2026-12-10
+
+### 新功能 / What's New
+- 访问窗底部工具栏在「分离窗口」按钮前新增脚本管理入口（几何 `</>` 图标）。点击弹出当前页脚本面板：仅列出 URL 规则命中当前页的脚本（含已停用项，便于重新开启），顶部统计「运行 n / 总数 m」，支持名称/描述/来源搜索；每条库脚本带开关，切换后经既有 `pinbar.webConfigChanged` 通知链自动重建 WebView 并刷新当前页。Application Support 目录脚本随文件生效、不可持久化启停，开关禁用并给出提示。设置中心「功能」页可整体隐藏该按钮（偏好键 `pinbar.scriptToolbarButton`，默认开启，已纳入备份白名单）。
+- A script-manager entry (a geometric `</>` icon) now sits in the bottom toolbar just before the detach-window button. Clicking it opens a panel listing only the scripts whose URL rules match the current page (including disabled ones, so they can be re-enabled), with a "Running n / total m" summary and name/description/source search. Each library script has a toggle; flipping it rebuilds the WebView and reloads the page through the existing `pinbar.webConfigChanged` chain. Directory scripts under Application Support follow their files and cannot be toggled persistently, so their switch is disabled with an explanatory tooltip. The button can be hidden globally in Settings › Features (preference key `pinbar.scriptToolbarButton`, on by default, covered by the backup whitelist).
+
+### 修复 / Fixed
+- 修复打开 AI 沉浸会话覆盖层后底部工具栏与网页点击全部失效的问题：覆盖层原本铺满整个窗口并拦截鼠标事件，现底部约束止于工具栏顶部，会话打开期间主页/刷新等工具栏按钮仍可正常操作。
+- Fixed all clicks on the bottom toolbar and the webpage becoming dead while the immersive AI chat overlay was open: the overlay previously filled the whole window and swallowed mouse events. Its bottom edge now stops at the top of the toolbar, so Home/Reload and the other toolbar controls keep working during a conversation.
+- 修复 Cloudflare Turnstile 等人机验证页面永久停在「正在验证…」的问题：广告拦截规则在页面加载途中异步编译完成后会强制自动补刷一次，正在进行的验证证据链被 reload 重置形成死循环。现检测到验证/风控上下文（Cloudflare、reCAPTCHA、hCaptcha、腾讯/阿里/网易/极验验证码域名与 `cdn-cgi` 等路径）时抑制自动补刷，验证完成后的普通导航不受影响。
+- Fixed Cloudflare Turnstile (and similar human-verification) pages being stuck forever on a verifying spinner: ad-blocking rules compiled asynchronously mid-load forced an automatic reload that reset the in-progress challenge into a loop. The automatic reload is now suppressed while a verification/bot-protection context is detected (Cloudflare, reCAPTCHA, hCaptcha, Tencent/Alibaba/NetEase/GeeTest captcha domains and `cdn-cgi`-style paths); normal navigation after the challenge completes is unaffected.
+
 ## v0.8.0 — 2026-12-10
 
 ### 新功能 / What's New

@@ -110,6 +110,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var webViewGeneration = 0
     private var pendingAdRulesReload = false
     private var didReloadAfterAdRules = false
+    /// 主帧 JS 检测器回传的验证状态。站点同源托管挑战（Cloudflare interstitial）
+    /// 主帧 URL 仍是站点本身，原生 isChallengeURL 识别不到，必须靠该信号。
+    private var mainFrameChallengeActive = false
     private var mainFrameNavigation: WKNavigation?
     private var webViewRebuildWorkItem: DispatchWorkItem?
     private var pendingTabSessionImport = false
@@ -156,6 +159,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let payload = message.body as? [String: Any] ?? [:]
         if payload["type"] as? String == "interaction-state" {
             handleInteractionStateMessage(payload)
+            return
+        }
+        // 主帧验证检测器回传：用于识别站点同源托管挑战，抑制广告规则就绪后的自动补刷。
+        if payload["type"] as? String == "challenge-state", message.frameInfo.isMainFrame {
+            mainFrameChallengeActive = (payload["active"] as? Bool) ?? false
             return
         }
         if payload["type"] as? String == "script-error",
@@ -373,6 +381,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         applyPanelOpacity()
         // 设置中心可能在面板关闭期间切换了 AI 悬浮开关。
         chatOverlay.syncFloatingVisibility()
+        // 同步脚本管理工具栏按钮的显示偏好。
+        toolbar.scriptButton.isHidden = !Preferences.scriptToolbarButtonEnabled
         // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.applyPanelOpacity()
@@ -490,6 +500,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let generation = webViewGeneration
         pendingAdRulesReload = false
         didReloadAfterAdRules = false
+        mainFrameChallengeActive = false
         mainFrameNavigation = nil
         interactionTokens.removeAll()
         activeInteractionTokens.removeAll()
@@ -645,6 +656,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func reloadOnceAfterAdRulesIfPossible(for webView: WKWebView) {
+        // 验证/风控页面（Cloudflare Turnstile、各类验证码）禁止自动补刷：
+        // 挑战进行中 reload 会重置证据链，页面会永久停在“正在验证…”。
+        // 放弃本轮补刷（didReloadAfterAdRules 不置位），下次普通导航仍可正常补刷。
+        // 两类信号取或：URL 命中第三方验证域/路径，或 JS 检测器识别到主帧托管挑战。
+        if BotChallengeBypass.isChallengeURL(webView.url) || mainFrameChallengeActive {
+            didReloadAfterAdRules = false
+            return
+        }
         guard !didReloadAfterAdRules,
               Self.validAdblockHTTPURL(webView.url) != nil else { return }
         didReloadAfterAdRules = true
@@ -995,6 +1014,38 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             toolbar.setMenuHighlight(false)
         case .device:
             Self.popUpMenu(deviceMenu, above: toolbar.deviceAnchor)
+        case .script:
+            toggleScriptOverlay()
+        }
+    }
+
+    /// 脚本管理弹层：展示当前页命中的 JS/CSS 脚本并可停用库脚本。
+    lazy var scriptPopover: NSPopover = makeScriptPopover()
+
+    private func makeScriptPopover() -> NSPopover {
+        let controller = ScriptOverlayViewController()
+        controller.currentURLProvider = { [weak self] in self?.webView.url }
+        let popover = NSPopover()
+        popover.contentViewController = controller
+        popover.behavior = .transient
+        popover.contentSize = NSSize(width: 320, height: 360)
+        return popover
+    }
+
+    @objc private func toggleScriptOverlay() {
+        // 等本次鼠标事件结束再呈现，避免 transient popover 被同事件立即关闭。
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.view.window != nil else { return }
+            if self.scriptPopover.isShown {
+                self.scriptPopover.performClose(nil)
+            } else {
+                (self.scriptPopover.contentViewController as? ScriptOverlayViewController)?
+                    .currentURLProvider = { [weak self] in self?.webView.url }
+                (self.scriptPopover.contentViewController as? ScriptOverlayViewController)?.reload()
+                self.scriptPopover.show(relativeTo: self.toolbar.scriptButton.bounds,
+                                        of: self.toolbar.scriptAnchor,
+                                        preferredEdge: .maxY)
+            }
         }
     }
 
@@ -1906,6 +1957,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         trackMainFrameNavigation(navigation, context: context)
         mainFrameNavigation = navigation
+        // 新一轮导航先清掉上一页的验证状态，新页面的检测器会在 document-start
+        // 重新回传；若仍是挑战页会再次置 true，持续抑制自动补刷。
+        mainFrameChallengeActive = false
         if pendingRequestURL == nil,
            let url = webView.url,
            let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
@@ -1967,6 +2021,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         if let url = webView.url?.absoluteString {
             onPageInfoChange?(url, webView.title ?? url)
+        }
+        // 脚本管理弹层打开期间完成导航，按新页面 URL 重新计算命中脚本。
+        if scriptPopover.isShown,
+           let controller = scriptPopover.contentViewController as? ScriptOverlayViewController {
+            controller.reload()
         }
     }
 

@@ -1,7 +1,7 @@
 import Cocoa
 
 enum ToolbarAction {
-    case back, forward, reload, home, pinToggle, close, detach, device, menu
+    case back, forward, reload, home, pinToggle, close, detach, device, menu, script
 }
 
 /// 统一的几何线性图标：24×24 原始网格、1.5 描边、方形端点与斜接转角。
@@ -9,7 +9,7 @@ enum ToolbarAction {
 enum PinBarIcon: Equatable {
     case home, back, forward, reload, detach, reattach
     case desktop, mobile, tablet, kindle
-    case pin, pinFilled, more
+    case pin, pinFilled, more, script
 
     static func image(_ icon: PinBarIcon, size: CGFloat = 18) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
@@ -115,6 +115,17 @@ enum PinBarIcon: Equatable {
                 fill.appendOval(in: NSRect(x: 3.5, y: 10.5, width: 3, height: 3))
                 fill.appendOval(in: NSRect(x: 10.5, y: 10.5, width: 3, height: 3))
                 fill.appendOval(in: NSRect(x: 17.5, y: 10.5, width: 3, height: 3))
+
+            case .script:
+                // 代码尖括号 </>：左尖括号、斜杠、右尖括号
+                stroke.move(to: NSPoint(x: 8.5, y: 7.5))
+                stroke.line(to: NSPoint(x: 4, y: 12))
+                stroke.line(to: NSPoint(x: 8.5, y: 16.5))
+                stroke.move(to: NSPoint(x: 15.5, y: 7.5))
+                stroke.line(to: NSPoint(x: 20, y: 12))
+                stroke.line(to: NSPoint(x: 15.5, y: 16.5))
+                stroke.move(to: NSPoint(x: 13.6, y: 6.5))
+                stroke.line(to: NSPoint(x: 10.4, y: 17.5))
             }
 
             let transform = NSAffineTransform()
@@ -151,6 +162,7 @@ final class BottomToolbar: NSVisualEffectView {
     var isEditingURL: Bool { urlField.currentEditor() != nil }
     var deviceAnchor: NSView { deviceButton }
     var menuAnchor: NSView { menuButton }
+    var scriptAnchor: NSView { scriptButton }
 
     private var fullURL = ""
     private let urlField = NSTextField()
@@ -163,6 +175,7 @@ final class BottomToolbar: NSVisualEffectView {
     private let forwardButton = IconButton(icon: .forward, tip: "toolbar.forward")
     private let reloadButton = IconButton(icon: .reload, tip: "toolbar.reload")
     private let detachButton = IconButton(icon: .detach, tip: "toolbar.detach.tip")
+    let scriptButton = IconButton(icon: .script, tip: "toolbar.script.tip")
     private let deviceButton = IconButton(icon: .desktop, tip: "toolbar.device")
     private let pinButton = IconButton(icon: .pin, tip: "toolbar.pin")
     let menuButton = IconButton(icon: .more, tip: "toolbar.menu")
@@ -261,6 +274,7 @@ final class BottomToolbar: NSVisualEffectView {
         wire(menuButton) { [weak self] in self?.emit(.menu) }
         // Detach 双态按钮
         detachButton.onTap = { [weak self] in self?.emit(.detach) }
+        wire(scriptButton) { [weak self] in self?.emit(.script) }
 
         urlField.isEditable = true
         urlField.isBordered = false
@@ -291,14 +305,14 @@ final class BottomToolbar: NSVisualEffectView {
 
         let stack = NSStackView(views: [homeButton, urlContainer, backButton, forwardButton,
                                         reloadButton, separatorView, flexibleSpacer,
-                                        detachButton, deviceButton, pinButton, menuButton])
+                                        scriptButton, detachButton, deviceButton, pinButton, menuButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.distribution = .fill
         stack.spacing = 5
         stack.setCustomSpacing(3, after: homeButton)
         stack.setCustomSpacing(3, after: urlContainer)
-        [homeButton, backButton, forwardButton, reloadButton, detachButton,
+        [homeButton, backButton, forwardButton, reloadButton, scriptButton, detachButton,
          deviceButton, pinButton, menuButton].forEach {
             $0.setContentCompressionResistancePriority(.required, for: .horizontal)
             $0.setContentHuggingPriority(.required, for: .horizontal)
@@ -440,7 +454,7 @@ final class BottomToolbar: NSVisualEffectView {
         separatorView.layer?.backgroundColor = palette.separator.resolvedCGColor(
             for: separatorView.effectiveAppearance
         )
-        [homeButton, backButton, forwardButton, reloadButton, detachButton,
+        [homeButton, backButton, forwardButton, reloadButton, scriptButton, detachButton,
          deviceButton, pinButton, menuButton].forEach { $0.setPalette(palette) }
     }
 }

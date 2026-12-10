@@ -53,6 +53,8 @@ final class BrowserChatOverlayController: NSObject {
         host.addSubview(floatingButton)
         overlay.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(overlay)
+        // 覆盖层底部止于工具栏顶部：打开会话时仍可操作底部工具栏（主页/刷新/前进等），
+        // 避免全屏不透明视图盖住工具栏导致点击全部被吞。
         NSLayoutConstraint.activate([
             floatingButton.widthAnchor.constraint(equalToConstant: 36),
             floatingButton.heightAnchor.constraint(equalToConstant: 36),
@@ -63,7 +65,8 @@ final class BrowserChatOverlayController: NSObject {
             overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             overlay.topAnchor.constraint(equalTo: host.topAnchor),
-            overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+            overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor,
+                                            constant: -Metrics.toolbarHeight)
         ])
         overlay.isHidden = true
         syncFloatingVisibility()

@@ -58,6 +58,7 @@ enum BackupManager {
         "pinbar.proxyPort",
         "pinbar.proxyUser",
         "pinbar.aiFloatingButton",
+        "pinbar.scriptToolbarButton",
         // 没有独立备份类别的用户设置。
         "pinbar.shortcut.global.v1",
         "pinbar.shortcut.sites.v1",

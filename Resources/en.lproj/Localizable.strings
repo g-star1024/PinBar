@@ -20,6 +20,18 @@
 "toolbar.detach.tip" = "Detach Window";
 "toolbar.reattach.tip" = "Back to Menu Bar Panel";
 "toolbar.url_placeholder" = "Search or enter a URL";
+"toolbar.script.tip" = "Manage Scripts on This Page";
+
+/* Script overlay popover */
+"script.overlay.title" = "Scripts on This Page";
+"script.overlay.stats" = "Running %1$d / %2$d";
+"script.overlay.search.placeholder" = "Search scripts";
+"script.overlay.empty" = "No scripts match this page";
+"script.overlay.directory_hint" = "Directory script · %@";
+"script.overlay.directory_toggle_tip" = "Directory scripts follow their files; edit or remove the file in the scripts folder";
+"script.overlay.close" = "Close";
+"settings.scripts.floating" = "Toolbar Script Button";
+"settings.scripts.floating_hint" = "Show the current-page script manager in the bottom toolbar";
 
 /* Context menu */
 "menu.reload_hard" = "Reload with Cleared Cache";

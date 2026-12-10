@@ -87,8 +87,79 @@ enum BotChallengeBypass {
         } catch (_) {}
         return false;
       };
+      // 主帧把验证状态经 pinbar 桥回传原生：站点同源托管挑战（如 Cloudflare
+      // interstitial，主帧 URL 仍是站点本身）只存在于 DOM，原生侧无法凭 URL 识别，
+      // 需要该信号抑制广告规则就绪后的自动补刷，避免重置验证证据链形成死循环。
+      if (window.top === window) {
+        var postChallenge = function () {
+          try {
+            var handler = window.webkit && window.webkit.messageHandlers &&
+              window.webkit.messageHandlers.pinbar;
+            if (handler) {
+              handler.postMessage({
+                type: 'challenge-state',
+                active: window.__pinbarIsBotChallenge() === true
+              });
+            }
+          } catch (_) {}
+        };
+        postChallenge();
+        // 托管挑战的 DOM/全局标记在 document-start 可能尚未就绪，DOM 就绪后复核一次。
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', postChallenge, { once: true });
+        }
+        window.addEventListener('load', postChallenge, { once: true });
+      }
     })();
     """
+
+    /// 原生侧判定目标 URL 是否处于验证/风控上下文。
+    /// 与 JS 检测器的 HOST_RE / PATH_RE 保持同源，用于在 Swift 侧决定是否抑制
+    /// 广告规则就绪后的自动补刷等会打断挑战流程的动作。
+    static func isChallengeURL(_ url: URL?) -> Bool {
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = url.host?.lowercased() else {
+            return false
+        }
+        if challengeHostSuffixes.contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
+            return true
+        }
+        let components = url.path.split(separator: "/").map(String.init)
+        if let first = components.first, challengePathMarkers.contains(first.lowercased()) {
+            return true
+        }
+        return components.contains { component in
+            challengePathMarkers.contains(component.lowercased())
+        }
+    }
+
+    /// JS HOST_RE 中的纯主机名（去掉锚点与转义）。
+    private static let challengeHostSuffixes = [
+        "challenges.cloudflare.com",
+        "cloudflareinsights.com",
+        "captcha.qq.com",
+        "captcha.gtimg.com",
+        "pingjs.qq.com",
+        "turing.captcha.qcloud.com",
+        "geetest.com",
+        "geevisit.com",
+        "aliyuncs.com",
+        "alicdn.com",
+        "ynuf.alipay.com",
+        "cf.aliyun.com",
+        "dun.163.com",
+        "nos.netease.com",
+        "126.net",
+        "recaptcha.net",
+        "hcaptcha.com"
+    ]
+
+    /// JS PATH_RE 命中的路径段标记。
+    private static let challengePathMarkers = [
+        "cdn-cgi", "recaptcha", "hcaptcha", "turnstile", "captcha", "geetest", "yidun", "nocaptcha"
+    ]
 
     /// 网络层放行规则：对验证域名执行 ignore-previous-rules，
     /// 抵消此前已编译列表里的 block / css-display-none 动作。
