@@ -36,6 +36,8 @@ enum Radius {
     static let sheet: CGFloat = 5
     /// 胶囊徽标
     static let badge: CGFloat = 999
+    /// 起始页站点 tile（圆角方形 favicon 裁切）
+    static let tile: CGFloat = 12
 }
 
 /// 字体（点）：全站文字尺寸单一事实源，UI 代码禁止裸写 systemFont(ofSize:)。
@@ -78,6 +80,8 @@ enum Metrics {
     static let panelMinHeight: CGFloat = 400
     static let panelMaxWidth: CGFloat = 1200
     static let panelMaxHeight: CGFloat = 1200
+    /// 起始页顶部胶囊搜索栏高度
+    static let homeSearchHeight: CGFloat = 34
 }
 
 enum Glass {

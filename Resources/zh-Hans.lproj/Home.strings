@@ -1,2 +1,16 @@
 "category.show_all" = "展开全部";
 "category.show_less" = "收起";
+
+/* 起始页胶囊搜索栏 */
+"home.search.placeholder" = "搜索或输入网址";
+"home.a11y.settings_button" = "打开设置";
+"home.a11y.background_button" = "设置首页背景";
+
+/* 首页背景画廊卡片 */
+"home.bgcard.title" = "首页背景";
+"home.bgcard.close" = "关闭";
+"home.bgcard.system" = "跟随系统";
+"home.bgcard.color" = "纯色";
+"home.bgcard.upload" = "上传图片";
+"home.bgcard.opacity" = "不透明度";
+"home.bgcard.blur" = "模糊";

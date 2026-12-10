@@ -163,14 +163,15 @@ extension SettingsWindowController {
         sizePopup.target = self
         sizePopup.action = #selector(sizeChanged)
         sizePopup.widthAnchor.constraint(equalToConstant: 210).isActive = true
-        searchPopup.addItems(withTitles: ["Google", "Bing", "DuckDuckGo", "百度"])
+        searchPopup.addItems(withTitles: SearchEngine.allCases.map { $0.displayName })
         uaPopup.addItems(withTitles: Self.uaOptions.map { $0.0 })
         sizePopup.addItems(withTitles: Self.sizeOptions.map { "\($0.1)×\($0.2)（\(L($0.0))）" })
         themePopup.addItems(withTitles: ThemeManager.themes.map { L($0.nameKey) })
         homeBackgroundPopup.addItems(withTitles: [
             L("settings.home_background.system"),
             L("settings.home_background.color"),
-            L("settings.home_background.image")
+            L("settings.home_background.image"),
+            L("settings.home_background.wallpaper")
         ])
         homeBackgroundPopup.target = self
         homeBackgroundPopup.action = #selector(homeBackgroundChanged)
@@ -256,6 +257,9 @@ extension SettingsWindowController {
         let imageActions = NSStackView(views: homeImageButtons)
         imageActions.orientation = .horizontal
         imageActions.spacing = Spacing.s
+        // 内置壁纸缩略图条：常驻构建，仅壁纸模式可见，点击切换并双向同步
+        let wallpaperRow = makeWallpaperRow()
+        self.wallpaperRow = wallpaperRow
         homeBackgroundPopup.selectItem(at: homeBackgroundIndex())
         homeColorWell.color = Self.homeBackgroundColor()
         updateHomeBackgroundControls()
@@ -275,8 +279,41 @@ extension SettingsWindowController {
                 settingRow(labelKey: "settings.home_background", control: homeBackgroundPopup),
                 settingRow(labelKey: "settings.home_background.custom_color", control: homeColorWell),
                 settingRow(labelKey: "settings.home_background.custom_image", control: imageActions),
+                settingRow(labelKey: "settings.home_background.custom_wallpaper",
+                           control: wallpaperRow),
             ]),
         ])
+    }
+
+    /// 构建 6 张内置壁纸的缩略图条；按钮 tag 存枚举序号，点击走 wallpaperPicked(_:)
+    private func makeWallpaperRow() -> NSView {
+        wallpaperButtons.removeAll()
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.spacing = Spacing.s
+        stack.alignment = .centerY
+        for (index, wallpaper) in HomeWallpaper.allCases.enumerated() {
+            let button = NSButton()
+            button.bezelStyle = .regularSquare
+            button.isBordered = false
+            button.imageScaling = .scaleAxesIndependently
+            button.target = self
+            button.action = #selector(wallpaperPicked(_:))
+            button.tag = index
+            // 缩略图按固定条尺寸渲染，NSCache 同 id 同尺寸命中同一实例
+            button.image = wallpaper.render(size: NSSize(width: 56, height: 38))
+            button.wantsLayer = true
+            button.layer?.cornerRadius = Radius.control
+            button.layer?.masksToBounds = true
+            button.layer?.borderColor = NSColor.controlAccentColor.cgColor
+            button.widthAnchor.constraint(equalToConstant: 56).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 38).isActive = true
+            button.toolTip = wallpaper.rawValue
+            wallpaperButtons.append(button)
+            stack.addArrangedSubview(button)
+        }
+        updateWallpaperSelection()
+        return stack
     }
 
     // MARK: - 隐私与广告（v0.3.1：广告 / 隐私 / 防跟踪 / 代理 独立分栏）

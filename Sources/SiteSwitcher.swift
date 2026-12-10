@@ -35,14 +35,16 @@ enum SiteMonogram {
         return trimmed.first.map { String($0).uppercased() } ?? "?"
     }
 
-    /// 生成圆形徽章：字母徽章打底，真实 favicon 加载后淡入覆盖（蓝图 W4）
+    /// 生成徽章：字母徽章打底，真实 favicon 加载后淡入覆盖（蓝图 W4）。
+    /// cornerRadius 非 nil 时渲染圆角方形（首页 tile），nil 维持圆形（标签页等旧调用）。
     static func badge(title: String, key: String,
                       diameter: CGFloat, fontSize: CGFloat,
-                      customIconData: Data? = nil) -> NSView {
+                      customIconData: Data? = nil,
+                      cornerRadius: CGFloat? = nil) -> NSView {
         let container = NSView()
         container.wantsLayer = true
         container.layer?.backgroundColor = color(for: key).withAlphaComponent(0.92).cgColor
-        container.layer?.cornerRadius = diameter / 2
+        container.layer?.cornerRadius = cornerRadius ?? diameter / 2
         container.layer?.cornerCurve = .continuous
         container.layer?.masksToBounds = true
 
@@ -106,6 +108,8 @@ class ClosureControl: NSControl {
     var onHoverChange: ((Bool) -> Void)?
     /// 是否绘制 hover 圆角底
     var hoverBackground = true
+    /// hover 圆角底颜色覆盖（默认 quaternaryLabel，首页 tile 用更低浓度）
+    var hoverColor: NSColor?
     /// 按压缩放比例
     var pressScale: CGFloat = 0.97
 
@@ -161,8 +165,9 @@ class ClosureControl: NSControl {
         guard event.type != .leftMouseDragged,
               NSApp.currentEvent?.type != .leftMouseDragged else { return }
         if hoverBackground {
+            let color = hoverColor ?? .quaternaryLabelColor
             animateLayer { [weak self] in
-                self?.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+                self?.layer?.backgroundColor = color.cgColor
             }
         }
         onHoverChange?(true)
@@ -234,7 +239,12 @@ final class HomeGridView: NSVisualEffectView {
     var tileMenuProvider: ((Bookmark) -> NSMenu?)?
     /// 内置 tile 右键菜单（打开 / 钉菜单栏 / 加入自定义）
     var builtinMenuProvider: ((NavSite) -> NSMenu?)?
+    /// 首页搜索栏回车（宿主复用 load(_:) 完整链路）
+    var onSearchSubmit: ((String) -> Void)?
+    /// 搜索栏齿轮：打开设置窗
+    var onOpenSettings: (() -> Void)?
 
+    let searchBar = HomeSearchBar()
     private let scroll = NSScrollView()
     private let column = NSStackView()
     /// flipped 文档视图：原点在左上角，分类展开时内容向下增长，保持上方分类位置不动。
@@ -251,6 +261,13 @@ final class HomeGridView: NSVisualEffectView {
     private var categoryHeaders: [String: ClosureControl] = [:]
     private let backgroundView = NSView()
     private let backgroundShade = NSView()
+    /// 模糊外扩约束（高斯边缘漏底补偿），随 blur 半径动态调常量
+    private var backgroundOverflow: [NSLayoutConstraint] = []
+    private var backgroundObserver: NSObjectProtocol?
+    /// 上次背景渲染尺寸，壁纸模式下尺寸变化时按新尺寸重渲
+    private var lastBackgroundSize: NSSize = .zero
+    /// 背景画廊覆盖层（兄弟视图，按需出现，同一时刻最多一个）
+    private var backgroundCard: HomeBackgroundCard?
     private var homeLabelColor = NSColor.secondaryLabelColor
     private var homeTertiaryColor = NSColor.tertiaryLabelColor
     private(set) var hasCustomBackground = false
@@ -273,6 +290,13 @@ final class HomeGridView: NSVisualEffectView {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
 
+        searchBar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(searchBar, positioned: .above, relativeTo: scroll)
+        searchBar.onSearchSubmit = { [weak self] in self?.onSearchSubmit?($0) }
+        searchBar.onOpenSettings = { [weak self] in self?.onOpenSettings?() }
+        // 背景画廊由 HomeGridView 自身以兄弟覆盖层承载，无需宿主参与
+        searchBar.onOpenBackground = { [weak self] in self?.toggleBackgroundCard() }
+
         for background in [backgroundView, backgroundShade] {
             background.wantsLayer = true
             background.translatesAutoresizingMaskIntoConstraints = false
@@ -281,6 +305,10 @@ final class HomeGridView: NSVisualEffectView {
         }
         backgroundView.layer?.contentsGravity = .resizeAspectFill
         backgroundView.layer?.masksToBounds = true
+        // 背景偏好改动（设置窗/首页卡片任一入口）实时刷新，无需重建网格
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarHomeBackgroundChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.applyBackground() }
 
         documentContainer.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = documentContainer
@@ -289,20 +317,22 @@ final class HomeGridView: NSVisualEffectView {
         column.spacing = 12
         column.alignment = .leading
         column.detachesHiddenViews = true
-        column.edgeInsets = NSEdgeInsets(top: 16, left: 14, bottom: 28, right: 14)
+        column.edgeInsets = NSEdgeInsets(top: 4, left: Spacing.l - 2, bottom: 28,
+                                         right: Spacing.l - 2)
         column.translatesAutoresizingMaskIntoConstraints = false
         documentContainer.addSubview(column)
 
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: topAnchor),
+            searchBar.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.l),
+            searchBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
+            searchBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.l),
+            searchBar.heightAnchor.constraint(equalToConstant: Metrics.homeSearchHeight),
+
+            scroll.topAnchor.constraint(equalTo: searchBar.bottomAnchor, constant: Spacing.m),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            backgroundView.topAnchor.constraint(equalTo: topAnchor),
-            backgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            backgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            backgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
             backgroundShade.topAnchor.constraint(equalTo: topAnchor),
             backgroundShade.leadingAnchor.constraint(equalTo: leadingAnchor),
             backgroundShade.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -314,15 +344,35 @@ final class HomeGridView: NSVisualEffectView {
             column.bottomAnchor.constraint(equalTo: documentContainer.bottomAnchor),
             column.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
         ])
+
+        // 背景层四边外扩约束：模糊半径变化时只改常量，避免反复重建约束。
+        // 初始常量 0；applyBackground 按 max(4, radius*0.8) 更新。
+        backgroundOverflow = [
+            backgroundView.topAnchor.constraint(equalTo: topAnchor, constant: 0),
+            backgroundView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 0),
+            backgroundView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: 0),
+            backgroundView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 0)
+        ]
+        NSLayoutConstraint.activate(backgroundOverflow)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
+    }
+
     override func layout() {
         super.layout()
         guard bounds.width > 0 else { return }
+        // 壁纸按容器尺寸渲染，拖拽改面板尺寸后重渲，避免拉伸模糊
+        if Preferences.homeBackgroundMode == "wallpaper",
+           lastBackgroundSize != bounds.size {
+            lastBackgroundSize = bounds.size
+            applyBackground()
+        }
         let columns = responsiveColumnCount(width: bounds.width)
         // 不能在 -layout 中增删 arrangedSubviews，否则会触发布局递归。
         guard columns != gridColumnCount, pendingColumnCount == nil else { return }
@@ -357,7 +407,11 @@ final class HomeGridView: NSVisualEffectView {
         customBackgroundColor = nil
         customBackgroundImage = nil
         usesLightContent = false
-        var hasImage = false
+        var hasShade = false
+
+        // 先清空背景层内容与滤镜，再按模式重建；壁纸渲染失败等异常静默回退 system
+        backgroundView.layer?.contents = nil
+        backgroundView.layer?.backgroundColor = NSColor.clear.cgColor
 
         switch Preferences.homeBackgroundMode {
         case "color":
@@ -365,7 +419,6 @@ final class HomeGridView: NSVisualEffectView {
                 let rgb = color.usingColorSpace(.sRGB) ?? color
                 let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
                 backgroundView.layer?.backgroundColor = color.cgColor
-                backgroundView.layer?.contents = nil
                 hasCustomBackground = true
                 customBackgroundColor = color
                 usesLightContent = luminance < 0.52
@@ -377,24 +430,69 @@ final class HomeGridView: NSVisualEffectView {
                 hasCustomBackground = true
                 customBackgroundImage = image
                 usesLightContent = true
-                hasImage = true
+                hasShade = true
             }
+        case "wallpaper":
+            guard let id = Preferences.homeWallpaperID,
+                  let wallpaper = HomeWallpaper(rawValue: id) else { break }
+            let size = bounds.width > 0 ? bounds.size : NSSize(width: 420, height: 540)
+            let image = wallpaper.render(size: size)
+            backgroundView.layer?.backgroundColor = NSColor.black.cgColor
+            backgroundView.layer?.contents = image
+            hasCustomBackground = true
+            customBackgroundImage = image
+            usesLightContent = true
+            hasShade = true
         default:
             break
         }
 
         backgroundView.isHidden = !hasCustomBackground
-        backgroundShade.isHidden = !hasImage
-        backgroundShade.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.24).cgColor
+        backgroundShade.isHidden = !hasShade
+        // 遮罩随背景透明度联动，避免低透明度下黑罩过深
+        let opacity = Preferences.homeBackgroundOpacity
+        backgroundShade.layer?.backgroundColor = NSColor.black
+            .withAlphaComponent(0.24 * opacity).cgColor
+        applyBackgroundEffect(hasCustomBackground: hasCustomBackground, opacity: opacity)
+
         homeLabelColor = usesLightContent
             ? NSColor.white.withAlphaComponent(0.88)
             : (hasCustomBackground ? NSColor.black.withAlphaComponent(0.72) : .secondaryLabelColor)
         homeTertiaryColor = usesLightContent
             ? NSColor.white.withAlphaComponent(0.62)
             : (hasCustomBackground ? NSColor.black.withAlphaComponent(0.48) : .tertiaryLabelColor)
+        // 壁纸/图片浅色文字模式下，搜索栏输入框与图标同步转浅色
+        searchBar.applyContentStyle(lightContent: usesLightContent)
     }
 
-    private static func color(hex: String) -> NSColor? {
+    /// 背景层不透明度与高斯模糊：只作用 backgroundView.layer，网格兄弟层不受影响。
+    private func applyBackgroundEffect(hasCustomBackground: Bool, opacity: Double) {
+        guard let layer = backgroundView.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = Float(opacity)
+
+        var radius = CGFloat(Preferences.homeBackgroundBlur)
+        if Perf.tier == .standard { radius = min(radius, 20) }   // Intel 稳定档压上限
+        if hasCustomBackground, radius > 0.5 {
+            let blur = CIFilter(name: "CIGaussianBlur")
+            blur?.setValue(radius, forKey: "inputRadius")
+            layer.filters = blur.map { [$0] }
+        } else {
+            // radius 为 0 时移除滤镜，避免空转离屏渲染
+            layer.filters = nil
+        }
+
+        // 高斯会向边缘外扩散透明，外扩约束补偿漏底；无背景时归零
+        let overflow = hasCustomBackground ? max(4, radius * 0.8) : 0
+        backgroundOverflow[0].constant = -overflow   // top
+        backgroundOverflow[1].constant = -overflow   // leading
+        backgroundOverflow[2].constant = overflow    // trailing
+        backgroundOverflow[3].constant = overflow    // bottom
+        CATransaction.commit()
+    }
+
+    static func color(hex: String) -> NSColor? {
         let value = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
         guard value.count == 6, let rgb = UInt64(value, radix: 16) else { return nil }
         return NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
@@ -429,6 +527,21 @@ final class HomeGridView: NSVisualEffectView {
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
+    /// 快捷键聚焦首页搜索框（默认不自动抢焦，规避 popover 激活时序问题）
+    func focusSearchBar() {
+        searchBar.focusSearch()
+    }
+
+    /// 打开背景画廊卡片；已打开则关闭（按钮切换语义）
+    func toggleBackgroundCard() {
+        if let backgroundCard {
+            backgroundCard.removeFromSuperview()
+            self.backgroundCard = nil
+        } else {
+            backgroundCard = HomeBackgroundCard.present(in: self)
+        }
+    }
+
     // MARK: - 分区
 
     private func addCustomSection() {
@@ -449,7 +562,7 @@ final class HomeGridView: NSVisualEffectView {
         let grid = NSStackView()
         grid.orientation = .vertical
         grid.alignment = .leading
-        grid.spacing = 10
+        grid.spacing = Spacing.m
         grid.translatesAutoresizingMaskIntoConstraints = false
         categoryGrids[categoryID] = grid
         column.addArrangedSubview(grid)
@@ -684,23 +797,31 @@ final class HomeGridView: NSVisualEffectView {
     private func makeTile(title: String, url: String, menu: NSMenu?,
                           customIconData: Data? = nil) -> ClosureControl {
         let cell = ClosureControl()
-        cell.hoverBackground = false
+        cell.hoverBackground = true
+        // 6% labelColor 圆角底：深浅色与自定义背景下都能提供克制的 hover 反馈
+        cell.hoverColor = homeLabelColor.withAlphaComponent(0.06)
+        cell.layer?.cornerRadius = Radius.control
         cell.toolTip = url
         cell.setAccessibilityLabel(title)
         cell.setAccessibilityValue(url)
 
+        // 首页 tile 用圆角方形徽章（continuous），favicon 同曲率裁切
         let badge = SiteMonogram.badge(title: title, key: url, diameter: 44,
-                                       fontSize: 17, customIconData: customIconData)
+                                       fontSize: 17, customIconData: customIconData,
+                                       cornerRadius: Radius.tile)
         let label = NSTextField(labelWithString: title)
         label.font = Typography.micro()
         label.textColor = homeLabelColor
         label.alignment = .center
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
+        // 允许标签在窄列（面板最小宽 320 时列宽约 67）内压缩，配合尾部截断，
+        // 而不是按 intrinsic 宽度溢出到邻列被裁切
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let col = NSStackView(views: [badge, label])
         col.orientation = .vertical
-        col.spacing = 5
+        col.spacing = Spacing.xs
         col.alignment = .centerX
         col.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(col)
@@ -708,15 +829,19 @@ final class HomeGridView: NSVisualEffectView {
         NSLayoutConstraint.activate([
             cell.heightAnchor.constraint(equalToConstant: 74),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
-            col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            col.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            // 标题不超出 tile 宽度：常态上限 84，窄列下随 cell 压缩截断，防止长站名压邻列
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 84),
+            label.widthAnchor.constraint(
+                lessThanOrEqualTo: cell.widthAnchor, multiplier: 1, constant: -4)
         ])
 
         cell.onTap = { [weak self] in self?.onSelectURL?(url) }
-        // 起始页微交互（蓝图 T6）：hover 徽章放大上浮
+        // 起始页微交互（蓝图 T6）：hover 徽章放大上浮 + 柔和投影，离开即移除
         cell.onHoverChange = { hovered in
-            // 减弱动态效果：hover 不做放大上浮，仅保留底色等即时反馈。
             if Motion.reduceMotion {
                 badge.layer?.setAffineTransform(.identity)
+                badge.layer?.shadowOpacity = 0
                 return
             }
             CATransaction.begin()
@@ -725,6 +850,14 @@ final class HomeGridView: NSVisualEffectView {
             badge.layer?.setAffineTransform(hovered
                 ? CGAffineTransform(scaleX: 1.06, y: 1.06).translatedBy(x: 0, y: -1)
                 : .identity)
+            if hovered {
+                badge.layer?.shadowColor = NSColor.black.cgColor
+                badge.layer?.shadowOpacity = 0.18
+                badge.layer?.shadowRadius = 8
+                badge.layer?.shadowOffset = NSSize(width: 0, height: 2)
+            } else {
+                badge.layer?.shadowOpacity = 0
+            }
             CATransaction.commit()
         }
         cell.menu = menu
@@ -749,9 +882,9 @@ final class HomeGridView: NSVisualEffectView {
         cell.toolTip = L("nav.add_hint")
         cell.setAccessibilityLabel(L("a11y.add_custom_tile"))
 
-        let iv = NSImageView()
-        iv.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 18, weight: .light))
+        // 虚线圆角描边容器：与站点 tile 徽章同尺寸，视觉上是“可添加的空位”
+        let iv = DashedAddView()
+        iv.strokeColor = homeTertiaryColor.withAlphaComponent(0.55)
         iv.contentTintColor = homeTertiaryColor
         iv.translatesAutoresizingMaskIntoConstraints = false
         iv.widthAnchor.constraint(equalToConstant: 44).isActive = true
@@ -764,7 +897,7 @@ final class HomeGridView: NSVisualEffectView {
 
         let col = NSStackView(views: [iv, label])
         col.orientation = .vertical
-        col.spacing = 5
+        col.spacing = Spacing.xs
         col.alignment = .centerX
         col.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(col)
@@ -783,4 +916,47 @@ final class HomeGridView: NSVisualEffectView {
 /// 首页滚动文档容器：flipped 坐标（原点在左上），保证分类展开时内容向下增长。
 private final class FlippedDocumentView: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// 「+ 添加」tile 的虚线圆角占位视图：布局完成后按实际 bounds 生成虚线路径。
+final class DashedAddView: NSView {
+    var strokeColor: NSColor = .tertiaryLabelColor {
+        didSet { dashedLayer.strokeColor = strokeColor.cgColor }
+    }
+    var contentTintColor: NSColor = .tertiaryLabelColor {
+        didSet { plusView.contentTintColor = contentTintColor }
+    }
+    private let dashedLayer = CAShapeLayer()
+    private let plusView = NSImageView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = Radius.tile
+        layer?.cornerCurve = .continuous
+        dashedLayer.lineWidth = 1.5
+        dashedLayer.lineDashPattern = [4, 3]
+        dashedLayer.fillColor = NSColor.clear.cgColor
+        dashedLayer.strokeColor = strokeColor.cgColor
+        layer?.addSublayer(dashedLayer)
+
+        plusView.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .light))
+        plusView.contentTintColor = contentTintColor
+        plusView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(plusView)
+        NSLayoutConstraint.activate([
+            plusView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            plusView.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        dashedLayer.path = CGPath(roundedRect: bounds.insetBy(dx: 1, dy: 1),
+                                  cornerWidth: Radius.tile, cornerHeight: Radius.tile,
+                                  transform: nil)
+    }
 }

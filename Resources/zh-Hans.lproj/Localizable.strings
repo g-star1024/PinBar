@@ -296,6 +296,8 @@ v0.1.0
 "settings.home_background.system" = "跟随系统外观";
 "settings.home_background.color" = "自定义颜色";
 "settings.home_background.image" = "自定义图片";
+"settings.home_background.wallpaper" = "内置壁纸";
+"settings.home_background.custom_wallpaper" = "壁纸选择:";
 "settings.home_background.custom_color" = "背景颜色:";
 "settings.home_background.custom_image" = "背景图片:";
 "settings.home_background.choose" = "选择图片…";

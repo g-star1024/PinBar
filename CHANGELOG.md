@@ -1,6 +1,25 @@
 # Changelog
 
-## v0.6.6 — 2026-12-10
+## v0.7.0 — 2026-12-10
+
+### 新功能 / What's New
+- 起始页对标 MenubarX 全面重设计，纯原生 AppKit 实现同等精致度（MenubarX 首页是远程托管的 WKWebView 网页，PinBar 不引入网页依赖，改用原生手段达到同类观感）：
+  - 顶部新增胶囊搜索栏（毛玻璃材质、全圆角胶囊、品牌色引擎徽章），回车即按当前搜索引擎检索或直接解析输入的网址；点击徽章可在 Google / Bing / DuckDuckGo / 百度之间切换，引擎元数据（搜索 URL 模板、显示名、徽章字母、品牌色）收敛为 `SearchEngine` 枚举单一事实源，搜索回车复用浏览器控制器既有的 `load(_:)` 链路（内含 URL 判定与搜索词拼装），无重复逻辑。
+  - The home page was redesigned to match MenubarX, built entirely in native AppKit for equivalent polish (MenubarX's home is a remotely hosted WKWebView page; PinBar adds no web dependency and reaches the same look natively): a new capsule search bar tops the page (vibrancy material, fully rounded capsule, brand-colored engine badge). Pressing Return searches with the current engine or directly opens a typed URL; clicking the badge switches between Google / Bing / DuckDuckGo / Baidu. Engine metadata (URL template, display name, monogram, brand color) is consolidated into a single `SearchEngine` enum, and submitting reuses the browser controller's existing `load(_:)` pipeline (URL detection plus query construction) with no duplicated logic.
+  - 新增首页背景画廊卡片：点搜索栏壁纸按钮即在面板内弹出兄弟覆盖层（不使用嵌套 NSPopover，规避宿主本身为 popover 时 macOS 11 嵌套 transient 弹窗的不稳定），提供跟随系统 / 纯色 / 六张内置壁纸 / 上传图片四种来源，以及不透明度、高斯模糊两个实时滑块；Esc 或点击卡片外部关闭，键盘焦点自动保存还原。设置窗「外观」页同步新增「内置壁纸」选项与壁纸缩略图条，两个入口经 `pinbarHomeBackgroundChanged` 通知双向实时同步，任一处改动另一处立即反映。
+  - A new home background gallery card: clicking the search bar's wallpaper button presents an in-panel sibling overlay (not a nested NSPopover, avoiding macOS 11 instability of nesting a transient popover inside the popover host), offering System / Solid Color / six built-in wallpapers / Uploaded Image, plus live Opacity and Gaussian-blur sliders. It closes with Esc or an outside click and restores keyboard focus. Settings › Appearance gains a matching "Built-in Wallpaper" option and thumbnail strip; the two entry points stay in real-time two-way sync via the `pinbarHomeBackgroundChanged` notification.
+  - 六张内置壁纸（极光 / 落日 / 海洋 / 森林 / 紫罗兰 / 石墨）全部由代码生成：线性渐变 + 径向光斑 + 确定性 LCG 噪点在 `lockFocus` 离屏绘制，App 包零图片资源、无版权风险；同壁纸同尺寸经 `NSCache` 返回同一 `NSImage` 实例。模糊用 `CALayer.filters = CIGaussianBlur`（macOS 11 可用，只作用背景层不下渗兄弟层），并将背景视图四边外扩 `max(4, radius×0.8)` 补偿高斯边缘漏底；Intel 稳定档模糊半径上限压到 20、半径 ≤0.5 时移除滤镜避免空转离屏。
+  - The six built-in wallpapers (Aurora / Sunset / Ocean / Forest / Violet / Graphite) are all generated in code — linear gradient plus radial glow plus deterministic LCG noise drawn off-screen in `lockFocus` — so the app bundle ships zero image assets with no licensing risk; `NSCache` returns the same `NSImage` instance for a given wallpaper and size. Blur uses `CALayer.filters = CIGaussianBlur` (available on macOS 11, scoped to the background layer so it never bleeds into sibling layers), and the background view overhangs all four edges by `max(4, radius×0.8)` to compensate for the Gaussian edge gap; Intel standard-tier caps blur radius at 20 and removes the filter at radius ≤0.5 to avoid idle off-screen passes.
+
+### 优化与修复 / Improved & Fixed
+- 起始页网格精致化：站点 favicon 徽章由圆形改为 12pt 连续圆角方形（`SiteMonogram.badge` 新增可选 `cornerRadius`，标签页等旧调用保持圆形）；tile hover 改用低浓度（标签色 6% 透明度）圆角底、1.06 缩放配 1pt 上浮与徽章投影，离开即还原；「添加网站」tile 重写为虚线圆角框 + SF Symbol 加号（虚线由 `CAShapeLayer` 承载，规避 macOS 13+ 的 `NSImage.tinted`），全部动效遵循系统「减弱动态效果」。
+- Home-grid refinement: favicon badges change from circles to 12pt continuous-corner squares (`SiteMonogram.badge` gains an optional `cornerRadius`; legacy callers such as the tab bar stay circular); tile hover now uses a low-intensity rounded fill (6% label color), a 1.06 scale with a 1pt lift and badge shadow, reverting on exit; the "add site" tile is rebuilt as a dashed rounded frame with an SF Symbol plus sign (the dashed stroke lives on a `CAShapeLayer`, avoiding the macOS 13+ `NSImage.tinted`), and all motion respects the system Reduce Motion setting.
+- 修复面板最小宽（320pt）下首页站点名称按 intrinsic 宽度溢出到邻列被裁切的问题：标签允许水平压缩并新增「不超过 tile 实际宽度」约束，配合单行尾部截断，长站名在窄列内以省略号收尾而不再压邻列；列数重配经主队列异步派发，窄宽下正确收敛到 4 列。
+- Fixed home-site names overflowing into neighboring columns and clipping at the panel's minimum 320pt width: labels now allow horizontal compression and are constrained to the tile's actual width, with single-line tail truncation so long names end in an ellipsis inside narrow columns instead of overlapping neighbors; column reflow is dispatched on the main queue and correctly settles to 4 columns at narrow widths.
+- 新增三个偏好键 `pinbar.homeBackgroundOpacity` / `pinbar.homeBackgroundBlur` / `pinbar.homeWallpaperID`，已纳入 `BackupManager` 备份白名单，导出/导入配置完整携带背景设置；不透明度限制在 0.3–1.0、模糊 0–30（Intel 0–20），非法或缺失值安全回退默认。
+- Three new preference keys (`pinbar.homeBackgroundOpacity` / `pinbar.homeBackgroundBlur` / `pinbar.homeWallpaperID`) are added to the `BackupManager` whitelist so backup export/import carries the full background configuration; opacity is clamped to 0.3–1.0 and blur to 0–30 (0–20 on Intel), with safe defaults for invalid or missing values.
+
+
 
 ### 优化与修复 / Improved & Fixed
 - 修复首次点击菜单栏图标后长时间空白、页面迟迟不出现的卡顿。根因：浏览器控制器与 WKWebView 是懒加载的，第一次点击时才在 popover 显示动画中同步执行整套初始化（WKWebViewConfiguration、用户脚本注册、标签恢复、首页加载）。现改为应用启动后在主线程空闲时离屏预热：提前完成视图层级构建与初始页加载但不显示任何窗口，首次点击直接复用，点击到首屏可见的耗时显著下降。

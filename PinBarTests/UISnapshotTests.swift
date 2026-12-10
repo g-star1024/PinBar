@@ -160,6 +160,121 @@ final class UISnapshotTests: XCTestCase {
         controller.close()
     }
 
+    /// 首页网格（v0.7.0 重设计）：顶部胶囊搜索栏位于滚动区上方，
+    /// 780 宽与 320 最小宽下均无歧义布局、无控件越界。
+    func testHomeGridRendersWithSearchBar() {
+        let grid = HomeGridView(frame: container.bounds)
+        grid.configure()
+        layoutAndSnapshot(grid, name: "home-grid-780")
+        // HomeGridView 使用 .underWindowBackground 材质，离屏 cacheDisplay 会出现
+        // 材质合成对角线伪影；另走窗口服务器截图供人工复核真实合成结果
+        captureOnscreenWindow(window, name: "home-grid-onscreen-780")
+
+        // scroll 为私有属性，按类型在子树中定位，避免为测试放开生产代码可见性
+        guard let scroll = grid.subviews.first(where: { $0 is NSScrollView }) else {
+            return XCTFail("首页缺少滚动容器")
+        }
+        XCTAssertFalse(grid.hasAmbiguousLayout, "首页网格存在歧义布局")
+        XCTAssertFalse(grid.searchBar.isHidden, "搜索栏不应被隐藏")
+        XCTAssertGreaterThan(
+            grid.searchBar.frame.height, 0, "搜索栏应有非零高度")
+        // 容器非翻转（原点左下）：搜索栏在滚动区视觉上方即其 minY ≥ scroll.maxY
+        XCTAssertGreaterThanOrEqual(
+            grid.searchBar.frame.minY, scroll.frame.maxY - 0.5,
+            "搜索栏底边必须位于滚动区上方，实际 search=\(grid.searchBar.frame) scroll=\(scroll.frame)")
+        XCTAssertGreaterThanOrEqual(grid.searchBar.frame.minX, Spacing.l - 0.5)
+        XCTAssertLessThanOrEqual(
+            grid.searchBar.frame.maxX, grid.bounds.width - Spacing.l + 0.5,
+            "搜索栏横向溢出")
+
+        // 切到面板最小宽 320；列数重配经 main async 派发，转 RunLoop 到达真实稳态
+        window.setContentSize(NSSize(width: 320, height: 540))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        grid.layoutSubtreeIfNeeded()
+        grid.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        grid.layoutSubtreeIfNeeded()
+        XCTAssertFalse(grid.hasAmbiguousLayout, "320 最小宽下首页存在歧义布局")
+        for subview in grid.subviews where !subview.frame.isEmpty {
+            // 背景层按 blur 外扩，允许越界；其余控件必须在边界内
+            if subview is NSScrollView || subview === grid.searchBar {
+                XCTAssertGreaterThanOrEqual(subview.frame.minX, -0.5, "控件越出左边界: \(subview.frame)")
+                XCTAssertLessThanOrEqual(
+                    subview.frame.maxX, grid.bounds.width + 0.5, "控件越出右边界: \(subview.frame)")
+            }
+        }
+        // 递归校验所有文字标签（含 tile 站名）在窄列下截断而非溢出邻列/边界
+        func assertLabelsInside(_ view: NSView) {
+            if let textField = view as? NSTextField, !textField.isHidden, !textField.frame.isEmpty {
+                let frameInGrid = grid.convert(textField.bounds, from: textField)
+                XCTAssertGreaterThanOrEqual(
+                    frameInGrid.minX, -0.5, "标签越出左边界: \(textField.stringValue) \(frameInGrid)")
+                XCTAssertLessThanOrEqual(
+                    frameInGrid.maxX, grid.bounds.width + 0.5,
+                    "标签越出右边界: \(textField.stringValue) \(frameInGrid)")
+            }
+            view.subviews.forEach(assertLabelsInside)
+        }
+        assertLabelsInside(grid)
+        captureOnscreenWindow(window, name: "home-grid-onscreen-320")
+        teardown(grid)
+    }
+
+    /// 外观设置页（v0.7.0）：背景下拉含 4 项（系统/纯色/图片/壁纸），
+    /// 壁纸缩略图条 6 张、默认隐藏，切到壁纸模式后显示且选中态与偏好同步。
+    func testAppearancePaneWallpaperRow() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Preferences.Key.homeBackgroundMode.rawValue)
+        defaults.removeObject(forKey: Preferences.Key.homeWallpaperID.rawValue)
+
+        let controller = SettingsWindowController.shared
+        controller.showSettings(pane: "appearance")
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        guard let settingsWindow = controller.window,
+              let content = settingsWindow.contentView else {
+            return XCTFail("外观设置窗口未创建")
+        }
+        content.layoutSubtreeIfNeeded()
+
+        // 下拉 4 项，壁纸为最后一项
+        XCTAssertEqual(controller.homeBackgroundPopup.numberOfItems, 4, "背景下拉应有 4 个选项")
+        XCTAssertEqual(
+            controller.homeBackgroundPopup.itemTitles.last,
+            L("settings.home_background.wallpaper"))
+        // 6 张壁纸缩略图，非壁纸模式下整行隐藏
+        XCTAssertEqual(controller.wallpaperButtons.count, HomeWallpaper.allCases.count)
+        XCTAssertEqual(controller.wallpaperButtons.count, 6)
+        XCTAssertTrue(controller.wallpaperRow?.isHidden ?? false, "非壁纸模式壁纸行应隐藏")
+
+        // 切到壁纸模式：行显示，默认壁纸写入，对应按钮出现选中边框
+        controller.homeBackgroundPopup.selectItem(at: controller.homeBackgroundIndex())
+        controller.homeBackgroundPopup.selectItem(withTitle: L("settings.home_background.wallpaper"))
+        controller.homeBackgroundChanged()
+        content.layoutSubtreeIfNeeded()
+        XCTAssertEqual(Preferences.homeBackgroundMode, "wallpaper")
+        XCTAssertFalse(controller.wallpaperRow?.isHidden ?? true, "壁纸模式壁纸行应显示")
+        XCTAssertNotNil(Preferences.homeWallpaperID)
+        let selectedBorders = controller.wallpaperButtons.filter {
+            ($0.layer?.borderWidth ?? 0) > 0
+        }
+        XCTAssertEqual(selectedBorders.count, 1, "应恰有一张壁纸处于选中态")
+
+        // 点另一张缩略图：偏好与选中边框随之切换
+        let other = controller.wallpaperButtons.first { ($0.layer?.borderWidth ?? 0) == 0 }!
+        controller.wallpaperPicked(other)
+        content.layoutSubtreeIfNeeded()
+        XCTAssertEqual(
+            Preferences.homeWallpaperID,
+            HomeWallpaper.allCases[other.tag].rawValue)
+        XCTAssertEqual(other.layer?.borderWidth ?? 0, 2)
+        captureOnscreenWindow(settingsWindow, name: "settings-appearance-wallpaper")
+
+        // 复位偏好，避免污染其他用例
+        defaults.removeObject(forKey: Preferences.Key.homeBackgroundMode.rawValue)
+        defaults.removeObject(forKey: Preferences.Key.homeWallpaperID.rawValue)
+        controller.close()
+    }
+
     private func firstSegmentedControl(in view: NSView) -> NSSegmentedControl? {
         if let segment = view as? NSSegmentedControl { return segment }
         for subview in view.subviews {

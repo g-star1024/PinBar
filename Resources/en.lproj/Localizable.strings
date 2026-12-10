@@ -295,6 +295,8 @@ v0.1.0
 "settings.home_background.system" = "Match System Appearance";
 "settings.home_background.color" = "Custom Color";
 "settings.home_background.image" = "Custom Image";
+"settings.home_background.wallpaper" = "Built-in Wallpaper";
+"settings.home_background.custom_wallpaper" = "Wallpaper:";
 "settings.home_background.custom_color" = "Background Color:";
 "settings.home_background.custom_image" = "Background Image:";
 "settings.home_background.choose" = "Choose Image…";

@@ -1,2 +1,16 @@
 "category.show_all" = "Show all";
 "category.show_less" = "Show less";
+
+/* Home capsule search bar */
+"home.search.placeholder" = "Search or enter website";
+"home.a11y.settings_button" = "Open Settings";
+"home.a11y.background_button" = "Customize home background";
+
+/* Home background gallery card */
+"home.bgcard.title" = "Home Background";
+"home.bgcard.close" = "Close";
+"home.bgcard.system" = "System";
+"home.bgcard.color" = "Solid Color";
+"home.bgcard.upload" = "Upload Image";
+"home.bgcard.opacity" = "Opacity";
+"home.bgcard.blur" = "Blur";

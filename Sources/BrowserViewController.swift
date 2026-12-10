@@ -4,6 +4,10 @@ import Cocoa
 extension Notification.Name {
     static let pinbarPanelOpacityChanged = Notification.Name("pinbar.panelOpacityChanged")
     static let pinbarPinnedChanged = Notification.Name("pinbar.pinnedChanged")
+    /// 起始页搜索引擎切换（首页胶囊栏与设置窗共用）
+    static let pinbarSearchEngineChanged = Notification.Name("pinbar.searchEngineChanged")
+    /// 起始页背景任何改动（模式/纯色/图片/壁纸/透明度/模糊），统一发此通知
+    static let pinbarHomeBackgroundChanged = Notification.Name("pinbar.homeBackgroundChanged")
 }
 
 /// 浏览器主视图 — 1:1 复刻 MenubarX 结构：
@@ -763,6 +767,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         homeGrid.builtinMenuProvider = { [weak self] in self?.makeBuiltinTileMenu($0) }
         homeGrid.onSelectURL = { [weak self] in self?.openURLFromHome($0) }
         homeGrid.onAddCustom = { [weak self] in self?.showAddCustomSheet() }
+        // 首页胶囊搜索栏：回车复用 load(_:) 完整链路（URL 判定/搜索引擎/自动收首页）
+        homeGrid.onSearchSubmit = { [weak self] in self?.load($0) }
+        homeGrid.onOpenSettings = {
+            SettingsWindowController.shared.showSettings(pane: "appearance")
+        }
         installKeyboardShortcuts()
 
         tabBar.onSelect = { [weak self] in self?.switchTab($0) }

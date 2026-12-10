@@ -44,6 +44,9 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     let homeBackgroundPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     let homeColorWell = NSColorWell()
     var homeImageButtons: [NSButton] = []
+    /// 内置壁纸缩略图条（仅壁纸模式启用），按钮 tag 存壁纸枚举序号
+    var wallpaperButtons: [NSButton] = []
+    var wallpaperRow: NSView?
 
     private var paneCache: [String: NSView] = [:]
     private var aiSettingsController: AISettingsViewController?
@@ -55,6 +58,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     /// 控件接线只做一次（通用/功能两个 pane 都会调 wireSwitches）
     var switchesWired = false
     private var themeObserver: NSObjectProtocol?
+    private var backgroundObserver: NSObjectProtocol?
 
     /// v0.3.1 重构：左侧分类列表 + 右侧滚动内容（macOS 原生 System Settings 风格）
     private static let tabs: [(id: String, title: String, symbol: String, fallback: String)] = [
@@ -86,11 +90,22 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         ) { [weak self] _ in
             self?.sidebarButtons.forEach { $0.view.applyTheme() }
         }
+        // 首页背景卡片改动时实时反向同步下拉项与壁纸选中态（无需重开设置窗）
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarHomeBackgroundChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, self.isWindowLoaded, self.window?.isVisible == true else { return }
+            self.homeBackgroundPopup.selectItem(at: self.homeBackgroundIndex())
+            self.updateHomeBackgroundControls()
+        }
     }
 
     deinit {
         if let themeObserver {
             NotificationCenter.default.removeObserver(themeObserver)
+        }
+        if let backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
         }
     }
 
@@ -310,12 +325,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     private func searchEngineTitle() -> String {
-        switch Preferences.string(.quickSearchEngine) {
-        case "bing": return "Bing"
-        case "duckduckgo": return "DuckDuckGo"
-        case "baidu": return "百度"
-        default: return "Google"
-        }
+        SearchEngine.current.displayName
     }
 
     func uaIndex() -> Int {
@@ -429,9 +439,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     @objc func searchChanged() {
-        let engines = ["google", "bing", "duckduckgo", "baidu"]
+        let engines = SearchEngine.allCases
         guard engines.indices.contains(searchPopup.indexOfSelectedItem) else { return }
-        Preferences.set(engines[searchPopup.indexOfSelectedItem], for: .quickSearchEngine)
+        Preferences.set(engines[searchPopup.indexOfSelectedItem].rawValue, for: .quickSearchEngine)
+        NotificationCenter.default.post(name: .pinbarSearchEngineChanged, object: nil)
     }
 
     @objc func uaChanged() {
@@ -514,12 +525,11 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         DownloadManager.shared.showManager()
     }
 
+    /// 背景下拉项序号：0 系统 / 1 纯色 / 2 图片 / 3 壁纸
+    private static let homeBackgroundModes = ["system", "color", "image", "wallpaper"]
+
     func homeBackgroundIndex() -> Int {
-        switch Preferences.homeBackgroundMode {
-        case "color": return 1
-        case "image": return 2
-        default: return 0
-        }
+        Self.homeBackgroundModes.firstIndex(of: Preferences.homeBackgroundMode) ?? 0
     }
 
     static func homeBackgroundColor() -> NSColor {
@@ -535,16 +545,45 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         let index = homeBackgroundIndex()
         homeColorWell.isEnabled = index == 1
         homeImageButtons.forEach { $0.isEnabled = index == 2 }
+        wallpaperRow?.isHidden = index != 3
+        updateWallpaperSelection()
+    }
+
+    /// 按当前 wallpaperID 刷新缩略图选中边框（选中项 controlAccent 描边）
+    func updateWallpaperSelection() {
+        let selectedID = Preferences.homeWallpaperID
+        for button in wallpaperButtons {
+            guard HomeWallpaper.allCases.indices.contains(button.tag) else { continue }
+            let isSelected = HomeWallpaper.allCases[button.tag].rawValue == selectedID
+            button.layer?.borderWidth = isSelected ? 2 : 0
+        }
     }
 
     private func notifyHomeBackgroundChanged() {
+        // 背景改动统一走专用通知；书签通知保留，确保旧的 configure 刷新监听仍触发
+        NotificationCenter.default.post(name: .pinbarHomeBackgroundChanged, object: nil)
         NotificationCenter.default.post(name: .pinbarBookmarksChanged, object: nil)
     }
 
     @objc func homeBackgroundChanged() {
-        let modes = ["system", "color", "image"]
+        let modes = Self.homeBackgroundModes
         guard modes.indices.contains(homeBackgroundPopup.indexOfSelectedItem) else { return }
-        Preferences.homeBackgroundMode = modes[homeBackgroundPopup.indexOfSelectedItem]
+        let mode = modes[homeBackgroundPopup.indexOfSelectedItem]
+        Preferences.homeBackgroundMode = mode
+        // 首次切到壁纸且尚未选过：默认首张，避免壁纸模式无 wallpaperID 而回退系统
+        if mode == "wallpaper", Preferences.homeWallpaperID == nil {
+            Preferences.homeWallpaperID = HomeWallpaper.allCases.first?.rawValue
+        }
+        updateHomeBackgroundControls()
+        notifyHomeBackgroundChanged()
+    }
+
+    /// 点选某张内置壁纸：写入 wallpaperID 并确保处于壁纸模式
+    @objc func wallpaperPicked(_ sender: NSButton) {
+        guard HomeWallpaper.allCases.indices.contains(sender.tag) else { return }
+        Preferences.homeWallpaperID = HomeWallpaper.allCases[sender.tag].rawValue
+        Preferences.homeBackgroundMode = "wallpaper"
+        homeBackgroundPopup.selectItem(at: homeBackgroundIndex())
         updateHomeBackgroundControls()
         notifyHomeBackgroundChanged()
     }
@@ -559,35 +598,13 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     @objc func chooseHomeBackgroundImage() {
-        guard let window else { return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.beginSheetModal(for: window) { [weak self, weak window] response in
-            guard response == .OK, let url = panel.url, let self, let window else { return }
-            do {
-                let manager = FileManager.default
-                let directory = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                appropriateFor: nil, create: true)
-                    .appendingPathComponent("PinBar", isDirectory: true)
-                try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-                let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension
-                let destination = directory.appendingPathComponent("HomeBackground.\(ext)")
-                if manager.fileExists(atPath: destination.path) {
-                    try manager.removeItem(at: destination)
-                }
-                try manager.copyItem(at: url, to: destination)
-                Preferences.homeBackgroundImagePath = destination.path
-                Preferences.homeBackgroundMode = "image"
-                self.homeBackgroundPopup.selectItem(at: 2)
-                self.updateHomeBackgroundControls()
-                self.notifyHomeBackgroundChanged()
-            } catch {
-                self.presentMessage(error.localizedDescription, in: window)
-            }
-        }
+        // 选图与复制逻辑与首页背景卡片共用 HomeBackgroundStore
+        guard let path = HomeBackgroundStore.chooseAndImportImage() else { return }
+        Preferences.homeBackgroundImagePath = path
+        Preferences.homeBackgroundMode = "image"
+        homeBackgroundPopup.selectItem(at: 2)
+        updateHomeBackgroundControls()
+        notifyHomeBackgroundChanged()
     }
 
     @objc func clearHomeBackgroundImage() {

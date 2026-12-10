@@ -40,6 +40,10 @@ enum Preferences {
         case homeBackgroundMode = "pinbar.homeBackgroundMode"
         case homeBackgroundColor = "pinbar.homeBackgroundColor"
         case homeBackgroundImagePath = "pinbar.homeBackgroundImagePath"
+        // v0.7.0 起始页重设计：壁纸、背景透明度与模糊
+        case homeBackgroundOpacity = "pinbar.homeBackgroundOpacity"
+        case homeBackgroundBlur = "pinbar.homeBackgroundBlur"
+        case homeWallpaperID = "pinbar.homeWallpaperID"
         case privacyProtection = "pinbar.privacyProtection"
         case antiTracking = "pinbar.antiTracking"
         case mobileOptimize = "pinbar.mobileOptimize"
@@ -182,6 +186,30 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.homeBackgroundImagePath.rawValue) }
     }
 
+    /// 起始页背景不透明度（0.3–1.0，未设置时默认 1.0；仅作用背景层，网格不受影响）
+    static var homeBackgroundOpacity: Double {
+        get {
+            guard defaults.object(forKey: Key.homeBackgroundOpacity.rawValue) != nil else { return 1.0 }
+            return min(max(defaults.double(forKey: Key.homeBackgroundOpacity.rawValue), 0.3), 1.0)
+        }
+        set { defaults.set(newValue, forKey: Key.homeBackgroundOpacity.rawValue) }
+    }
+
+    /// 起始页背景高斯模糊半径（0–30，未设置时默认 0；Intel 档运行时再压到 20）
+    static var homeBackgroundBlur: Double {
+        get {
+            guard defaults.object(forKey: Key.homeBackgroundBlur.rawValue) != nil else { return 0 }
+            return min(max(defaults.double(forKey: Key.homeBackgroundBlur.rawValue), 0), 30)
+        }
+        set { defaults.set(newValue, forKey: Key.homeBackgroundBlur.rawValue) }
+    }
+
+    /// 内置代码生成壁纸 ID（HomeWallpaper 枚举 rawValue）；仅 wallpaper 模式生效
+    static var homeWallpaperID: String? {
+        get { defaults.string(forKey: Key.homeWallpaperID.rawValue) }
+        set { defaults.set(newValue, forKey: Key.homeWallpaperID.rawValue) }
+    }
+
     /// 指纹防护 + 跟踪参数清洗。
     /// 默认关闭：开启后 canvas/WebGL 加噪会破坏点选/滑块验证码的设备可信证据链，
     /// 导致服务端风控复核失败、无法登录。仅在用户显式开启时生效。
@@ -207,11 +235,6 @@ enum Preferences {
     // MARK: - 快捷搜索（对标 MenubarX 快捷搜索下拉）
 
     static var searchURLTemplate: String {
-        switch string(.quickSearchEngine) {
-        case "bing": return "https://www.bing.com/search?q="
-        case "duckduckgo": return "https://duckduckgo.com/?q="
-        case "baidu": return "https://www.baidu.com/s?wd="
-        default: return "https://www.google.com/search?q="
-        }
+        SearchEngine.current.template
     }
 }
