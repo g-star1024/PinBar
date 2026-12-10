@@ -60,8 +60,131 @@ final class FaviconTests: XCTestCase {
         image.addRepresentation(rep)
         return image
     }
+
+    // MARK: - 主面板菜单栏图标随浏览页面切换（对标 MenubarX）
+
+    /// 主面板（site == nil、非临时会话）浏览真实网页时显示站点 favicon，
+    /// 回到首页（空 URL）恢复默认图钉。
+    func testMainSessionStatusIconSwitchesWithPageAndResetsOnHome() throws {
+        let host = "pinbar-test-main-\(UUID().uuidString.prefix(8)).example"
+        let pageURL = "https://\(host)/path"
+        let diskURL = try faviconDiskURL(host: host)
+        let favicon = makeImage(width: 64, height: 64)
+        try writePNG(favicon, to: diskURL)
+        defer { try? FileManager.default.removeItem(at: diskURL) }
+
+        let controller = StatusItemController()
+        controller.install()
+        defer { controller.uninstallAndClose() }
+        let button = try XCTUnwrap(controller.statusItemButton)
+
+        // 初始（无页面）：默认图钉，template 图标
+        let initial = try XCTUnwrap(button.image)
+        XCTAssertTrue(initial.isTemplate, "主面板初始图标应为默认图钉 template")
+
+        // 浏览网页（favicon 已在磁盘缓存）：切换为非 template 的站点 favicon
+        controller.simulatePageInfo(url: pageURL, title: "Example")
+        let browsing = try XCTUnwrap(button.image)
+        XCTAssertFalse(browsing.isTemplate, "浏览网页时应显示 favicon 而非图钉")
+        XCTAssertNotEqual(browsing.size, .zero)
+
+        // 回首页（空 URL）：恢复默认图钉
+        controller.simulatePageInfo(url: "", title: "")
+        let home = try XCTUnwrap(button.image)
+        XCTAssertTrue(home.isTemplate, "回首页后应恢复默认图钉 template")
+    }
+
+    /// favicon 尚未缓存时先用字母徽章兜底（非 template），后台抓取完成的通知
+    /// 经 PanelManager 同款 refreshIcon(ifHost:) 命中后刷新为真实 favicon。
+    func testMainSessionFallsBackToMonogramThenRefreshes() throws {
+        let host = "pinbar-test-mono-\(UUID().uuidString.prefix(8)).example"
+        let pageURL = "https://\(host)/"
+        let diskURL = try faviconDiskURL(host: host)
+        defer { try? FileManager.default.removeItem(at: diskURL) }
+
+        let controller = StatusItemController()
+        controller.install()
+        defer { controller.uninstallAndClose() }
+        let button = try XCTUnwrap(controller.statusItemButton)
+
+        // 无缓存：字母徽章兜底（isTemplate == false），且触发后台 warm
+        controller.simulatePageInfo(url: pageURL, title: "Acme")
+        let monogram = try XCTUnwrap(button.image)
+        XCTAssertFalse(monogram.isTemplate, "未命中 favicon 时应显示字母徽章而非图钉")
+
+        // favicon 抓取落盘后，模拟 PanelManager 的 host 通知刷新
+        try writePNG(makeImage(width: 64, height: 64), to: diskURL)
+        controller.refreshIcon(ifHost: host)
+        let refreshed = try XCTUnwrap(button.image)
+        XCTAssertFalse(refreshed.isTemplate)
+    }
+
+    // MARK: 测试辅助
+
+    /// 首页纯色背景下箭头代表色取该纯色；系统默认毛玻璃背景返回 nil（由浏览器侧采样）。
+    func testPopoverArrowColorFollowsHomeBackground() {
+        let defaults = UserDefaults.standard
+        let modeKey = Preferences.Key.homeBackgroundMode.rawValue
+        let colorKey = Preferences.Key.homeBackgroundColor.rawValue
+        let savedMode = defaults.string(forKey: modeKey)
+        let savedColor = defaults.string(forKey: colorKey)
+        defer {
+            if let savedMode { defaults.set(savedMode, forKey: modeKey) } else { defaults.removeObject(forKey: modeKey) }
+            if let savedColor { defaults.set(savedColor, forKey: colorKey) } else { defaults.removeObject(forKey: colorKey) }
+        }
+
+        let grid = HomeGridView(frame: NSRect(x: 0, y: 0, width: 420, height: 540))
+
+        // 系统默认背景：无自定义背景，箭头代表色为 nil（由浏览器侧实时采样毛玻璃合成色）
+        Preferences.homeBackgroundMode = "system"
+        grid.configure()
+        XCTAssertNil(grid.popoverArrowColor, "默认毛玻璃背景由调用方采样，此处应返回 nil")
+
+        // 纯色背景：箭头代表色即该纯色
+        Preferences.homeBackgroundMode = "color"
+        Preferences.homeBackgroundColorHex = "#1E66F5"
+        grid.configure()
+        let arrow = grid.popoverArrowColor
+        let srgb = arrow?.usingColorSpace(.sRGB)
+        XCTAssertNotNil(arrow, "自定义纯色背景下箭头必须染色")
+        XCTAssertEqual(srgb?.redComponent ?? 0, 0x1E / 255.0, accuracy: 0.02)
+        XCTAssertEqual(srgb?.greenComponent ?? 0, 0x66 / 255.0, accuracy: 0.02)
+        XCTAssertEqual(srgb?.blueComponent ?? 0, 0xF5 / 255.0, accuracy: 0.02)
+
+        // 复位
+        Preferences.homeBackgroundMode = "system"
+    }
+
+    private func faviconDiskURL(host: String) throws -> URL {
+        let base = try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true)
+        let dir = base.appendingPathComponent("PinBar/favicons-v3", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let safe = host.replacingOccurrences(
+            of: "[^A-Za-z0-9._-]", with: "_", options: .regularExpression)
+        return dir.appendingPathComponent(safe + ".png")
+    }
+
+    private func writePNG(_ image: NSImage, to url: URL) throws {
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else {
+            throw NSError(domain: "FaviconTests", code: 1)
+        }
+        try png.write(to: url, options: .atomic)
+    }
 }
 
 private extension Array where Element == URL {
     var absoluteStrings: [String] { map(\.absoluteString) }
+}
+
+/// 测试专用入口：驱动页面信息回调，不改动生产代码可见性。
+extension StatusItemController {
+    func simulatePageInfo(url: String, title: String) {
+        updatePageInfo(url: url, title: title)
+    }
 }

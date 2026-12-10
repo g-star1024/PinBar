@@ -92,6 +92,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var themeObserver: NSObjectProtocol?
     private var bookmarkObserver: NSObjectProtocol?
     private var tabSessionObserver: NSObjectProtocol?
+    private var homeBackgroundObserver: NSObjectProtocol?
     private var sizeToastHideTask: DispatchWorkItem?
 
     /// 自动销毁（对标 MenubarX Auto Destroy Page）：闲置页面卸载释放内存
@@ -110,12 +111,20 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var webViewGeneration = 0
     private var pendingAdRulesReload = false
     private var didReloadAfterAdRules = false
-    /// 主帧 JS 检测器回传的验证状态。站点同源托管挑战（Cloudflare interstitial）
-    /// 主帧 URL 仍是站点本身，原生 isChallengeURL 识别不到，必须靠该信号。
-    private var mainFrameChallengeActive = false
     private var mainFrameNavigation: WKNavigation?
     private var webViewRebuildWorkItem: DispatchWorkItem?
     private var pendingTabSessionImport = false
+
+    // MARK: 网络抖动自动重试
+    //
+    // 背景：经不稳定代理（如机房 IP 节点）访问时，TLS 握手可能被对端重置，
+    // WKWebView 主帧导航直接失败。同一直连下每次握手相互独立，有界重试可把约 50%
+    // 的单次成功率提升到近乎必成，且不改动任何浏览器指纹。
+    /// 主帧导航失败后的自动重试计数（成功加载或发起新导航时清零）。
+    private var networkRetryCount = 0
+    /// 待执行的自动重试任务，便于在新导航/重建 WebView 时取消。
+    private var autoRetryWorkItem: DispatchWorkItem?
+    private let maxNetworkRetries = 3
 
     private struct MainFrameNavigationContext {
         let tabID: UUID
@@ -159,11 +168,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let payload = message.body as? [String: Any] ?? [:]
         if payload["type"] as? String == "interaction-state" {
             handleInteractionStateMessage(payload)
-            return
-        }
-        // 主帧验证检测器回传：用于识别站点同源托管挑战，抑制广告规则就绪后的自动补刷。
-        if payload["type"] as? String == "challenge-state", message.frameInfo.isMainFrame {
-            mainFrameChallengeActive = (payload["active"] as? Bool) ?? false
             return
         }
         if payload["type"] as? String == "script-error",
@@ -344,6 +348,13 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         ) { [weak self] _ in
             self?.reloadTabsAfterBackupImport()
         }
+        homeBackgroundObserver = NotificationCenter.default.addObserver(
+            forName: .pinbarHomeBackgroundChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            // 首页已显示时背景被改（首页卡片/设置），同步刷新 Popover 箭头底色。
+            guard let self, self.homeGridVisible else { return }
+            self.updateToolbarAppearance()
+        }
         adblockStoreObserver = NotificationCenter.default.addObserver(
             forName: .adblockStoreDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -383,9 +394,15 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         chatOverlay.syncFloatingVisibility()
         // 同步脚本管理工具栏按钮的显示偏好。
         toolbar.scriptButton.isHidden = !Preferences.scriptToolbarButtonEnabled
-        // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置。
+        // NSPopover 每次显示都会重建承载箭头的 NSPanel，窗口 backgroundColor 回退系统默认，
+        // 必须在重新关联窗口后再染一次首页背景色，否则自定义背景下箭头尖端残留黑色。
+        updateToolbarAppearance()
+        // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置；
+        // 箭头面板在动画后才并入主 panel，延迟补一次染色兜住时序。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.applyPanelOpacity()
+            guard let self else { return }
+            self.applyPanelOpacity()
+            self.syncPopoverArrowColor()
         }
     }
 
@@ -456,6 +473,109 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.layer?.borderWidth = 0.5
         sizeToast.layer?.borderColor = NSColor.separatorColor
             .resolvedCGColor(for: sizeToast.effectiveAppearance)
+        syncPopoverArrowColor()
+    }
+
+    /// NSPopover 指示箭头不在 contentView 子树内，而由 popover 窗口 frame 层下一个
+    /// 铺满整窗的形状填充 CALayer（圆角矩形 + 箭头同一层）绘制。window.backgroundColor
+    /// 只能染内容矩形、够不到箭头尖端，因此首页自定义背景时额外重染该形状层，让箭头与
+    /// 内容区同色；其余场景写回记录的原始色恢复系统默认。detach 独立窗口无箭头，不处理。
+    private var shapeTintOriginal: (layer: CALayer, color: CGColor?)?
+
+    private func syncPopoverArrowColor() {
+        guard let window = view.window, !isDetached else { return }
+        // 自定义背景取其代表色；默认毛玻璃背景实时采样 homeGrid 顶部的真实合成色，
+        // 因为毛玻璃随桌面壁纸动态变化，任何固定系统语义色都无法精确匹配（实测偏差明显）。
+        let arrowColor: NSColor?
+        if let custom = homeGrid.popoverArrowColor {
+            arrowColor = custom
+        } else if homeGridVisible {
+            arrowColor = sampledHomeGlassColor(in: window) ?? .windowBackgroundColor
+        } else {
+            arrowColor = nil
+        }
+        window.backgroundColor = arrowColor ?? .windowBackgroundColor
+        // 动态系统色必须按 homeGrid 当前外观解析，否则 .cgColor 会固化为某一固定外观的颜色。
+        let resolved = arrowColor?.resolvedCGColor(for: homeGrid.effectiveAppearance)
+        applyPopoverShapeColor(resolved, in: window)
+    }
+
+    /// 采样首页面板顶部毛玻璃的真实合成色，作为 popover 箭头填充。
+    /// 直接对已上屏的 homeGrid 做 cacheDisplay，读取其 `.windowBackground` 材质与桌面
+    /// backdrop 合成后的有效颜色，无需屏幕录制权限；取顶部无控件窄条多点平均。
+    /// cacheDisplay 在个别时机可能只拿到透明色，此时返回 nil 由调用方降级为语义色。
+    private func sampledHomeGlassColor(in window: NSWindow) -> NSColor? {
+        let bounds = homeGrid.bounds
+        guard bounds.width > 40, bounds.height > 80 else { return nil }
+        let sampleHeight = min(bounds.height * 0.12, 40)
+        // 坐标系翻转：NSView 左下原点 → bitmap 左上原点，取顶部 sampleHeight 高的整条窄带。
+        let sampleRect = NSRect(x: 0, y: bounds.maxY - sampleHeight,
+                                width: bounds.width, height: sampleHeight)
+        guard let rep = homeGrid.bitmapImageRepForCachingDisplay(in: sampleRect) else { return nil }
+        homeGrid.cacheDisplay(in: sampleRect, to: rep)
+        guard let cg = rep.cgImage else { return nil }
+
+        let width = cg.width
+        let height = cg.height
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(data: &pixels, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: bytesPerRow,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return nil
+        }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        var count: CGFloat = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let alpha = CGFloat(pixels[i + 3]) / 255
+            // 跳过全透明像素（cacheDisplay 未合成 backdrop 的位置），避免拉低结果。
+            guard alpha > 0.5 else { continue }
+            r += CGFloat(pixels[i]); g += CGFloat(pixels[i + 1]); b += CGFloat(pixels[i + 2]); a += alpha
+            count += 1
+        }
+        guard count > 4 else { return nil }
+        return NSColor(srgbRed: r / count / 255, green: g / count / 255,
+                       blue: b / count / 255, alpha: 1)
+    }
+
+    private func applyPopoverShapeColor(_ cgColor: CGColor?, in window: NSWindow) {
+        guard let rootLayer = window.contentView?.layer?.superlayer,
+              let target = Self.popoverShapeFillLayer(in: rootLayer) else {
+            shapeTintOriginal = nil
+            return
+        }
+        if let cgColor {
+            // 首次染这一层时记录系统原始填充色，恢复默认时写回。
+            if shapeTintOriginal?.layer !== target {
+                shapeTintOriginal = (target, target.backgroundColor)
+            }
+            target.backgroundColor = cgColor
+        } else if shapeTintOriginal?.layer === target {
+            target.backgroundColor = shapeTintOriginal?.color
+            shapeTintOriginal = nil
+        }
+    }
+
+    /// 在 popover 窗口根 layer 子树中定位承载整体形状（含箭头）的填充层：
+    /// 排除 Backing/Backdrop/Chameleon 等系统材质层，取第一个铺满整窗且有填充色的普通层。
+    private static func popoverShapeFillLayer(in root: CALayer) -> CALayer? {
+        func isSystemChrome(_ layer: CALayer) -> Bool {
+            let name = String(describing: type(of: layer))
+            return name.contains("BackingLayer") || name.contains("Backdrop") || name.contains("Chameleon")
+        }
+        var found: CALayer?
+        func scan(_ layer: CALayer) {
+            guard found == nil else { return }
+            if !isSystemChrome(layer), layer.backgroundColor != nil, layer.frame == root.bounds {
+                found = layer
+                return
+            }
+            for sub in layer.sublayers ?? [] { scan(sub) }
+        }
+        scan(root)
+        return found
     }
 
     deinit {
@@ -464,6 +584,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         canGoBackObservation?.invalidate()
         canGoForwardObservation?.invalidate()
         autoReloadTimer?.invalidate()
+        autoRetryWorkItem?.cancel()
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
         }
@@ -478,6 +599,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         if let tabSessionObserver {
             NotificationCenter.default.removeObserver(tabSessionObserver)
+        }
+        if let homeBackgroundObserver {
+            NotificationCenter.default.removeObserver(homeBackgroundObserver)
         }
         if let adblockStoreObserver {
             NotificationCenter.default.removeObserver(adblockStoreObserver)
@@ -500,7 +624,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let generation = webViewGeneration
         pendingAdRulesReload = false
         didReloadAfterAdRules = false
-        mainFrameChallengeActive = false
         mainFrameNavigation = nil
         interactionTokens.removeAll()
         activeInteractionTokens.removeAll()
@@ -520,11 +643,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // 脚本桥：页面 → App（脚本错误上报等）。Weak 盒子断开 controller→self 的保留环
         config.userContentController.add(WeakScriptMessageHandler(target: self),
                                          name: ScriptStore.bridgeName)
-        // 机器人验证检测器：必须最早注入，主帧与子帧都要。它只识别验证上下文、
-        // 不修改任何浏览器特征；其余增强脚本在验证页据此主动停手，避免污染指纹证据链。
-        config.userContentController.addUserScript(WKUserScript(
-            source: BotChallengeBypass.detector,
-            injectionTime: .atDocumentStart, forMainFrameOnly: false))
         config.userContentController.addUserScript(WKUserScript(
             source: TweakJS.interactionState,
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -656,14 +774,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func reloadOnceAfterAdRulesIfPossible(for webView: WKWebView) {
-        // 验证/风控页面（Cloudflare Turnstile、各类验证码）禁止自动补刷：
-        // 挑战进行中 reload 会重置证据链，页面会永久停在“正在验证…”。
-        // 放弃本轮补刷（didReloadAfterAdRules 不置位），下次普通导航仍可正常补刷。
-        // 两类信号取或：URL 命中第三方验证域/路径，或 JS 检测器识别到主帧托管挑战。
-        if BotChallengeBypass.isChallengeURL(webView.url) || mainFrameChallengeActive {
-            didReloadAfterAdRules = false
-            return
-        }
         guard !didReloadAfterAdRules,
               Self.validAdblockHTTPURL(webView.url) != nil else { return }
         didReloadAfterAdRules = true
@@ -687,6 +797,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private func rebuildWebViewNow(targetURL: String? = nil) {
         webViewRebuildWorkItem?.cancel()
         webViewRebuildWorkItem = nil
+        resetAutoRetryState()
 
         var forcedURL = targetURL
         if pendingTabSessionImport {
@@ -1514,6 +1625,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         toolbar.syncURL("")
         showHomeGrid()
+        // 通知状态栏恢复默认图钉图标（主面板浏览网站时图标已切换为该站 favicon）。
+        onPageInfoChange?("", "")
         updateTabBarUI()
         saveTabs()
     }
@@ -1692,6 +1805,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let target = URL(string: cleaned) ?? url
         guard let context = beginMainFrameNavigation() else { return }
         webView.stopLoading()
+        resetAutoRetryState()
         failedRequestURL = nil
         pendingRequestURL = target
         showingErrorPage = false
@@ -1799,6 +1913,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         DispatchQueue.main.async { [weak self] in
             guard let self, self.homeGridVisible else { return }
             self.homeGrid.scrollToTop()
+            // 窗口此刻才稳定关联到 popover，补一次箭头底色同步。
+            self.syncPopoverArrowColor()
         }
         // 减弱动态效果：首页遮罩瞬时显示，不做淡入。
         if Motion.reduceMotion {
@@ -1960,9 +2076,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         trackMainFrameNavigation(navigation, context: context)
         mainFrameNavigation = navigation
-        // 新一轮导航先清掉上一页的验证状态，新页面的检测器会在 document-start
-        // 重新回传；若仍是挑战页会再次置 true，持续抑制自动补刷。
-        mainFrameChallengeActive = false
         if pendingRequestURL == nil,
            let url = webView.url,
            let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) {
@@ -2013,6 +2126,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         showingErrorPage = false
         failedRequestURL = nil
         pendingRequestURL = nil
+        networkRetryCount = 0
         updateToolbarState()
         syncLocationState()
         if tabs.indices.contains(currentTabIndex) {
@@ -2073,7 +2187,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         showErrorPageIfNeeded(error)
     }
 
-    /// 加载失败 → 双语错误兜底页（对标 MenubarX ErrorPage.html）
+    /// 加载失败 → 优先对瞬时网络错误做有界自动重试，重试用尽再展示双语错误兜底页。
     private func showErrorPageIfNeeded(_ error: Error) {
         let nsError = error as NSError
         let isCancellation = nsError.code == NSURLErrorCancelled ||
@@ -2084,6 +2198,13 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         guard let failingURL = errorURL ?? pendingRequestURL ?? webView.url,
               let scheme = failingURL.scheme?.lowercased(),
               ["http", "https"].contains(scheme) else { return }
+
+        if Self.retryableNetworkErrorCodes.contains(nsError.code),
+           networkRetryCount < maxNetworkRetries {
+            scheduleNetworkRetry(url: failingURL)
+            return
+        }
+
         let url = failingURL.absoluteString
         failedRequestURL = failingURL
         pendingRequestURL = failingURL
@@ -2093,6 +2214,42 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             let navigation = webView.loadHTMLString(errorPageHTML(url: url), baseURL: nil)
             trackMainFrameNavigation(navigation, context: context)
         }
+    }
+
+    /// 可安全自动重试的瞬时网络错误：断连、超时、TLS 握手失败等；
+    /// 不含证书错误、不受信任的主机等需要用户决策的情况。
+    private static let retryableNetworkErrorCodes: Set<Int> = [
+        NSURLErrorTimedOut,
+        NSURLErrorCannotFindHost,
+        NSURLErrorCannotConnectToHost,
+        NSURLErrorNetworkConnectionLost,
+        NSURLErrorNotConnectedToInternet,
+        NSURLErrorSecureConnectionFailed,
+        NSURLErrorCannotLoadFromNetwork,
+        NSURLErrorDataNotAllowed
+    ]
+
+    /// 指数退避（约 1s / 2s / 4s）后从原始 URL 重新发起主帧导航。
+    private func scheduleNetworkRetry(url: URL) {
+        networkRetryCount += 1
+        let attempt = networkRetryCount
+        let delay = pow(2.0, Double(attempt - 1))
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // 期间用户已手动导航或离开首页态则放弃这次自动重试。
+            guard !self.homeGridVisible else { return }
+            self.load(url)
+        }
+        autoRetryWorkItem?.cancel()
+        autoRetryWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// 取消所有自动重试，并把计数归零（发起新导航 / 重建 WebView 时调用）。
+    private func resetAutoRetryState() {
+        autoRetryWorkItem?.cancel()
+        autoRetryWorkItem = nil
+        networkRetryCount = 0
     }
 
     func webView(_ webView: WKWebView,

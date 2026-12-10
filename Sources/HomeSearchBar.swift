@@ -60,7 +60,7 @@ enum SearchEngine: String, CaseIterable {
 
 /// 胶囊形搜索/地址栏：圆形引擎徽章 + 无边框输入框 + 壁纸入口 + 设置齿轮。
 /// 回车只回传文本，由宿主复用既有 load(_:) 链路，组件自身不发请求。
-final class HomeSearchBar: NSVisualEffectView, NSTextFieldDelegate {
+final class HomeSearchBar: NSView, NSTextFieldDelegate {
 
     /// 回车提交搜索词或 URL
     var onSearchSubmit: ((String) -> Void)?
@@ -77,16 +77,18 @@ final class HomeSearchBar: NSVisualEffectView, NSTextFieldDelegate {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        material = Glass.popover
-        blendingMode = .withinWindow
-        state = .active
+        // 用普通 NSView 承载半透明实色卡片，半透明下父级 HomeGridView 毛玻璃透出，
+        // 形成磨砂胶囊观感，同时规避嵌套 NSVisualEffectView 在自定义壁纸上对比不足。
         wantsLayer = true
-        layer?.cornerRadius = Radius.badge
+        // 胶囊圆角取栏高一半。切勿用 Radius.badge(999)：配合 .continuous 时超大圆角会令
+        // CoreAnimation 连续路径退化，导致整个 layer（背景与子内容）都不绘制。
+        layer?.cornerRadius = Metrics.homeSearchHeight / 2
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
         layer?.masksToBounds = true
         buildSubviews()
+        // 初始为浅色内容模式之外的常规卡片外观，applyContentStyle 会按壁纸深浅再校正
+        applyCardChrome(lightContent: false)
         refreshEngineIcon()
         NotificationCenter.default.addObserver(
             self, selector: #selector(engineChanged),
@@ -255,11 +257,29 @@ final class HomeSearchBar: NSVisualEffectView, NSTextFieldDelegate {
 
     /// 壁纸浅/深文字模式：调整输入框与图标色调（材质背景本身不变）
     func applyContentStyle(lightContent: Bool) {
+        applyCardChrome(lightContent: lightContent)
         textField.textColor = lightContent ? NSColor.white.withAlphaComponent(0.92) : .labelColor
         let tint: NSColor = lightContent
             ? NSColor.white.withAlphaComponent(0.72)
             : .secondaryLabelColor
         wallpaperButton.contentTintColor = tint
         settingsButton.contentTintColor = tint
+    }
+
+    /// 卡片化磨砂外观：半透明实色底 + 明确描边，保证深/浅壁纸下胶囊栏都清晰可辨。
+    /// 本视图是普通 NSView，其 layer 底色可正常合成；半透明下父级毛玻璃透出形成磨砂感。
+    private func applyCardChrome(lightContent: Bool) {
+        guard let layer else { return }
+        if lightContent {
+            // 深壁纸：偏白半透明底 + 亮边，形成浅色磨砂卡片轮廓
+            layer.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
+            layer.borderColor = NSColor.white.withAlphaComponent(0.28).cgColor
+        } else {
+            // 浅壁纸 / 无壁纸：语义控制底色半透明 + 常规分隔描边
+            layer.backgroundColor = NSColor.controlBackgroundColor
+                .withAlphaComponent(0.6)
+                .resolvedCGColor(for: effectiveAppearance)
+            layer.borderColor = NSColor.separatorColor.withAlphaComponent(0.5).cgColor
+        }
     }
 }

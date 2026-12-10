@@ -188,8 +188,6 @@ enum TweakJS {
     static let locationOverride = """
     (() => {
       if (!navigator.geolocation) return;
-      // 机器人验证页不伪造地理位置：固定坐标与 IP 地理信息矛盾会被风控判负。
-      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
       let nextWatchID = 0;
       const activeWatches = new Set();
       const position = () => ({
@@ -239,8 +237,6 @@ enum TweakJS {
     /// 因此用 MutationObserver 给后续新增媒体节点补还原滤镜。
     static let darkModeFilter = """
     (() => {
-      // 机器人验证页不做反色：给 canvas/iframe 加滤镜会破坏挑战渲染与特征采集。
-      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
       if (window.__pinbarDarkModeInstalled) return;
       window.__pinbarDarkModeInstalled = true;
       const MEDIA = 'img, video, picture, canvas, svg, iframe';
@@ -346,7 +342,9 @@ enum TweakJS {
     static let mobileFit = """
     (() => {
       if (window.__pinbarMobileFit) return; window.__pinbarMobileFit = true;
-      const mobileUA = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+      // UA 判定放在 update() 内实时读取，而非 document-start 一次性求值：
+      // customUserAgent 在 document-start 极早期可能尚未反映到 navigator.userAgent，
+      // 一次性缓存会读到原生 macOS UA，使移动档位下适配样式被永久禁用。
       const narrowQuery = matchMedia('(max-width: 639px)');
       const style = document.createElement('style');
       style.textContent = `
@@ -356,7 +354,10 @@ enum TweakJS {
         body { -webkit-text-size-adjust: 100% !important; }
       `;
       (document.head || document.documentElement).appendChild(style);
-      const update = () => { style.disabled = !(mobileUA || narrowQuery.matches); };
+      const update = () => {
+        const mobileUA = /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+        style.disabled = !(mobileUA || narrowQuery.matches);
+      };
       narrowQuery.addEventListener('change', update);
       document.addEventListener('DOMContentLoaded', update, { once: true });
       update();
@@ -430,15 +431,18 @@ enum TweakJS {
     ///    普通属性，不使用真实 Touch/TouchEvent 构造器（构造器本身也是真机指纹）。
     /// ③ ontouch* 四件套仅在 undefined 时置 null，挂在 window 与 documentElement。
     /// ④ 监听挂 window 捕获阶段；mousedown 额外派发 tap；shiftKey 模拟双指。
-    /// ⑤ 验证上下文（含 document-start 后才渲染的自托管验证码）整体不启动，
-    ///    页面保持真实 macOS 鼠标事件链，与其他桌面浏览器一致。
+    /// ⑤ 对齐 MenubarX：不含任何运行时验证页守卫，是否注入完全由原生侧按有效
+    ///    UA 决定，注入后无条件启动，保持与 MenubarX 触摸模拟器同款行为。
     static let mobileTouch = """
     (() => {
       if (window.__pinbarMobileTouch) return;
-      if (!/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent)) return;
-      // 机器人验证页不伪造任何触摸能力，也不派发合成 touch：
-      // 保持真实 macOS 环境特征，避免 Cloudflare/Turnstile/自托管点选验证判负。
-      if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
+      // 是否注入本脚本已由原生侧按用户选择的有效 UA 决定（仅移动 UA 才会挂载，
+      // 见 BrowserViewController 配置构建处的 mobileUA 判断）。这里**不能**再用
+      // document-start 时刻的 navigator.userAgent 做运行时 UA 判定：WKWebView 的
+      // customUserAgent 在用户脚本执行的 document-start 极早期可能尚未反映到
+      // navigator.userAgent（此时读到的是原生 macOS UA），会让触摸桥在移动档位下
+      // 被误判为桌面而提前退出，导致站点自托管点选验证码无法点选。MenubarX 原版
+      // 触摸模拟器同样不含任何 UA 守卫，只靠原生侧控制注入。
       window.__pinbarMobileTouch = true;
 
       let isMultiTouch = false;

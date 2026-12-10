@@ -47,6 +47,9 @@ enum HomeWallpaper: String, CaseIterable {
         }
     }
 
+    /// Popover 箭头代表色：取线性渐变顶部色 primary（箭头正位于面板顶端）。
+    var arrowColor: NSColor { primary }
+
     /// 线性渐变角度（度，0 = 水平向右，90 = 竖直向上）
     fileprivate var angle: CGFloat {
         switch self {
@@ -158,5 +161,58 @@ enum HomeBackgroundStore {
         } catch {
             return nil
         }
+    }
+}
+
+// MARK: - 图片顶部平均色（用于同步 Popover 箭头颜色）
+
+extension NSImage {
+
+    /// 取图片顶部窄条的平均色。先压到小位图再采样，避免对全分辨率逐像素遍历。
+    var topAverageColor: NSColor? {
+        let sampleWidth = 24
+        let sampleHeight = 8
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: sampleWidth,
+            pixelsHigh: sampleHeight,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: sampleWidth * 4,
+            bitsPerPixel: 32
+        ) else { return nil }
+
+        rep.size = NSSize(width: sampleWidth, height: sampleHeight)
+        NSGraphicsContext.saveGraphicsState()
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            NSGraphicsContext.restoreGraphicsState()
+            return nil
+        }
+        NSGraphicsContext.current = context
+        context.cgContext.setFillColor(NSColor.black.cgColor)
+        context.cgContext.fill(CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+        // 小位图原点在左下，先翻转再按整幅绘制，使采样行对应图片顶部。
+        context.cgContext.translateBy(x: 0, y: CGFloat(sampleHeight))
+        context.cgContext.scaleBy(x: 1, y: -1)
+        draw(in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        for x in 0..<sampleWidth {
+            // y 取最顶两行，对应图片最上端（箭头所处位置）。
+            for y in (sampleHeight - 2)..<sampleHeight {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                r += c.redComponent
+                g += c.greenComponent
+                b += c.blueComponent
+            }
+        }
+        let count = CGFloat(sampleWidth * 2)
+        guard count > 0 else { return nil }
+        return NSColor(srgbRed: r / count, green: g / count, blue: b / count, alpha: 1)
     }
 }

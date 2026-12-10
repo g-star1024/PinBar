@@ -64,6 +64,9 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     var isMainSession: Bool { site == nil && temporaryID == nil }
     var isTemporarySession: Bool { temporaryID != nil }
 
+    /// 状态栏按钮（测试用于断言图标切换）
+    var statusItemButton: NSStatusBarButton? { statusItem?.button }
+
     var notificationPanelID: String {
         if let site { return "site.\(site.id.uuidString)" }
         if let temporaryID { return "temporary.\(temporaryID.uuidString)" }
@@ -131,12 +134,12 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
         checkNotchCoverage()
         applyHoverPreference()
-        // 主题切换 → 重绘菜单栏主图标（accent 实色随深浅外观变化）
+        // 主题切换 → 重绘菜单栏图标：浏览态重新着色 monogram/favicon，首页恢复图钉
         themeObserver = NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self, self.isMainSession, let btn = self.statusItem.button else { return }
-            btn.image = MenuBarIcon.statusItemImage()
+            guard let self, self.isMainSession else { return }
+            self.refreshIcon()
         }
         bookmarkObserver = NotificationCenter.default.addObserver(
             forName: .pinbarBookmarksChanged, object: nil, queue: .main
@@ -206,7 +209,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         let url: String
         if let site {
             url = site.url
-        } else if isTemporarySession, let displayURL {
+        } else if let displayURL {
+            // 临时会话与主面板浏览态都按当前展示 URL 的 host 命中。
             url = displayURL
         } else {
             return
@@ -215,17 +219,28 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         refreshIcon()
     }
 
+    /// 重置为菜单栏默认图钉图标（主面板回首页时调用）
+    func resetDefaultIcon() {
+        guard isMainSession, let btn = statusItem.button else { return }
+        btn.image = MenuBarIcon.statusItemImage()
+        btn.toolTip = "PinBar"
+    }
+
     func refreshIcon() {
         if let site {
             let current = BookmarkManager.shared.bookmark(id: site.id) ?? site
             statusItem.button?.image = IconGenerator.statusIcon(for: current, badge: badgeCount)
-        } else if isTemporarySession, let displayURL {
+        } else if let displayURL, FaviconCache.host(of: displayURL) != nil {
+            // 主面板/临时会话浏览真实网页：favicon 命中用真图标，否则字母徽章兜底并后台抓取。
             statusItem.button?.image = IconGenerator.statusIcon(
                 url: displayURL, title: displayTitle ?? displayURL)
+        } else if isMainSession {
+            // 主面板在首页（无有效 host）：恢复默认图钉。
+            resetDefaultIcon()
         }
     }
 
-    private func updatePageInfo(url: String, title: String) {
+    func updatePageInfo(url: String, title: String) {
         displayURL = url
         displayTitle = title.isEmpty ? url : title
         if site != nil {
@@ -236,7 +251,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             }
             return
         }
-        guard isTemporarySession else { return }
+        // 主面板与临时会话：URL 带有效 host → 站点 favicon/字母徽章；空 URL（回首页）→ 默认图钉。
         statusItem.button?.toolTip = displayTitle
         detachWindow?.title = displayTitle ?? "PinBar"
         refreshIcon()
