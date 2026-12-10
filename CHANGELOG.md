@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.1 — 2026-12-11
+
+### 修复 / Fixed
+- 修复起始页 Popover 指示箭头出现两种颜色（箭头三角与下方浅灰白横带分界）的问题：popover 窗口 frame 层实际由两个铺满整窗的形状填充 CALayer 共同绘制（半透明箭头形状层 + 不透明圆角底板层），此前只重染了第一个，第二个仍保留系统默认浅色。现统一收集并同步重染全部匹配的形状填充层，网页态恢复时也逐层写回原始色，箭头与面板整体同色、分界消失。
+- Fixed the Popover arrow showing two different colors (the arrow triangle against a light gray-white band beneath it): the popover window-frame chrome is in fact painted by two full-bounds shape-fill layers (a translucent arrow shape layer and an opaque rounded backing layer), but only the first was being re-tinted while the second kept the system default light fill. All matching shape-fill layers are now collected and re-tinted together, and each layer's original color is restored when returning to a webpage, so the arrow and the panel share one seamless color with no visible seam.
+- 修复起始页搜索框引擎圆形徽章上叠着「按钮」文字的问题：`NSButton()` 默认标题在中文系统下会本地化为「按钮」，与自绘引擎徽章重叠。现显式清空引擎按钮与两个图标按钮的标题并固定图片位置，只显示徽章 / SF Symbol。
+- Fixed the start-page search bar showing a localized "按钮" (Button) title overlaid on the engine monogram badge: a bare `NSButton()` gets a localized default title on Chinese systems. The engine button and both icon buttons now have their titles cleared and explicit image positions, so only the badge / SF Symbol is shown.
+
 ## v0.9.0 — 2026-12-10
 
 ### 新功能 / What's New

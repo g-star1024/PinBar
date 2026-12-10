@@ -135,6 +135,9 @@ final class HomeSearchBar: NSView, NSTextFieldDelegate {
     }
 
     private func configureEngineButton() {
+        // NSButton() 默认标题为本地化的「按钮」，会与自绘圆形徽章叠字，必须清空。
+        engineButton.title = ""
+        engineButton.imagePosition = .noImage
         engineButton.isBordered = false
         engineButton.translatesAutoresizingMaskIntoConstraints = false
         engineButton.target = self
@@ -157,6 +160,9 @@ final class HomeSearchBar: NSView, NSTextFieldDelegate {
 
     private func configureIconButton(_ button: NSButton, symbol: String,
                                      action: Selector, a11yKey: String) {
+        // 清空 NSButton 默认标题（中文系统为「按钮」），仅保留 SF Symbol 图标。
+        button.title = ""
+        button.imagePosition = .imageOnly
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: LT("Home", a11yKey))?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
         button.contentTintColor = .secondaryLabelColor

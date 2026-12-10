@@ -476,11 +476,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         syncPopoverArrowColor()
     }
 
-    /// NSPopover 指示箭头不在 contentView 子树内，而由 popover 窗口 frame 层下一个
-    /// 铺满整窗的形状填充 CALayer（圆角矩形 + 箭头同一层）绘制。window.backgroundColor
-    /// 只能染内容矩形、够不到箭头尖端，因此首页自定义背景时额外重染该形状层，让箭头与
-    /// 内容区同色；其余场景写回记录的原始色恢复系统默认。detach 独立窗口无箭头，不处理。
-    private var shapeTintOriginal: (layer: CALayer, color: CGColor?)?
+    /// NSPopover 指示箭头不在 contentView 子树内，而由 popover 窗口 frame 层下两个
+    /// 铺满整窗的形状填充 CALayer（箭头形状层 + 圆角底板层，圆角矩形与箭头同形状）共同
+    /// 绘制。window.backgroundColor 只能染内容矩形、够不到箭头尖端，因此首页自定义背景时
+    /// 额外重染这两个形状层，让箭头与内容区同色；只染其中一层会出现箭头与下方横带两色分界。
+    /// 其余场景写回记录的原始色恢复系统默认。detach 独立窗口无箭头，不处理。
+    private var shapeTintOriginals: [(layer: CALayer, color: CGColor?)] = []
 
     private func syncPopoverArrowColor() {
         guard let window = view.window, !isDetached else { return }
@@ -541,36 +542,43 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func applyPopoverShapeColor(_ cgColor: CGColor?, in window: NSWindow) {
-        guard let rootLayer = window.contentView?.layer?.superlayer,
-              let target = Self.popoverShapeFillLayer(in: rootLayer) else {
-            shapeTintOriginal = nil
+        guard let rootLayer = window.contentView?.layer?.superlayer else {
+            shapeTintOriginals.removeAll()
+            return
+        }
+        let targets = Self.popoverChromeFillLayers(in: rootLayer)
+        guard !targets.isEmpty else {
+            shapeTintOriginals.removeAll()
             return
         }
         if let cgColor {
-            // 首次染这一层时记录系统原始填充色，恢复默认时写回。
-            if shapeTintOriginal?.layer !== target {
-                shapeTintOriginal = (target, target.backgroundColor)
+            // 首次染这些层时记录系统原始填充色，恢复默认时逐层写回。
+            for target in targets where !shapeTintOriginals.contains(where: { $0.layer === target }) {
+                shapeTintOriginals.append((target, target.backgroundColor))
             }
-            target.backgroundColor = cgColor
-        } else if shapeTintOriginal?.layer === target {
-            target.backgroundColor = shapeTintOriginal?.color
-            shapeTintOriginal = nil
+            for target in targets {
+                target.backgroundColor = cgColor
+            }
+        } else {
+            for record in shapeTintOriginals {
+                record.layer.backgroundColor = record.color
+            }
+            shapeTintOriginals.removeAll()
         }
     }
 
-    /// 在 popover 窗口根 layer 子树中定位承载整体形状（含箭头）的填充层：
-    /// 排除 Backing/Backdrop/Chameleon 等系统材质层，取第一个铺满整窗且有填充色的普通层。
-    private static func popoverShapeFillLayer(in root: CALayer) -> CALayer? {
+    /// 在 popover 窗口根 layer 子树中定位承载整体形状（含箭头）的全部填充层：
+    /// 排除 Backing/Backdrop/Chameleon 等系统材质层，收集所有铺满整窗且有填充色的普通层。
+    /// 实测有两个（箭头形状层 alpha 0.6 + 圆角底板层 alpha 1.0），漏染任一个都会露出两色分界。
+    private static func popoverChromeFillLayers(in root: CALayer) -> [CALayer] {
         func isSystemChrome(_ layer: CALayer) -> Bool {
             let name = String(describing: type(of: layer))
             return name.contains("BackingLayer") || name.contains("Backdrop") || name.contains("Chameleon")
         }
-        var found: CALayer?
+        var found: [CALayer] = []
         func scan(_ layer: CALayer) {
-            guard found == nil else { return }
             if !isSystemChrome(layer), layer.backgroundColor != nil, layer.frame == root.bounds {
-                found = layer
-                return
+                found.append(layer)
             }
             for sub in layer.sublayers ?? [] { scan(sub) }
         }
