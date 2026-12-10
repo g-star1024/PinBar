@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.8.0 — 2026-12-10
+
+### 新功能 / What's New
+- 访问窗口右下角新增 AI 助手悬浮按钮，点击后在当前访问窗内打开微信式沉浸会话覆盖层：只展示当前会话内容，右上角一键关闭并恢复原页面浏览，不打断网页上下文；设置中心「AI」页可整体关闭悬浮按钮（偏好键 `pinbar.aiFloatingButton`，默认开启，已纳入备份白名单）。
+- A floating AI-assistant button now sits at the bottom-right of the browser window. Clicking it opens a WeChat-style immersive chat overlay inside the current window that shows only the active conversation; a top-right control closes it and restores the previous page without losing browsing context. The floating button can be turned off globally in Settings › AI (preference key `pinbar.aiFloatingButton`, on by default, covered by the backup whitelist).
+- 右键菜单栏图标打开的独立 AI 会话窗口与 Agent 窗口全面升级为对标豆包 / DeepSeek 的现代聊天布局：左侧会话边栏支持新建、搜索、右键重命名与删除，右侧为气泡式消息流（用户/助手分色气泡、流式输出逐字追加、自动滚到底部）与空状态引导；千行级窗口控制器按职责拆分为 Agent / 会话 / 聊天 UI / 聊天运行时多个 extension，单文件均不超过 300 行。
+- The standalone AI chat window (opened from the menu-bar icon's right-click menu) and the Agent window were rebuilt into a modern Doubao / DeepSeek-style chat layout: a sidebar supports creating, searching, right-click renaming and deleting conversations, while the main column shows colored chat bubbles with streaming text that appends token by token, auto-scrolls to the latest message, and includes an empty-state guide. The thousand-line window controller was split by responsibility into Agent / Conversation / Chat UI / Chat Runtime extensions, each under 300 lines.
+- 内置 7 个 Agent Skills（精选自 anthropics/skills 开放标准仓库，Apache-2.0 许可）：pdf、docx、xlsx、pptx、doc-coauthoring、web-artifacts-builder、webapp-testing，随 App 只读分发、开箱即用且默认启用。新增双存储架构：`BundledSkillStore` 承载 Bundle 只读资源并把启停状态写入用户目录 JSON，`SkillCoordinator` 门面统一路由内置技能与用户自行导入的技能——内置技能不可删除、可随时禁用，安全口径（符号链接逃逸拦截、1MB 资源上限、相对路径校验、内容按不可信数据包裹注入）与用户技能完全一致；技能设置页以「内置 / 已导入」来源徽标区分两类技能。
+- Seven Agent Skills are now built in (curated from the open-standard anthropics/skills repository under Apache-2.0): pdf, docx, xlsx, pptx, doc-coauthoring, web-artifacts-builder and webapp-testing. They ship read-only inside the app, work out of the box and are enabled by default. A new dual-store architecture backs them: `BundledSkillStore` serves the read-only bundle resources and persists enable/disable state to a user-directory JSON file, while the `SkillCoordinator` facade routes both built-in and user-imported skills uniformly — built-in skills cannot be deleted but can be disabled at any time, and the same security guarantees apply to both sources (symlink-escape rejection, a 1 MB per-resource cap, relative-path validation, and untrusted-data wrapping of injected content). The Skills settings pane distinguishes the two sources with "Built-in" / "Imported" badges.
+
+### 优化与修复 / Improved & Fixed
+- 修复菜单栏图标被连续快速点击（七八次甚至几十次）后面板完全无反应、再也打不开的问题。根因：popover 关闭动画期间的状态机在极端连续点击下存在标志位卡死窗口，自愈逻辑无法触发。现新增看门狗式自愈：点击事件每次记录时间戳，一旦检测到状态机停留在非法组合（标志显示已显示但 popover 实际不可见）超过阈值，强制复位到 hidden 并正常响应下一次点击，任何频率的连点最终都能与面板实际状态收敛一致。
+- Fixed the menu-bar panel becoming completely unresponsive after rapid repeated clicks (seven, eight or even dozens of clicks on the icon). Root cause: during the popover's close animation the state machine could wedge its flags under an extreme click burst so the existing self-healing path never fired. A watchdog-style recovery now timestamps every click and, once the state machine is detected lingering in an illegal combination (flags claim "shown" while the popover is not actually visible) past a threshold, force-resets it to hidden so the next click works; click trains of any frequency now converge to the panel's real state.
+- 移除整个系统监控模块（`SystemMonitor` 与 `MonitorViewController` 共约 1400 行）及其多语言文案、帮助中心入口与相关 UI 快照测试，安装包体积与维护面同步收敛。
+- Removed the entire system-monitoring module (`SystemMonitor` and `MonitorViewController`, roughly 1,400 lines) together with its localized strings, Help Center entry and related snapshot tests, shrinking both the app bundle and the maintenance surface.
+
 ## v0.7.0 — 2026-12-10
 
 ### 新功能 / What's New
