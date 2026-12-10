@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.6 — 2026-12-10
+
+### 优化与修复 / Improved & Fixed
+- 修复首次点击菜单栏图标后长时间空白、页面迟迟不出现的卡顿。根因：浏览器控制器与 WKWebView 是懒加载的，第一次点击时才在 popover 显示动画中同步执行整套初始化（WKWebViewConfiguration、用户脚本注册、标签恢复、首页加载）。现改为应用启动后在主线程空闲时离屏预热：提前完成视图层级构建与初始页加载但不显示任何窗口，首次点击直接复用，点击到首屏可见的耗时显著下降。
+- Fixed the long blank delay after clicking the menu-bar icon for the first time. The browser controller and its WKWebView were lazily built, so the very first click ran the entire setup (WKWebViewConfiguration, user-script registration, tab restoration, initial page load) synchronously inside the popover's show animation. The browser view is now prewarmed off-screen during the app's idle startup time — the view hierarchy is built and the initial page loads without any visible window — so the first click reuses it and the panel appears substantially faster.
+- 修复收起面板后鼠标不动、再次点击图标偶发完全无反应的问题。根因：旧的「关闭中 + 待重开」双布尔标志在 popover 关闭动画期间遇到连续点击时存在状态覆盖窗口，可能把一次有效点击判定为已处理而丢弃。现重构为 hidden/shown/closing 三态状态机：关闭动画期间的点击只记录最新净意图（在打开/关闭之间翻转），关闭回调统一结算，任何点击都不会被静默吞掉，最终面板状态与用户最后一次点击一致。
+- Fixed the occasional dead click on the menu-bar icon after collapsing the panel without moving the mouse. The old pair of boolean flags (closing + reopen-pending) had a state-overlap window during the popover's close animation, where a valid click could be treated as already handled and dropped. This is now a hidden/shown/closing state machine: clicks during the close animation only record the latest net intent (toggling open/closed), which is resolved once in the close callback. No click is silently swallowed, and the final panel state always matches the user's last click.
+
 ## v0.6.5 — 2026-12-10
 
 ### 优化与修复 / Improved & Fixed

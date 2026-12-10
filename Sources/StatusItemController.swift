@@ -31,8 +31,14 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private var themeObserver: NSObjectProtocol?
     private var bookmarkObserver: NSObjectProtocol?
     private var showWorkItem: DispatchWorkItem?
-    private var isPopoverClosing = false
-    private var reopenAfterPopoverClose = false
+    /// Popover 三态状态机：替代旧的双布尔标志，消除关闭动画期间连续点击的丢点击窗口。
+    private enum PopoverPhase {
+        case hidden, shown, closing
+    }
+    private var popoverPhase: PopoverPhase = .hidden
+    /// 关闭动画期间用户点击的最新意图：true=关闭完成后重开，false=保持关闭，nil=无新点击。
+    private var pendingOpenOnClose: Bool?
+    private var didPrewarmBrowser = false
     private var badgeCount = 0
     /// 本次拖拽开始时的内容宽度；用于补偿 NSPopover 的水平居中锚点。
     private var resizeStartWidth: CGFloat?
@@ -133,6 +139,22 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         ) { [weak self] _ in
             self?.refreshIcon()
         }
+        // 首点卡顿治理：启动后空闲时提前构建 BrowserViewController 与 WKWebView。
+        // 否则第一次点击会在 popover 显示动画中同步执行 viewDidLoad 的整套重活
+        // （WKWebViewConfiguration、脚本注册、标签恢复、首页加载），表现为点击后
+        // 长时间空白。预热只触发视图层级构建与初始页加载，不显示任何窗口。
+        DispatchQueue.main.async { [weak self] in
+            self?.prewarmBrowser()
+        }
+    }
+
+    /// 离屏预热：强制 viewDidLoad 提前执行。访问 .view 即完成懒加载，
+    /// 视图不附加到任何窗口，对用户不可见；后续 popover.show 直接复用。
+    private func prewarmBrowser() {
+        guard !didPrewarmBrowser, !isRemoved, detachWindow == nil else { return }
+        didPrewarmBrowser = true
+        _ = browser.view
+        browser.view.layoutSubtreeIfNeeded()
     }
 
     // MARK: - 悬停展开（对标 MenubarX v1.7.5 hover 图标显示窗口）
@@ -307,20 +329,24 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             detachWindow.makeKeyAndOrderFront(nil)
             return
         }
-        if isPopoverClosing {
-            // 关闭动画期间 popover.isShown 可能仍为 true；这次点击应在关闭完成后重开，
-            // 否则表现为状态栏按钮“点了没反应”。
-            reopenAfterPopoverClose = true
-        } else if popover.isShown {
-            popover.performClose(nil)
-        } else {
+        switch popoverPhase {
+        case .hidden:
             showPopoverIfNeeded()
+        case .shown:
+            popover.performClose(nil)
+        case .closing:
+            // 关闭动画期间的点击只记录「最新净意图」，不再触碰 popover 状态：
+            // 连续点击在 open/close 间翻转，最终状态由最后一次点击决定，
+            // 关闭完成后在 popoverDidClose 统一结算，杜绝丢点击。
+            pendingOpenOnClose = !(pendingOpenOnClose ?? false)
         }
     }
 
     private func showPopoverIfNeeded() {
-        guard !isRemoved, detachWindow == nil, !popover.isShown,
+        guard !isRemoved, detachWindow == nil,
+              popoverPhase != .shown, popoverPhase != .closing,
               let button = statusItem.button else { return }
+        prewarmBrowser()   // 兜底：预热未跑（如极早点击）时仍保证视图已构建
         popover.behavior = Preferences.bool(.pinned) ? .applicationDefined : .transient
         resizeStartWidth = nil
         resizeAnchorOffset = 0
@@ -482,21 +508,24 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - NSPopoverDelegate：自动销毁调度
 
     func popoverWillShow(_ notification: Notification) {
-        isPopoverClosing = false
-        reopenAfterPopoverClose = false
+        popoverPhase = .shown
+        pendingOpenOnClose = nil
         destroyTimer?.invalidate()
         destroyTimer = nil
         browser.panelWillShow()
     }
 
     func popoverWillClose(_ notification: Notification) {
-        isPopoverClosing = true
+        // Detach 与外部关闭也统一进入 closing；用户点击意图默认保持关闭。
+        popoverPhase = .closing
+        pendingOpenOnClose = nil
     }
 
     func popoverDidClose(_ notification: Notification) {
-        isPopoverClosing = false
-        if reopenAfterPopoverClose {
-            reopenAfterPopoverClose = false
+        let shouldReopen = pendingOpenOnClose == true
+        popoverPhase = .hidden
+        pendingOpenOnClose = nil
+        if shouldReopen {
             DispatchQueue.main.async { [weak self] in
                 self?.showPopoverIfNeeded()
             }
