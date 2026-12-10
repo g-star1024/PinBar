@@ -13,6 +13,13 @@
 "assistant.conversations.delete_message" = "将删除“%@”及其全部消息，此操作无法撤销。";
 "assistant.conversations.delete_confirm" = "删除";
 "assistant.conversations.delete_cancel" = "取消";
+"assistant.conversations.search_placeholder" = "搜索会话";
+"assistant.conversations.search_empty" = "没有匹配的会话";
+"assistant.conversations.rename" = "重命名";
+"assistant.conversations.rename_title" = "重命名会话";
+"assistant.conversations.rename_message" = "输入新的会话名称";
+"assistant.conversations.rename_confirm" = "保存";
+"assistant.conversations.rename_cancel" = "取消";
 
 /* 无默认服务空态 */
 "assistant.empty.title" = "尚未配置 AI 服务";

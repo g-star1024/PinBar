@@ -13,6 +13,13 @@
 "assistant.conversations.delete_message" = "“%@” and all of its messages will be deleted. This cannot be undone.";
 "assistant.conversations.delete_confirm" = "Delete";
 "assistant.conversations.delete_cancel" = "Cancel";
+"assistant.conversations.search_placeholder" = "Search conversations";
+"assistant.conversations.search_empty" = "No matching conversations";
+"assistant.conversations.rename" = "Rename";
+"assistant.conversations.rename_title" = "Rename Conversation";
+"assistant.conversations.rename_message" = "Enter a new name for this conversation";
+"assistant.conversations.rename_confirm" = "Save";
+"assistant.conversations.rename_cancel" = "Cancel";
 
 /* Empty state without a default provider */
 "assistant.empty.title" = "No AI Service Configured";

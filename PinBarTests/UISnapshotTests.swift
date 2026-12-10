@@ -335,6 +335,28 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertTrue(card.stopButton.isEnabled, "流式中停止按钮应可用")
     }
 
+    func testChatMessageStreamRendersBubbles() {
+        let stream = ChatMessageStreamView()
+        stream.render(conversation: Self.sampleConversation)
+        layoutAndSnapshot(stream, name: "chat-message-stream")
+        XCTAssertFalse(stream.hasAmbiguousLayout, "消息流存在歧义布局")
+        teardown(stream)
+    }
+
+    func testChatMessageStreamStreamingLifecycle() {
+        let stream = ChatMessageStreamView()
+        stream.render(conversation: nil)
+        layoutAndSnapshot(stream, name: "chat-message-stream-empty")
+        teardown(stream)
+
+        let streaming = ChatMessageStreamView()
+        streaming.beginStreaming(conversation: Self.sampleConversation)
+        streaming.appendStreamText("追加内容")
+        streaming.endStreaming()
+        streaming.render(conversation: Self.sampleConversation)
+        teardown(streaming)
+    }
+
     private static let sampleConversation: Conversation = {
         var conversation = Conversation(title: "测试会话")
         conversation.messages = [
