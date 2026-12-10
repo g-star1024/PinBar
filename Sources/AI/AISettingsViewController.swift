@@ -47,6 +47,8 @@ final class AISettingsViewController: NSViewController,
     private let emptyMessageLabel = NSTextField(wrappingLabelWithString: "")
     private let emptyAddButton = NSButton(title: "", target: nil, action: nil)
     private let securityNoteLabel = NSTextField(wrappingLabelWithString: "")
+    /// 访问窗右下角 AI 悬浮按钮开关
+    private let floatingButtonToggle = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
     private enum StatusKind {
         case neutral
@@ -139,6 +141,14 @@ final class AISettingsViewController: NSViewController,
         emptyStateView.addArrangedSubview(emptyAddButton)
         view.addSubview(emptyStateView)
 
+        floatingButtonToggle.title = LT("AI", "settings.float_button")
+        floatingButtonToggle.font = .systemFont(ofSize: Typography.emphasized)
+        floatingButtonToggle.state = Preferences.aiFloatingButtonEnabled ? .on : .off
+        floatingButtonToggle.target = self
+        floatingButtonToggle.action = #selector(floatingButtonToggled(_:))
+        floatingButtonToggle.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(floatingButtonToggle)
+
         securityNoteLabel.stringValue = LT("AI", "settings.security_note")
         securityNoteLabel.font = Typography.caption()
         securityNoteLabel.textColor = .secondaryLabelColor
@@ -170,11 +180,23 @@ final class AISettingsViewController: NSViewController,
             emptyStateView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -contentMargin),
             emptyMessageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
 
-            securityNoteLabel.topAnchor.constraint(greaterThanOrEqualTo: formStack.bottomAnchor, constant: 14),
+            floatingButtonToggle.topAnchor.constraint(greaterThanOrEqualTo: formStack.bottomAnchor,
+                                                       constant: 14),
+            floatingButtonToggle.leadingAnchor.constraint(equalTo: view.leadingAnchor,
+                                                           constant: contentMargin),
+            floatingButtonToggle.trailingAnchor.constraint(equalTo: view.trailingAnchor,
+                                                           constant: -contentMargin),
+
+            securityNoteLabel.topAnchor.constraint(equalTo: floatingButtonToggle.bottomAnchor,
+                                                    constant: 10),
             securityNoteLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
             securityNoteLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
             securityNoteLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
         ])
+    }
+
+    @objc private func floatingButtonToggled(_ sender: NSButton) {
+        Preferences.aiFloatingButtonEnabled = sender.state == .on
     }
 
     private func buildProviderList() {

@@ -52,6 +52,7 @@
 "settings.api_key_placeholder_new" = "Optional; stored securely in Keychain";
 "settings.api_key_placeholder_existing" = "Leave blank to keep the saved key";
 "settings.security_note" = "API keys are stored only in macOS Keychain. config.json contains only non-secret settings such as name, type, Base URL, and model.";
+"settings.float_button" = "Show AI assistant floating button at the bottom-right of the browser window";
 "settings.empty_title" = "No AI providers configured";
 "settings.empty_message" = "Add an OpenAI-compatible or Anthropic provider to start using AI.";
 "settings.validation_name" = "Enter a provider name.";

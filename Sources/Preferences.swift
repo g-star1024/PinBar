@@ -53,6 +53,8 @@ enum Preferences {
         case proxyPort = "pinbar.proxyPort"
         case proxyUser = "pinbar.proxyUser"
         case proxyPassword = "pinbar.proxyPassword"
+        // v0.8.0 访问窗 AI 悬浮入口
+        case aiFloatingButton = "pinbar.aiFloatingButton"
     }
 
     static func string(_ key: Key) -> String? {
@@ -158,6 +160,15 @@ enum Preferences {
             return bool(.mobileOptimize)
         }
         set { defaults.set(newValue, forKey: Key.mobileOptimize.rawValue) }
+    }
+
+    /// 访问窗右下角 AI 助手悬浮按钮（默认开）
+    static var aiFloatingButtonEnabled: Bool {
+        get {
+            guard defaults.object(forKey: Key.aiFloatingButton.rawValue) != nil else { return true }
+            return bool(.aiFloatingButton)
+        }
+        set { set(newValue, for: .aiFloatingButton) }
     }
 
     static var collapsedNavCategories: Set<String> {

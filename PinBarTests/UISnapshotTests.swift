@@ -304,4 +304,43 @@ final class UISnapshotTests: XCTestCase {
         }
         assistantWindow.orderOut(nil)
     }
+
+    func testBrowserChatOverlayRenders() {
+        let overlay = BrowserChatOverlayView()
+        overlay.updateState(hasProvider: true, streaming: false)
+        overlay.renderTranscript(conversation: Self.sampleConversation)
+        layoutAndSnapshot(overlay, name: "browser-chat-overlay")
+        XCTAssertFalse(overlay.hasAmbiguousLayout, "AI 覆盖层存在歧义布局")
+        XCTAssertTrue(overlay.closeButton.isEnabled, "关闭按钮应可用")
+        teardown(overlay)
+    }
+
+    func testBrowserChatOverlayEmptyState() {
+        let overlay = BrowserChatOverlayView()
+        overlay.updateState(hasProvider: false, streaming: false)
+        layoutAndSnapshot(overlay, name: "browser-chat-overlay-empty")
+        XCTAssertTrue(overlay.inputCard.isHidden, "无服务时输入卡应隐藏")
+        teardown(overlay)
+    }
+
+    func testBrowserChatInputCardToggle() {
+        let card = BrowserChatInputCard()
+        card.updateControls(hasProvider: true, streaming: false)
+        XCTAssertFalse(card.sendButton.isEnabled, "空输入时发送按钮应禁用")
+        card.inputText = "你好"
+        card.updateControls(hasProvider: true, streaming: false)
+        XCTAssertTrue(card.sendButton.isEnabled, "有输入时发送按钮应可用")
+        card.updateControls(hasProvider: true, streaming: true)
+        XCTAssertFalse(card.sendButton.isEnabled, "流式中发送按钮应禁用")
+        XCTAssertTrue(card.stopButton.isEnabled, "流式中停止按钮应可用")
+    }
+
+    private static let sampleConversation: Conversation = {
+        var conversation = Conversation(title: "测试会话")
+        conversation.messages = [
+            AIMessage(role: .user, content: "帮我总结一下这个页面"),
+            AIMessage(role: .assistant, content: "好的，这是页面要点摘要……")
+        ]
+        return conversation
+    }()
 }

@@ -49,6 +49,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     /// 拖拽时的实时宽高提示。
     let sizeToast = NSTextField(labelWithString: "")
     let tabBar = TabBar()
+    /// 右下角 AI 悬浮入口与窗内沉浸会话覆盖层。
+    private let chatOverlay = BrowserChatOverlayController()
 
     /// 多标签系统（对标 MenubarX TabManager/⌘N/⇧⌘W）
     var tabs: [TabInfo] = []
@@ -369,6 +371,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     override func viewDidAppear() {
         super.viewDidAppear()
         applyPanelOpacity()
+        // 设置中心可能在面板关闭期间切换了 AI 悬浮开关。
+        chatOverlay.syncFloatingVisibility()
         // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.applyPanelOpacity()
@@ -892,6 +896,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             let clamped = self.clampedPanelSize(width, height)
             self.onPanelResize?(clamped.width, clamped.height, false)
         }
+
+        // AI 悬浮层最后安装，浮在缩放覆盖层之上；重复 layout() 调用幂等。
+        chatOverlay.install(in: view)
     }
 
     /// NSPopover 的 contentViewController.view 可能由 Auto Layout 接管。隐藏地址栏后，

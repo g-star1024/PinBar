@@ -52,6 +52,7 @@
 "settings.api_key_placeholder_new" = "可选；将安全存入 Keychain";
 "settings.api_key_placeholder_existing" = "留空表示保留已保存的 Key";
 "settings.security_note" = "API Key 仅存储在 macOS Keychain；config.json 只保存名称、类型、Base URL 和模型等非敏感配置。";
+"settings.float_button" = "在访问窗口右下角显示 AI 助手悬浮按钮";
 "settings.empty_title" = "尚未配置 AI 服务";
 "settings.empty_message" = "新增一个 OpenAI 兼容或 Anthropic 服务，即可开始使用 AI。";
 "settings.validation_name" = "请填写服务名称。";

@@ -738,7 +738,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
 }
 
 /// 卡片、分隔线等使用 CALayer 背景的视图；在系统深浅色切换后重新解析动态颜色。
-final class DynamicColorView: NSView {
+class DynamicColorView: NSView {
     var dynamicBackgroundColor: NSColor? { didSet { updateColors() } }
     var dynamicBorderColor: NSColor? { didSet { updateColors() } }
 
