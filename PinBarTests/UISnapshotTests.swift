@@ -121,13 +121,6 @@ final class UISnapshotTests: XCTestCase {
         teardown(view)
     }
 
-    func testMonitorViewRenders() {
-        let controller = MonitorViewController()
-        layoutAndSnapshot(controller.view, name: "monitor-pane")
-        XCTAssertFalse(controller.view.subviews.isEmpty, "监测 pane 不应为空")
-        teardown(controller.view)
-    }
-
     func testMCPSettingsViewRenders() {
         let controller = MCPSettingsViewController()
         layoutAndSnapshot(controller.view, name: "mcp-settings-pane")
@@ -297,8 +290,8 @@ final class UISnapshotTests: XCTestCase {
         guard let tabBar = firstSegmentedControl(in: assistantContent) else {
             return XCTFail("助手窗口未找到 tab 分段控件")
         }
-        XCTAssertEqual(tabBar.segmentCount, 3, "助手窗口应有对话/监测/Agent 三个 tab")
-        let snapshotNames = ["assistant-chat", "assistant-monitor", "assistant-agent"]
+        XCTAssertEqual(tabBar.segmentCount, 2, "助手窗口应有对话/Agent 两个 tab")
+        let snapshotNames = ["assistant-chat", "assistant-agent"]
         for index in 0..<tabBar.segmentCount {
             tabBar.selectedSegment = index
             if let action = tabBar.action {

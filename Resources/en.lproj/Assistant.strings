@@ -2,7 +2,6 @@
 
 "assistant.title" = "AI Assistant";
 "assistant.tab.chat" = "Chat";
-"assistant.tab.monitor" = "System Monitor";
 
 /* Conversation list */
 "assistant.conversations.header" = "Conversations";

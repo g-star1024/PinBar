@@ -2,7 +2,6 @@
 
 "assistant.title" = "AI 助手";
 "assistant.tab.chat" = "对话";
-"assistant.tab.monitor" = "系统监测";
 
 /* 会话列表 */
 "assistant.conversations.header" = "会话";

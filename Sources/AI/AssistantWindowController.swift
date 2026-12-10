@@ -35,8 +35,7 @@ final class AIAssistantWindowController: NSWindowController,
 
     private enum AssistantTab: Int {
         case chat = 0
-        case monitor = 1
-        case agent = 2
+        case agent = 1
     }
 
     // MARK: 数据与依赖
@@ -46,7 +45,6 @@ final class AIAssistantWindowController: NSWindowController,
     private let keychain: KeychainStoring = KeychainStore()
     private let chatService: ChatService
     private let agentClient = AIClient()
-    private var monitorController: MonitorViewController?
 
     private var summaries: [ConversationSummary] = []
     private var currentConversationID: UUID?
@@ -80,13 +78,11 @@ final class AIAssistantWindowController: NSWindowController,
     // MARK: 视图
 
     private let tabSegment = NSSegmentedControl(labels: [LT("Assistant", "assistant.tab.chat"),
-                                                         LT("Assistant", "assistant.tab.monitor"),
                                                          LT("Assistant", "assistant.tab.agent")],
                                                 trackingMode: .selectOne,
                                                 target: nil,
                                                 action: nil)
     private let chatPage = NSView()
-    private let monitorContainer = NSView()
     private let sidebar = NSView()
     private let conversationsLabel = NSTextField(labelWithString: LT("Assistant", "assistant.conversations.header"))
     private let newConversationButton = NSButton()
@@ -176,21 +172,12 @@ final class AIAssistantWindowController: NSWindowController,
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        if lastTab == .monitor {
-            monitorController?.startMonitoring()
-        }
     }
 
     /// 直达对话页
     func showChat() {
         showAssistant()
         selectTab(.chat)
-    }
-
-    /// 直达系统监测页
-    func showMonitor() {
-        showAssistant()
-        selectTab(.monitor)
     }
 
     // MARK: - Tab 切换
@@ -201,42 +188,11 @@ final class AIAssistantWindowController: NSWindowController,
         switch tab {
         case .chat:
             chatPage.isHidden = false
-            monitorContainer.isHidden = true
             agentContainer.isHidden = true
-            // 切走监测页即停止采样
-            monitorController?.stopMonitoring()
-        case .monitor:
-            attachMonitorIfNeeded()
-            chatPage.isHidden = true
-            agentContainer.isHidden = true
-            monitorContainer.isHidden = false
-            // isHidden 切换不会触发 viewDidAppear/Disappear，需显式调用
-            if window?.isVisible == true {
-                monitorController?.startMonitoring()
-            }
         case .agent:
             chatPage.isHidden = true
-            monitorContainer.isHidden = true
             agentContainer.isHidden = false
-            // 切走监测页即停止采样
-            monitorController?.stopMonitoring()
         }
-    }
-
-    private func attachMonitorIfNeeded() {
-        guard monitorController == nil, let window else { return }
-        let controller = MonitorViewController()
-        // NSWindowController 不是 NSViewController 层级，直接强引用控制器并嵌入视图
-        monitorContainer.addSubview(controller.view)
-        controller.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            controller.view.topAnchor.constraint(equalTo: monitorContainer.topAnchor),
-            controller.view.leadingAnchor.constraint(equalTo: monitorContainer.leadingAnchor),
-            controller.view.trailingAnchor.constraint(equalTo: monitorContainer.trailingAnchor),
-            controller.view.bottomAnchor.constraint(equalTo: monitorContainer.bottomAnchor)
-        ])
-        monitorController = controller
-        _ = window
     }
 
     @objc private func tabSegmentChanged(_ sender: NSSegmentedControl) {
@@ -247,7 +203,6 @@ final class AIAssistantWindowController: NSWindowController,
     // MARK: - 窗口行为：关窗仅 orderOut
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        monitorController?.stopMonitoring()
         sender.makeFirstResponder(nil)
         sender.orderOut(nil)
         return false
@@ -280,9 +235,6 @@ final class AIAssistantWindowController: NSWindowController,
 
         chatPage.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(chatPage)
-        monitorContainer.translatesAutoresizingMaskIntoConstraints = false
-        monitorContainer.isHidden = true
-        content.addSubview(monitorContainer)
         agentContainer.translatesAutoresizingMaskIntoConstraints = false
         agentContainer.isHidden = true
         content.addSubview(agentContainer)
@@ -298,10 +250,6 @@ final class AIAssistantWindowController: NSWindowController,
             chatPage.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             chatPage.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             chatPage.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            monitorContainer.topAnchor.constraint(equalTo: headerSeparator.bottomAnchor),
-            monitorContainer.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            monitorContainer.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            monitorContainer.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             agentContainer.topAnchor.constraint(equalTo: headerSeparator.bottomAnchor),
             agentContainer.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             agentContainer.trailingAnchor.constraint(equalTo: content.trailingAnchor),

@@ -34,7 +34,6 @@ private struct HelpTopic {
         HelpTopic(id: "ai_status"),
         HelpTopic(id: "ai_models"),
         HelpTopic(id: "ai_chat"),
-        HelpTopic(id: "monitor"),
         HelpTopic(id: "agent"),
         HelpTopic(id: "mcp"),
         HelpTopic(id: "skills"),

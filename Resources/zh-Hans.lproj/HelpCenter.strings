@@ -75,11 +75,6 @@
 "help.topic.ai_chat.body" = "• 从状态栏菜单打开 AI 助手，在对话页新建、选择或删除会话。输入框中按 Enter 发送，按 Shift+Enter 换行；生成过程中可以停止。空输入或请求进行中不会重复发送。\n\n• 回答支持段落、列表、粗体、行内代码和代码块等常用格式。模型输出按文本安全显示，不会把回答中的 HTML 当作 PinBar 界面或网络资源执行。\n\n• 请求失败时会保留输入和已经收到的部分内容，便于重试。切换会话或关闭窗口时，响应不会写入其他会话；删除会话前请确认不再需要历史记录。\n\n• 对话与 Agent 共用已配置的 provider。账号、额度、数据政策和模型能力由所选服务决定，请勿发送不应交给第三方的敏感信息。";
 "help.topic.ai_chat.keywords" = "AI, 对话, 聊天, 会话, 历史, 流式, Enter, Shift+Enter, 停止, 重试, Markdown, chat, conversation";
 
-/* System monitoring */
-"help.topic.monitor.title" = "系统监测";
-"help.topic.monitor.body" = "• 系统监测用于查看 CPU、内存和进程等采样信息。AI 助手窗口隐藏后会停止或降低采样，重新显示时恢复，避免持续占用资源。\n\n• macOS 没有统一、可靠的 GPU 使用率和每进程显存接口，因此首期不会编造 GPU 数值；无法支持的指标会明确说明平台限制。\n\n• 如果本机存在可访问的 Ollama 服务，可额外读取已加载模型及其 size_vram 等信息。这不代表支持所有本地推理服务，也不等于每进程 GPU 监测。";
-"help.topic.monitor.keywords" = "系统监测, CPU, 内存, 进程, GPU, 显存, Ollama, size_vram, monitor, memory";
-
 /* Agent approvals and shell boundary */
 "help.topic.agent.title" = "Agent、逐次审批与 shell 安全边界";
 "help.topic.agent.body" = "• 在 Agent 页选择工作目录后再开始任务。未选择目录时只能进行对话式规划，不能调用文件工具。首期工具包括列目录、读文件、写文件和执行命令。\n\n• 工作目录内的只读操作可自动执行；所有写入和每条 shell 命令都会逐次显示审批，不提供永久允许或自动批准。写入审批会显示目标路径、diff、文件是否存在以及 base SHA-256；如果文件在批准前被外部修改，需要重新生成审批。\n\n• 命令审批会显示原始命令、工作目录、超时和风险警告。拒绝后模型不得重试同一调用或绕过审批；每次调用的参数、结果、错误和耗时会保留在时间线中。\n\n• 重要：文件工具会进行规范化路径、工作目录包含关系和符号链接检查，但 shell 不是沙箱。命令及其子进程以当前用户权限运行，工作目录限制无法约束它们；批准命令即表示你理解这一风险。\n\n• 子进程只获得必要环境，不注入 provider 或 MCP 密钥。网页、文件、MCP 返回和 Skill 正文都视为不可信数据，不能提升权限或修改审批规则。模型 endpoint 不支持 tool calling 时，Agent 不会通过解析文本伪造工具调用。";
