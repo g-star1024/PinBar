@@ -14,6 +14,23 @@ struct Skill: Identifiable, Equatable {
     let description: String
     let directoryURL: URL
     let isEnabled: Bool
+    /// 是否为 App 内置技能（Bundle 只读资源，不可删除，启用状态存用户目录）。
+    /// 默认 false，用户技能的既有构造点无需改动。
+    let isBundled: Bool
+
+    init(id: String,
+         name: String,
+         description: String,
+         directoryURL: URL,
+         isEnabled: Bool,
+         isBundled: Bool = false) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.directoryURL = directoryURL
+        self.isEnabled = isEnabled
+        self.isBundled = isBundled
+    }
 }
 
 /// skills.json 中每条可选元数据。文件缺失视为全部启用，字段全部有默认值。

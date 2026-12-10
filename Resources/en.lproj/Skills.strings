@@ -43,3 +43,5 @@
 "skills.confirm.delete_message" = "Skill “%1$@” and its directory contents will be deleted. This cannot be undone.";
 "skills.confirm.delete_confirm" = "Delete";
 "skills.confirm.delete_cancel" = "Cancel";
+"skills.source.bundled" = "Built-in";
+"skills.source.user" = "Imported";

@@ -75,9 +75,10 @@ enum SkillAgentTools {
 
     /// 执行一次技能工具调用。参数必须是 JSON 对象；返回包裹好的不可信数据文本。
     /// 抛出 SkillError，由上层按既有错误通道本地化展示。
+    /// coordinator 负责在内置/用户两个存储间按来源路由。
     static func handle(name: String,
                        argumentsJSON: String,
-                       manager: SkillManager) throws -> String {
+                       coordinator: SkillCoordinator) throws -> String {
         guard let data = argumentsJSON.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw SkillError.invalidArguments
@@ -86,12 +87,12 @@ enum SkillAgentTools {
         switch name {
         case activateSkillToolName:
             let identifier = try stringArgument("name", in: object)
-            let body = try manager.activate(identifier)
+            let body = try coordinator.activate(identifier)
             return wrappedContent(title: identifier, body: body)
         case readSkillResourceToolName:
             let identifier = try stringArgument("name", in: object)
             let path = try stringArgument("path", in: object)
-            let content = try manager.readResource(id: identifier, relativePath: path)
+            let content = try coordinator.readResource(id: identifier, relativePath: path)
             return wrappedContent(title: "\(identifier)#\(path)", body: content)
         default:
             throw SkillError.unknownTool(name)

@@ -43,3 +43,5 @@
 "skills.confirm.delete_message" = "将删除技能“%1$@”及其目录内容，此操作无法撤销。";
 "skills.confirm.delete_confirm" = "删除";
 "skills.confirm.delete_cancel" = "取消";
+"skills.source.bundled" = "内置";
+"skills.source.user" = "已导入";

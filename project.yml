@@ -28,6 +28,12 @@ targets:
     sources:
       - path: Sources
       - path: Resources
+        excludes:
+          - "BundledSkills/**"
+      # folder reference：保留 BundledSkills 目录层级，避免同名资源平铺冲突
+      - path: Resources/BundledSkills
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pinbar.app

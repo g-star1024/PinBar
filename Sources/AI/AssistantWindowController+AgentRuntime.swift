@@ -37,7 +37,7 @@ extension AIAssistantWindowController {
                     executor: { argumentsJSON in
                         try SkillAgentTools.handle(name: baseName,
                                                    argumentsJSON: argumentsJSON,
-                                                   manager: SkillManager.shared)
+                                                   coordinator: SkillCoordinator.shared)
                     })
             }
         }

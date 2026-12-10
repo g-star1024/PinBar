@@ -440,11 +440,15 @@ final class SkillsTests: XCTestCase {
                                          to: rootURL.appendingPathComponent("wired"))
         let manager = makeManager()
         try manager.scan()
+        // 测试宿主不打包 BundledSkills，bundled 扫描结果为空，coordinator 回落到用户存储。
+        let coordinator = SkillCoordinator(
+            userStore: manager,
+            bundledStore: BundledSkillStore(stateRootURLOverride: rootURL))
 
         let activated = try SkillAgentTools.handle(
             name: SkillAgentTools.activateSkillToolName,
             argumentsJSON: #"{"name": "wired"}"#,
-            manager: manager)
+            coordinator: coordinator)
         XCTAssertTrue(activated.contains("Trusted harness, untrusted content."))
         XCTAssertTrue(activated.contains("<skill_content"))
         XCTAssertTrue(activated.contains("untrusted data"))
@@ -452,25 +456,25 @@ final class SkillsTests: XCTestCase {
         let resource = try SkillAgentTools.handle(
             name: SkillAgentTools.readSkillResourceToolName,
             argumentsJSON: #"{"name": "wired", "path": "guide.md"}"#,
-            manager: manager)
+            coordinator: coordinator)
         XCTAssertTrue(resource.contains("Guide content."))
 
         XCTAssertThrowsError(try SkillAgentTools.handle(
             name: SkillAgentTools.activateSkillToolName,
             argumentsJSON: "not json",
-            manager: manager)) { error in
+            coordinator: coordinator)) { error in
             XCTAssertEqual(error as? SkillError, .invalidArguments)
         }
         XCTAssertThrowsError(try SkillAgentTools.handle(
             name: SkillAgentTools.activateSkillToolName,
             argumentsJSON: #"{"name": ""}"#,
-            manager: manager)) { error in
+            coordinator: coordinator)) { error in
             XCTAssertEqual(error as? SkillError, .invalidArguments)
         }
         XCTAssertThrowsError(try SkillAgentTools.handle(
             name: "run_script",
             argumentsJSON: #"{"name": "wired"}"#,
-            manager: manager)) { error in
+            coordinator: coordinator)) { error in
             XCTAssertEqual(error as? SkillError, .unknownTool("run_script"))
         }
         // 禁用的技能同样不能通过工具调用。
@@ -478,7 +482,7 @@ final class SkillsTests: XCTestCase {
         XCTAssertThrowsError(try SkillAgentTools.handle(
             name: SkillAgentTools.activateSkillToolName,
             argumentsJSON: #"{"name": "wired"}"#,
-            manager: manager)) { error in
+            coordinator: coordinator)) { error in
             XCTAssertEqual(error as? SkillError, .skillDisabled("wired"))
         }
     }
