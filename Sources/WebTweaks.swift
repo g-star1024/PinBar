@@ -308,7 +308,11 @@ enum TweakJS {
 
     // MARK: - 移动端显示优化（v0.3.0）
 
-    /// 窄面板 / 移动 UA 下注入：首屏前修正 viewport，避免宽泛选择器造成滚动时样式重算。
+    /// 窄面板 / 移动 UA 下的纯 CSS 适配：禁止横向溢出、媒体不超宽、保留换行。
+    /// v0.6.5 对齐 MenubarX：不再改写页面自带的 <meta name="viewport">，
+    /// 也不再 hook history / MutationObserver 重放。MenubarX 的设备形态
+    /// 完全靠原生 UA + screen/outer 尺寸 + body zoom 表达（见 deviceEmulation），
+    /// 强制 viewport 反而会让 X 等站点误判布局形态（桌面导航栏错位到底部）。
     static let mobileFit = """
     (() => {
       if (window.__pinbarMobileFit) return; window.__pinbarMobileFit = true;
@@ -322,157 +326,235 @@ enum TweakJS {
         body { -webkit-text-size-adjust: 100% !important; }
       `;
       (document.head || document.documentElement).appendChild(style);
-      const update = () => {
-        const active = mobileUA || narrowQuery.matches;
-        style.disabled = !active;
-        if (!active) return;
-        let viewports = document.querySelectorAll('meta[name="viewport"]');
-        if (!viewports.length) {
-          const vp = document.createElement('meta');
-          vp.name = 'viewport';
-          (document.head || document.documentElement).appendChild(vp);
-          viewports = document.querySelectorAll('meta[name="viewport"]');
-        }
-        viewports.forEach(vp => {
-          vp.content = 'width=device-width, initial-scale=1, maximum-scale=5';
-        });
-      };
+      const update = () => { style.disabled = !(mobileUA || narrowQuery.matches); };
       narrowQuery.addEventListener('change', update);
       document.addEventListener('DOMContentLoaded', update, { once: true });
-      // v0.6.2：SPA（如 x.com）客户端路由会重建 <head>，把修正后的 viewport 丢掉，
-      // 导致移动 UA 下仍渲染桌面布局。hook history 变化并监听 head 变动后重放。
-      // rAF 合帧去抖：MutationObserver 在高频 DOM 变动下每帧最多重放一次。
-      let frameQueued = false;
-      const fireUpdate = () => {
-        if (frameQueued) return;
-        frameQueued = true;
-        requestAnimationFrame(() => { frameQueued = false; update(); });
-      };
-      const wrapHistory = (name) => {
-        const original = history[name];
-        if (typeof original !== 'function') return;
-        history[name] = function() {
-          const result = original.apply(this, arguments);
-          fireUpdate();
-          return result;
-        };
-      };
-      wrapHistory('pushState');
-      wrapHistory('replaceState');
-      window.addEventListener('popstate', fireUpdate);
-      window.addEventListener('hashchange', fireUpdate);
-      new MutationObserver(fireUpdate)
-        .observe(document.documentElement, { childList: true, subtree: true });
       update();
     })();
     """
 
-    /// 移动 UA 下的基础触摸事件桥：把鼠标按下/拖动/抬起「追加」转成 touchstart/move/end。
-    /// 注意：JS 合成事件不能驱动系统级惯性滚动或多点触控，这里只覆盖常见单击/滑动监听。
-    /// 关键原则（对齐 MenubarX safari-touch-emulator）——触摸只做加法：
-    /// 绝不 preventDefault / stopPropagation 原生 mouse 与 click 事件，也不吞掉真实 click。
-    /// 点选验证码既可能监听 touch 也可能监听 mouse/click，阻断原生事件链会让其收不到点击。
+    /// 设备环境模拟（v0.6.5 完整对齐 MenubarX userAgentJs）。
+    /// 仅在移动 UA 下、仅主帧 document-start 注入。只改写「设备尺寸与可见性」
+    /// 这一层环境特征，让站点的响应式断点与真机 Safari 一致；
+    /// 绝不触碰 navigator.userAgent（UA 由 WKWebView.customUserAgent 原生提供）、
+    /// 绝不触碰 navigator.maxTouchPoints（见 mobileTouch 的说明）、不重写 viewport meta。
+    /// - Parameters:
+    ///   - screenWidth/screenHeight: 所选设备档位的逻辑分辨率；0 表示回退当前窗口尺寸
+    static func deviceEmulation(screenWidth: Int, screenHeight: Int) -> String {
+        """
+        (() => {
+          if (window.__pinbarDeviceEmulation) return;
+          window.__pinbarDeviceEmulation = true;
+          const fixedWidth = \(max(screenWidth, 0));
+          const fixedHeight = \(max(screenHeight, 0));
+          const emulatedWidth = fixedWidth || window.innerWidth;
+          const emulatedHeight = fixedHeight || window.innerHeight;
+          const define = (obj, key, value) => {
+            try {
+              Object.defineProperty(obj, key, { get: () => value, configurable: true });
+            } catch (_) {}
+          };
+          // 与 MenubarX 完全相同的改写面
+          define(window, 'screenTop', 0);
+          define(window.screen, 'width', emulatedWidth);
+          define(window.screen, 'height', emulatedHeight);
+          define(window, 'outerWidth', emulatedWidth);
+          define(window, 'outerHeight', emulatedHeight);
+          define(document, 'hidden', false);
+          define(document, 'visibilityState', 'visible');
+          // MenubarX 用 document.body.style.zoom 让设备分辨率适配实际面板宽度。
+          // zoom 是纯 CSS 缩放，不影响上面读到的 screen/inner 尺寸：X 等站点据此
+          // 拿到真机尺寸并渲染移动布局，视觉上再整体缩放回当前面板宽度。
+          // 无固定设备档位（fixedWidth=0）时不缩放，保持 1:1。
+          const applyZoom = () => {
+            if (!document.body) return;
+            if (!fixedWidth) { document.body.style.zoom = '1'; return; }
+            const zoomValue = Math.min(
+              Math.max(window.innerWidth / emulatedWidth, 0.2), 2);
+            document.body.style.zoom = String(zoomValue);
+          };
+          let frameQueued = false;
+          const scheduleZoom = () => {
+            if (frameQueued) return;
+            frameQueued = true;
+            requestAnimationFrame(() => { frameQueued = false; applyZoom(); });
+          };
+          if (document.body) {
+            applyZoom();
+          } else {
+            document.addEventListener('DOMContentLoaded', applyZoom, { once: true });
+            window.addEventListener('load', applyZoom, { once: true });
+          }
+          // 面板拖拽改尺寸时实时重新适配
+          window.addEventListener('resize', scheduleZoom, true);
+        })();
+        """
+    }
+
+    /// 移动 UA 下的触摸事件桥（v0.6.5 1:1 移植 MenubarX safari-touch-emulator，
+    /// 即 hammerjs/touchemulator 衍生实现）。与旧 PinBar 实现的关键差异：
+    /// ① 绝不改写 navigator.maxTouchPoints——macOS WebKit 真实值为 0，
+    ///    旧实现伪造为 5，与 iPhone UA 叠加后被 Cloudflare 自动挑战判为环境矛盾，
+    ///    页面永久停在「正在验证…」；MenubarX 从不触碰该属性。
+    /// ② 只用 document.createEvent('Event') + initEvent 造通用事件并挂 touches 等
+    ///    普通属性，不使用真实 Touch/TouchEvent 构造器（构造器本身也是真机指纹）。
+    /// ③ ontouch* 四件套仅在 undefined 时置 null，挂在 window 与 documentElement。
+    /// ④ 监听挂 window 捕获阶段；mousedown 额外派发 tap；shiftKey 模拟双指。
+    /// ⑤ 验证上下文（含 document-start 后才渲染的自托管验证码）整体不启动，
+    ///    页面保持真实 macOS 鼠标事件链，与其他桌面浏览器一致。
     static let mobileTouch = """
     (() => {
       if (window.__pinbarMobileTouch) return;
       if (!/iPhone|iPad|Android|Mobile/i.test(navigator.userAgent)) return;
-      // 机器人验证页不伪造触摸能力：maxTouchPoints/ontouchstart 与合成 touch 事件
-      // 会和真实 macOS 环境特征冲突，干扰 Cloudflare/Turnstile 等验证。
+      // 机器人验证页不伪造任何触摸能力，也不派发合成 touch：
+      // 保持真实 macOS 环境特征，避免 Cloudflare/Turnstile/自托管点选验证判负。
       if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) return;
       window.__pinbarMobileTouch = true;
-      try {
-        Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
-          configurable: true, get: () => 5
-        });
-      } catch (_) {}
-      try {
-        if (!('ontouchstart' in window)) {
-          Object.defineProperty(window, 'ontouchstart', {
-            configurable: true, writable: true, value: null
-          });
+
+      let isMultiTouch = false;
+      let multiTouchStartPos = null;
+      let eventTarget = null;
+      const multiTouchOffset = 75;
+
+      // 普通对象触摸点（非 Touch 构造器实例）
+      function TouchPoint(target, identifier, pos, deltaX, deltaY) {
+        deltaX = deltaX || 0;
+        deltaY = deltaY || 0;
+        this.identifier = identifier;
+        this.target = target;
+        this.clientX = pos.clientX + deltaX;
+        this.clientY = pos.clientY + deltaY;
+        this.screenX = pos.screenX + deltaX;
+        this.screenY = pos.screenY + deltaY;
+        this.pageX = pos.pageX + deltaX;
+        this.pageY = pos.pageY + deltaY;
+      }
+
+      // TouchList 即带 item/identifiedTouch 方法的普通数组
+      function makeTouchList() {
+        const list = [];
+        list.item = function(index) { return this[index] || null; };
+        list.identifiedTouch = function(id) { return this[id + 1] || null; };
+        return list;
+      }
+
+      // 仅在属性缺失时声明触摸事件入口，值为 null（对齐 MenubarX fakeTouchSupport）
+      function fakeTouchSupport() {
+        const objs = [window, document.documentElement];
+        const props = ['ontouchstart', 'ontouchmove', 'ontouchcancel', 'ontouchend'];
+        for (let o = 0; o < objs.length; o++) {
+          for (let p = 0; p < props.length; p++) {
+            try {
+              if (objs[o] && objs[o][props[p]] === undefined) {
+                objs[o][props[p]] = null;
+              }
+            } catch (_) {}
+          }
         }
-      } catch (_) {}
+      }
 
-      // 站点自托管验证码可能在 document-start 之后才渲染，检测器靠 DOM 启发式识别。
-      // 一旦确认处于验证上下文：停止派发合成 touch，并删除伪造的触摸能力标识，
-      // 让页面回到真实的 macOS 鼠标事件链（isTrusted 的 mousedown/click），
-      // 与其他桌面浏览器行为一致，避免不可信触摸信号被风控判负。
-      let disabled = false;
-      const shouldHalt = () => {
-        if (disabled) return true;
-        if (window.__pinbarIsBotChallenge && window.__pinbarIsBotChallenge()) {
-          disabled = true;
-          try { delete Navigator.prototype.maxTouchPoints; } catch (_) {}
-          try { delete window.ontouchstart; } catch (_) {}
-          active = null;
-          return true;
+      // 真机/已有触摸环境不接管；绝不参考或改写 maxTouchPoints
+      function hasTouchSupport() {
+        return ('ontouchstart' in window)
+          || (window.Modernizr && window.Modernizr.touch);
+      }
+
+      if (hasTouchSupport()) return;
+      fakeTouchSupport();
+
+      function createTouchList(mouseEv) {
+        const list = makeTouchList();
+        if (isMultiTouch) {
+          const f = multiTouchOffset;
+          const deltaX = multiTouchStartPos.pageX - mouseEv.pageX;
+          const deltaY = multiTouchStartPos.pageY - mouseEv.pageY;
+          list.push(new TouchPoint(eventTarget, 1, multiTouchStartPos,
+                                   (deltaX * -1) - f, (deltaY * -1) + f));
+          list.push(new TouchPoint(eventTarget, 2, multiTouchStartPos,
+                                   deltaX + f, deltaY - f));
+        } else {
+          list.push(new TouchPoint(eventTarget, 1, mouseEv, 0, 0));
         }
-        return false;
-      };
+        return list;
+      }
 
-      let active = null;
+      function getActiveTouches(mouseEv, eventName) {
+        if (mouseEv.type === 'mouseup') return makeTouchList();
+        const list = createTouchList(mouseEv);
+        if (isMultiTouch && mouseEv.type !== 'mouseup' && eventName === 'touchend') {
+          list.splice(1, 1);
+        }
+        return list;
+      }
 
-      const makeTouch = (target, event) => {
-        const init = {
-          identifier: 1, target: target,
-          clientX: event.clientX, clientY: event.clientY,
-          screenX: event.screenX, screenY: event.screenY,
-          pageX: event.clientX + window.scrollX,
-          pageY: event.clientY + window.scrollY,
-          radiusX: 1, radiusY: 1, force: 1
+      function getChangedTouches(mouseEv, eventName) {
+        const list = createTouchList(mouseEv);
+        if (isMultiTouch && mouseEv.type !== 'mouseup'
+            && (eventName === 'touchstart' || eventName === 'touchend')) {
+          list.splice(0, 1);
+        }
+        return list;
+      }
+
+      // 通用 Event + 普通属性，而非 TouchEvent 构造器
+      function triggerTouch(eventName, mouseEv) {
+        const touchEvent = document.createEvent('Event');
+        touchEvent.initEvent(eventName, true, true);
+        touchEvent.altKey = mouseEv.altKey;
+        touchEvent.ctrlKey = mouseEv.ctrlKey;
+        touchEvent.metaKey = mouseEv.metaKey;
+        touchEvent.shiftKey = mouseEv.shiftKey;
+        touchEvent.touches = getActiveTouches(mouseEv, eventName);
+        touchEvent.targetTouches = getActiveTouches(mouseEv, eventName);
+        touchEvent.changedTouches = getChangedTouches(mouseEv, eventName);
+        eventTarget.dispatchEvent(touchEvent);
+      }
+
+      function onMouse(touchType) {
+        return function(ev) {
+          // MenubarX 中 preventMouseEvents 调用已被注释：原生鼠标事件链保持完整，
+          // 触摸只做加法，真实 click/mousedown 不会被吞。
+          if (ev.which !== 1) return;
+          if (ev.type === 'mousedown' || !eventTarget
+              || (eventTarget && !eventTarget.dispatchEvent)) {
+            eventTarget = ev.target;
+          }
+          if (isMultiTouch && !ev.shiftKey) {
+            triggerTouch('touchend', ev);
+            isMultiTouch = false;
+          }
+          triggerTouch(touchType, ev);
+          if (ev.type === 'mousedown') {
+            triggerTouch('tap', ev);
+          }
+          if (!isMultiTouch && ev.shiftKey) {
+            isMultiTouch = true;
+            multiTouchStartPos = {
+              pageX: ev.pageX, pageY: ev.pageY,
+              clientX: ev.clientX, clientY: ev.clientY,
+              screenX: ev.screenX, screenY: ev.screenY
+            };
+            triggerTouch('touchstart', ev);
+          }
+          if (ev.type === 'mouseup') {
+            multiTouchStartPos = null;
+            isMultiTouch = false;
+            eventTarget = null;
+          }
         };
-        if (window.Touch) {
-          try { return new Touch(init); } catch (_) {}
-        }
-        return init;
-      };
+      }
 
-      const dispatchTouch = (type, target, touch, touching) => {
-        const list = touching ? [touch] : [];
-        let event;
-        try {
-          event = new TouchEvent(type, {
-            bubbles: true, cancelable: true, composed: true,
-            touches: list, targetTouches: list, changedTouches: [touch]
-          });
-        } catch (_) {
-          event = new Event(type, { bubbles: true, cancelable: true });
-        }
-        if (!('touches' in event)) {
-          try {
-            Object.defineProperties(event, {
-              touches: { value: list },
-              targetTouches: { value: list },
-              changedTouches: { value: [touch] }
-            });
-          } catch (_) {}
-        }
-        target.dispatchEvent(event);
-        return event;
-      };
-
-      // 仅合成并派发触摸事件，不读取 defaultPrevented、不阻断对应的鼠标事件。
-      document.addEventListener('mousedown', event => {
-        if (event.button !== 0 || active || shouldHalt()) return;
-        active = { target: event.target };
-        dispatchTouch('touchstart', event.target,
-                      makeTouch(event.target, event), true);
-      }, true);
-
-      document.addEventListener('mousemove', event => {
-        if (!active || shouldHalt()) return;
-        dispatchTouch('touchmove', active.target,
-                      makeTouch(active.target, event), true);
-      }, true);
-
-      const finish = (event, cancelled) => {
-        if (!active || shouldHalt()) return;
-        dispatchTouch(cancelled ? 'touchcancel' : 'touchend',
-                      active.target, makeTouch(active.target, event), false);
-        active = null;
-      };
-      document.addEventListener('mouseup', event => finish(event, false), true);
-      window.addEventListener('blur', event => finish(event, true), true);
+      // 监听挂 window 捕获阶段（与 MenubarX 一致）
+      window.addEventListener('mousedown', onMouse('touchstart'), true);
+      window.addEventListener('mousemove', onMouse('touchmove'), true);
+      window.addEventListener('mouseup', onMouse('touchend'), true);
+      // MenubarX 对 enter/leave/out/over 做拦截；这些事件不参与验证码点击判定，
+      // 保留原语义以完整复刻其触摸环境，mousedown/mouseup/click 主链不受影响。
+      const halt = ev => { ev.preventDefault(); ev.stopPropagation(); };
+      window.addEventListener('mouseenter', halt, true);
+      window.addEventListener('mouseleave', halt, true);
+      window.addEventListener('mouseout', halt, true);
+      window.addEventListener('mouseover', halt, true);
     })();
     """
 }

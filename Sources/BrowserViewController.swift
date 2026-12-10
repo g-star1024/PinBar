@@ -548,13 +548,24 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 source: TweakJS.mobileFit,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        // 触摸事件桥仅在「实际生效 UA 为移动端」时注入（对齐 MenubarX）：
+        // 设备环境模拟与触摸事件桥仅在「实际生效 UA 为移动端」时注入（对齐 MenubarX）：
         // 桌面档不注入，避免桌面网页（尤其点选验证码 iframe）被伪造的
-        // ontouchstart/maxTouchPoints 与合成 touch 事件干扰。JS 内部还有同款 UA 兜底判断。
+        // ontouchstart 与合成 touch 事件干扰。JS 内部还有同款 UA 兜底判断。
         // 用 effectiveUserAgent 覆盖站点级 UA、全局自定义 UA 与设备档三种来源。
         let effectiveUA = effectiveUserAgent(forHost: adHost) ?? ""
         if effectiveUA.range(of: "iPhone|iPad|Android|Mobile",
                              options: .regularExpression) != nil {
+            // v0.6.5：MenubarX 式 screen/outer/可见性 + body zoom 设备模拟（仅主帧）。
+            // 站点的响应式断点据此拿到真机尺寸，X 等站点才会渲染正确的移动布局。
+            let preset = DevicePresets.all.first { $0.userAgent == effectiveUA }
+            let emulation = TweakJS.deviceEmulation(
+                screenWidth: preset.map { Int($0.size.width) } ?? 0,
+                screenHeight: preset.map { Int($0.size.height) } ?? 0)
+            config.userContentController.addUserScript(WKUserScript(
+                source: emulation,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            // 触摸桥主帧与子帧都注入：部分站点把可点区域放在跨源 iframe 中。
+            // 脚本内部在验证上下文整体不启动，不伪造 maxTouchPoints。
             config.userContentController.addUserScript(WKUserScript(
                 source: TweakJS.mobileTouch,
                 injectionTime: .atDocumentStart, forMainFrameOnly: false))
