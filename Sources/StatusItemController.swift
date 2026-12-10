@@ -38,6 +38,10 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     private var popoverPhase: PopoverPhase = .hidden
     /// 关闭动画期间用户点击的最新意图：true=关闭完成后重开，false=保持关闭，nil=无新点击。
     private var pendingOpenOnClose: Bool?
+    /// closing 看门狗：popoverDidClose 理论上必回调，但 transient 行为下系统侧关闭
+    /// （点击外部、应用失活、空间切换）曾观测到回调丢失，会让状态机永久卡在 .closing，
+    /// 表现为图标点几十次都无响应。用一次性保底计时器强制结算，杜绝死锁。
+    private var closeWatchdog: DispatchWorkItem?
     private var didPrewarmBrowser = false
     private var badgeCount = 0
     /// 本次拖拽开始时的内容宽度；用于补偿 NSPopover 的水平居中锚点。
@@ -243,6 +247,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         isRemoved = true
         showWorkItem?.cancel()
         showWorkItem = nil
+        closeWatchdog?.cancel()
+        closeWatchdog = nil
         detachWindow?.close()
         detachWindow = nil
         if let observer = windowCloseObserver {
@@ -329,6 +335,10 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             detachWindow.makeKeyAndOrderFront(nil)
             return
         }
+        // 自愈：以系统真实的 popover.isShown 为权威事实源校正内存状态机。
+        // 一旦发现内存态与系统态背离（典型为 didClose 回调丢失导致卡在 .closing），
+        // 立即复位到与系统一致，避免图标永久点不动。
+        reconcilePopoverPhase()
         switch popoverPhase {
         case .hidden:
             showPopoverIfNeeded()
@@ -339,6 +349,28 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             // 连续点击在 open/close 间翻转，最终状态由最后一次点击决定，
             // 关闭完成后在 popoverDidClose 统一结算，杜绝丢点击。
             pendingOpenOnClose = !(pendingOpenOnClose ?? false)
+        }
+    }
+
+    /// 用系统权威状态校正内存状态机。仅在两者背离时复位，正常路径零副作用。
+    private func reconcilePopoverPhase() {
+        if popover.isShown {
+            // 系统仍在显示：内存态却以为在关闭/隐藏，说明回调时序错乱，纠正为 shown。
+            if popoverPhase != .shown {
+                popoverPhase = .shown
+                pendingOpenOnClose = nil
+                closeWatchdog?.cancel()
+                closeWatchdog = nil
+            }
+        } else {
+            // 系统已不显示：内存态若仍停在 shown/closing，说明 willClose/didClose 未配对，
+            // 直接结算为 hidden，并消化掉可能挂起的重开意图（点击时会重新决策）。
+            if popoverPhase != .hidden {
+                popoverPhase = .hidden
+                pendingOpenOnClose = nil
+                closeWatchdog?.cancel()
+                closeWatchdog = nil
+            }
         }
     }
 
@@ -510,6 +542,8 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     func popoverWillShow(_ notification: Notification) {
         popoverPhase = .shown
         pendingOpenOnClose = nil
+        closeWatchdog?.cancel()
+        closeWatchdog = nil
         destroyTimer?.invalidate()
         destroyTimer = nil
         browser.panelWillShow()
@@ -519,9 +553,22 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         // Detach 与外部关闭也统一进入 closing；用户点击意图默认保持关闭。
         popoverPhase = .closing
         pendingOpenOnClose = nil
+        // 看门狗：正常关闭动画在百毫秒级完成。若约 0.8s 后仍未收到 didClose，
+        // 判定回调丢失，主动按系统事实源结算，防止状态机永久停在 .closing。
+        closeWatchdog?.cancel()
+        let watchdog = DispatchWorkItem { [weak self] in
+            guard let self, self.popoverPhase == .closing else { return }
+            self.popoverPhase = self.popover.isShown ? .shown : .hidden
+            self.pendingOpenOnClose = nil
+            self.closeWatchdog = nil
+        }
+        closeWatchdog = watchdog
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: watchdog)
     }
 
     func popoverDidClose(_ notification: Notification) {
+        closeWatchdog?.cancel()
+        closeWatchdog = nil
         let shouldReopen = pendingOpenOnClose == true
         popoverPhase = .hidden
         pendingOpenOnClose = nil
