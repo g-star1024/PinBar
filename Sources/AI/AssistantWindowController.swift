@@ -61,6 +61,9 @@ final class AIAssistantWindowController: NSWindowController,
     var activeRequestID: UUID?
     /// 删除正在生成的会话：先 cancel，等终态事件再真正删除
     var pendingDeleteID: UUID?
+    /// 本次会话选中启用的技能（豆包/Trae 式：作为 system 指引注入下一条消息，不落盘）。
+    var selectedSkillIdentifier: String?
+    var selectedSkillName: String?
 
     let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -92,6 +95,10 @@ final class AIAssistantWindowController: NSWindowController,
     let inputScroll = NSScrollView()
     let inputTextView = AssistantInputTextView(frame: .zero)
     let inputPlaceholderLabel = NSTextField(labelWithString: LT("Assistant", "assistant.chat.input_placeholder"))
+    /// 输入卡底部工具条：技能调用 + 模型切换（豆包/Trae 式）。
+    let chatToolbar = NSView()
+    let skillButton = NSButton(title: LT("Assistant", "assistant.chat.skill.none"), target: nil, action: nil)
+    let modelButton = NSButton(title: LT("Assistant", "assistant.chat.model.none"), target: nil, action: nil)
     let sendButton = NSButton(title: LT("Assistant", "assistant.chat.send"), target: nil, action: nil)
     let stopButton = NSButton(title: LT("Assistant", "assistant.chat.stop"), target: nil, action: nil)
     let emptyStateContainer = NSView()
@@ -159,8 +166,18 @@ final class AIAssistantWindowController: NSWindowController,
         refreshProviderState()
         loadConversations()
         selectTab(lastTab)
-        if window?.isVisible != true {
-            window?.center()
+        if let window {
+            // 高度钳制：历史 frame 或异常布局可能让窗口超出屏幕，导致看不到底部输入框。
+            let screen = window.screen ?? NSScreen.main
+            if let maxH = screen?.visibleFrame.height, window.frame.height > maxH {
+                var frame = window.frame
+                frame.size.height = maxH
+                frame.origin.y = frame.maxY - maxH
+                window.setFrame(frame, display: true)
+            }
+            if window.isVisible != true {
+                window.center()
+            }
         }
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)

@@ -50,10 +50,12 @@ final class ChatService {
     }
 
     /// 同一时间只允许一个流式请求；事件携带 requestID/conversationID，UI 切换会话后可安全忽略旧事件。
+    /// systemPrompt：技能调用注入的指引文本，仅作为 system 消息参与本次请求，不落盘会话历史。
     @discardableResult
     func sendMessage(_ text: String,
                      conversationID: UUID,
                      providerID: UUID? = nil,
+                     systemPrompt: String? = nil,
                      onEvent: @escaping (ChatServiceEvent) -> Void) throws -> UUID {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AIError.invalidRequest }
@@ -97,7 +99,10 @@ final class ChatService {
             preparedAssistantID = assistantID
 
             // 最后一条是空 assistant 占位，不应作为历史输入发回服务端。
-            let requestMessages = Array(conversation.messages.dropLast())
+            var requestMessages = Array(conversation.messages.dropLast())
+            if let systemPrompt, !systemPrompt.isEmpty {
+                requestMessages.insert(AIMessage(role: .system, content: systemPrompt), at: 0)
+            }
             let aiRequest = AIRequest(messages: requestMessages)
             notify(onEvent, .started(requestID: requestID, conversation: conversation))
 

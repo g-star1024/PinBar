@@ -5,9 +5,11 @@ import AppKit
 final class BrowserChatOverlayView: DynamicColorView {
 
     let closeButton = NSButton()
+    let newConversationButton = NSButton()
     let inputCard = BrowserChatInputCard()
 
     var onClose: (() -> Void)?
+    var onNewConversation: (() -> Void)?
     var onSend: (() -> Void)?
     var onStop: (() -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -91,6 +93,19 @@ final class BrowserChatOverlayView: DynamicColorView {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         topBar.addSubview(closeButton)
 
+        // 新开对话：清空当前会话回到空态（历史仍在侧栏/存储中，仅覆盖层回空态）。
+        newConversationButton.bezelStyle = .inline
+        newConversationButton.isBordered = false
+        newConversationButton.image = NSImage(systemSymbolName: "plus.bubble",
+                                              accessibilityDescription: nil)
+        newConversationButton.contentTintColor = .secondaryLabelColor
+        newConversationButton.target = self
+        newConversationButton.action = #selector(newConversationClicked)
+        newConversationButton.setAccessibilityLabel(
+            LT("Assistant", "assistant.chat.new_conversation"))
+        newConversationButton.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(newConversationButton)
+
         let separator = DynamicColorView()
         separator.dynamicBackgroundColor = .separatorColor
         separator.translatesAutoresizingMaskIntoConstraints = false
@@ -106,8 +121,14 @@ final class BrowserChatOverlayView: DynamicColorView {
             titleLabel.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             statusLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: Spacing.s),
             statusLabel.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor,
+            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: newConversationButton.leadingAnchor,
                                                    constant: -Spacing.s),
+
+            newConversationButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor,
+                                                            constant: -Spacing.s),
+            newConversationButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            newConversationButton.widthAnchor.constraint(equalToConstant: 28),
+            newConversationButton.heightAnchor.constraint(equalToConstant: 28),
 
             closeButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -Spacing.s),
             closeButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
@@ -212,5 +233,6 @@ final class BrowserChatOverlayView: DynamicColorView {
     }
 
     @objc private func closeClicked() { onClose?() }
+    @objc private func newConversationClicked() { onNewConversation?() }
     @objc private func settingsClicked() { onOpenSettings?() }
 }

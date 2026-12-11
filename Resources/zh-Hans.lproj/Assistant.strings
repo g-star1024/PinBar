@@ -39,6 +39,11 @@
 "assistant.chat.input_placeholder" = "输入消息，Enter 发送，Shift+Enter 换行";
 "assistant.chat.send" = "发送";
 "assistant.chat.stop" = "停止";
+"assistant.chat.new_conversation" = "新开对话";
+"assistant.chat.skill.none" = "技能";
+"assistant.chat.skill.empty" = "暂无已启用技能";
+"assistant.chat.skill_prompt_format" = "你正在执行技能「%@」。请严格按以下技能说明完成用户的请求：";
+"assistant.chat.model.none" = "模型";
 
 /* Agent 页 */
 "assistant.tab.agent" = "Agent";

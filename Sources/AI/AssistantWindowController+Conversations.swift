@@ -198,6 +198,8 @@ extension AIAssistantWindowController {
                   summaries.contains(where: { $0.id == currentConversationID }) == false {
             tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
             currentConversationID = first.id
+            // 自动选中首个会话时同步渲染消息，否则打开助手后内容区空白。
+            renderConversation(id: first.id)
         }
         isUpdatingTableSelection = false
 

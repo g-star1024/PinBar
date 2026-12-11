@@ -61,9 +61,24 @@ extension AIAssistantWindowController {
         refreshProviderState()
         guard configStore.defaultProfile != nil else { return }
 
+        // 技能调用：选中技能时把技能正文作为 system 指引注入本次请求（不落盘历史）。
+        var systemPrompt: String?
+        if let identifier = selectedSkillIdentifier {
+            do {
+                let body = try SkillCoordinator.shared.activate(identifier)
+                systemPrompt = LT("Assistant", "assistant.chat.skill_prompt_format",
+                                  selectedSkillName ?? identifier) + "\n\n" + body
+            } catch {
+                statusLabel.stringValue = error.localizedDescription
+                return
+            }
+        }
+
         do {
             // .started 事件会同步到达并登记 activeRequestID
-            _ = try chatService.sendMessage(text, conversationID: conversationID) { [weak self] event in
+            _ = try chatService.sendMessage(text,
+                                            conversationID: conversationID,
+                                            systemPrompt: systemPrompt) { [weak self] event in
                 self?.handleEvent(event)
             }
             inputTextView.string = ""

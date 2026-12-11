@@ -256,9 +256,12 @@ final class HomeGridView: NSVisualEffectView {
     private var categoryGrids: [String: NSStackView] = [:]
     /// v0.6.2：每个分类按完整展开态预建的全部行，切换时只做显隐，不再销毁重建
     private var categoryRows: [String: [NSStackView]] = [:]
-    /// 显隐动画代次：快速连点展开/收起时，只允许最后一次动画的 completion 固化终态，
-    /// 避免旧闭包按过期折叠态强行摘除 row 的 layer 而再次产生闪烁。
-    private var visibilityAnimationToken: [String: Int] = [:]
+    /// 分类裁剪容器：展开/收起只动画容器高度（masksToBounds 裁剪溢出行），
+    /// 行本身不做 alpha 淡出，从机制上消除淡出行与新布局内容的叠影「阴影」。
+    private var categoryClipViews: [String: NSView] = [:]
+    private var categoryHeightConstraints: [String: NSLayoutConstraint] = [:]
+    /// tile 单元格固定高度（badge 44 + 标题 + 间距），行高与裁剪高度计算的单一来源。
+    private static let tileRowHeight: CGFloat = 74
     private var categoryChevrons: [String: NSImageView] = [:]
     private var categoryToggleLabels: [String: NSTextField] = [:]
     private var categoryHeaders: [String: ClosureControl] = [:]
@@ -523,6 +526,8 @@ final class HomeGridView: NSVisualEffectView {
         categoryTiles.removeAll()
         categoryGrids.removeAll()
         categoryRows.removeAll()
+        categoryClipViews.removeAll()
+        categoryHeightConstraints.removeAll()
         categoryChevrons.removeAll()
         categoryToggleLabels.removeAll()
         categoryHeaders.removeAll()
@@ -577,11 +582,29 @@ final class HomeGridView: NSVisualEffectView {
         grid.spacing = Spacing.m
         grid.translatesAutoresizingMaskIntoConstraints = false
         categoryGrids[categoryID] = grid
-        column.addArrangedSubview(grid)
-        grid.widthAnchor.constraint(
+
+        // 裁剪容器：grid 只钉 top/leading/trailing（不钉 bottom），
+        // 容器高度独立约束，超出部分被 layer 裁剪。收起动画 = 动高度常量。
+        let clip = NSView()
+        clip.wantsLayer = true
+        clip.layer?.masksToBounds = true
+        clip.translatesAutoresizingMaskIntoConstraints = false
+        clip.addSubview(grid)
+        categoryClipViews[categoryID] = clip
+        column.addArrangedSubview(clip)
+        clip.widthAnchor.constraint(
             equalTo: column.widthAnchor,
             constant: -(column.edgeInsets.left + column.edgeInsets.right)
         ).isActive = true
+        let heightConstraint = clip.heightAnchor.constraint(equalToConstant: 0)
+        heightConstraint.isActive = true
+        categoryHeightConstraints[categoryID] = heightConstraint
+
+        NSLayoutConstraint.activate([
+            grid.topAnchor.constraint(equalTo: clip.topAnchor),
+            grid.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: clip.trailingAnchor)
+        ])
         buildCategoryRows(categoryID)
         updateCategoryDisclosure(categoryID)
         applyCategoryVisibility(categoryID, animated: false)
@@ -613,58 +636,43 @@ final class HomeGridView: NSVisualEffectView {
         categoryRows[id] = rows
     }
 
-    /// 依据当前折叠态设置每行的可见性；animated 时对 alpha 与布局做 spring 补间。
+    /// 依据当前折叠态设置分类裁剪容器高度；animated 时对高度做 spring 补间。
+    /// 行保持完整渲染，溢出部分由容器 masksToBounds 裁剪——不做 alpha 淡出，
+    /// 因此淡出行与新布局内容不会在中间帧叠影（旧方案「阴影」的根因）。
     private func applyCategoryVisibility(_ id: String, animated: Bool) {
-        guard let rows = categoryRows[id], !rows.isEmpty else { return }
+        guard let heightConstraint = categoryHeightConstraints[id],
+              let grid = categoryGrids[id] else { return }
         let tiles = categoryTiles[id] ?? []
         let expanded = expandedCategoryIDs.contains(id)
         let visibleCount = HomeGridLayout.visibleCount(
             total: tiles.count, columns: gridColumnCount, expanded: expanded)
-        let visibleRows = Int(ceil(Double(visibleCount) / Double(max(1, gridColumnCount))))
+        let visibleRows = tiles.isEmpty ? 0
+            : Int(ceil(Double(visibleCount) / Double(max(1, gridColumnCount))))
+        let rowHeight = Self.tileRowHeight
+        let spacing = grid.spacing
+        let targetHeight = visibleRows > 0
+            ? CGFloat(visibleRows) * rowHeight + CGFloat(visibleRows - 1) * spacing
+            : 0
+
+        // 行保持可见（历史状态可能设置过 isHidden/alpha，这里复位一次）。
+        for row in categoryRows[id] ?? [] {
+            row.isHidden = false
+            row.alphaValue = 1
+        }
 
         guard animated, !Motion.reduceMotion else {
-            // 瞬时态：先给对 alpha 再布局，无动画
-            for (index, row) in rows.enumerated() {
-                let shouldShow = index < visibleRows
-                row.isHidden = !shouldShow
-                row.alphaValue = shouldShow ? 1 : 0
-            }
+            heightConstraint.constant = targetHeight
             column.layoutSubtreeIfNeeded()
             return
         }
 
-        // 收起/展开都放进同一个动画事务：收起行用 animator() 驱动 isHidden，
-        // 让 NSStackView 原生处理高度折叠与 layer 分离（detachesHiddenViews），
-        // alpha 同步补间。切勿在动画块内对收起行同步裸设 isHidden/alphaValue——
-        // 那会立刻摘除 row 的 layer、打断淡出，在毛玻璃背景上留下一帧半透明 logo（「忽闪」）。
-        let token = (visibilityAnimationToken[id] ?? 0) + 1
-        visibilityAnimationToken[id] = token
-        NSAnimationContext.runAnimationGroup({ context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.base
             context.timingFunction = Motion.easeSpring
             context.allowsImplicitAnimation = true
-            for (index, row) in rows.enumerated() {
-                let shouldShow = index < visibleRows
-                if shouldShow {
-                    row.isHidden = false
-                    row.animator().alphaValue = 1
-                } else {
-                    row.animator().alphaValue = 0
-                    row.animator().isHidden = true
-                }
-            }
+            heightConstraint.animator().constant = targetHeight
             self.column.layoutSubtreeIfNeeded()
-        }, completionHandler: { [weak self] in
-            // 快速连点时旧动画的 completion 直接作废，只固化最后一次动画的终态。
-            guard let self, self.visibilityAnimationToken[id] == token else { return }
-            // 动画结束后固化终态：此时收起行已不可见，再同步 isHidden 不会产生视觉跳变。
-            for (index, row) in rows.enumerated() {
-                let shouldShow = index < visibleRows
-                row.isHidden = !shouldShow
-                row.alphaValue = shouldShow ? 1 : 0
-            }
-            self.column.layoutSubtreeIfNeeded()
-        })
+        }
     }
 
     private func addSectionHeader(id: String, title: String, symbol: String) {
@@ -763,7 +771,6 @@ final class HomeGridView: NSVisualEffectView {
         }
         Preferences.expandedNavCategories = expandedCategoryIDs
         updateCategoryDisclosure(id)
-        animateChevron(id, expanding: willExpand)
         applyCategoryVisibility(id, animated: true)
 
         // 展开时保持视口内已有内容不跳位：动画后把滚动偏移补回原来的视觉位置
@@ -773,31 +780,6 @@ final class HomeGridView: NSVisualEffectView {
                 clipView.scroll(to: NSPoint(x: 0, y: oldOffset))
             }
             self.scroll.reflectScrolledClipView(clipView)
-        }
-    }
-
-    /// chevron 用旋转过渡替代直接换图；减弱动态效果时仍瞬时切换符号。
-    private func animateChevron(_ id: String, expanding: Bool) {
-        guard let chevron = categoryChevrons[id] else { return }
-        let symbol = expanding ? "chevron.up" : "chevron.down"
-        let newImage = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
-        if Motion.reduceMotion {
-            chevron.image = newImage
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.fast
-            context.timingFunction = Motion.easeOut
-            context.allowsImplicitAnimation = true
-            chevron.animator().alphaValue = 0
-        } completionHandler: {
-            chevron.image = newImage
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.fast
-                context.timingFunction = Motion.easeOut
-                chevron.animator().alphaValue = 1
-            }
         }
     }
 
@@ -845,7 +827,7 @@ final class HomeGridView: NSVisualEffectView {
         cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.heightAnchor.constraint(equalToConstant: 74),
+            cell.heightAnchor.constraint(equalToConstant: Self.tileRowHeight),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
             col.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             // 标题不超出 tile 宽度：常态上限 84，窄列下随 cell 压缩截断，防止长站名压邻列
@@ -921,7 +903,7 @@ final class HomeGridView: NSVisualEffectView {
         cell.addSubview(col)
 
         NSLayoutConstraint.activate([
-            cell.heightAnchor.constraint(equalToConstant: 74),
+            cell.heightAnchor.constraint(equalToConstant: Self.tileRowHeight),
             col.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
             col.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
         ])

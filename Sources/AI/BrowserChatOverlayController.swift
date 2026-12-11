@@ -79,6 +79,7 @@ final class BrowserChatOverlayController: NSObject {
 
     private func wireOverlay() {
         overlay.onClose = { [weak self] in self?.closeOverlay() }
+        overlay.onNewConversation = { [weak self] in self?.startNewConversation() }
         overlay.onSend = { [weak self] in self?.sendCurrentMessage() }
         overlay.onStop = { [weak self] in self?.stopStreaming() }
         overlay.onOpenSettings = {
@@ -91,8 +92,25 @@ final class BrowserChatOverlayController: NSObject {
     @objc private func floatingButtonClicked() {
         overlay.isHidden = false
         refreshProviderState()
+        // 恢复上次会话历史（跨打开周期缓存）；ID 失效（已删除）则回空态。
+        if conversationID == nil {
+            conversationID = Preferences.aiOverlayConversationID
+        }
         if hasProvider {
             renderConversation()
+            overlay.focusInput()
+        }
+    }
+
+    /// 新开对话：清空会话记忆回到空态，下次发送创建全新会话。
+    func startNewConversation() {
+        guard activeRequestID == nil && !chatService.isStreaming else { return }
+        conversationID = nil
+        Preferences.aiOverlayConversationID = nil
+        renderConversation()
+        overlay.updateState(hasProvider: hasProvider, streaming: false)
+        if hasProvider {
+            overlay.statusText = LT("Assistant", "assistant.chat.status.ready")
             overlay.focusInput()
         }
     }
@@ -108,7 +126,10 @@ final class BrowserChatOverlayController: NSObject {
     @discardableResult
     private func ensureConversation() -> UUID? {
         if let conversationID { return conversationID }
-        conversationID = try? conversationStore.create().id
+        let created = try? conversationStore.create().id
+        conversationID = created
+        // 记住会话 ID，下次打开覆盖层恢复历史。
+        Preferences.aiOverlayConversationID = created
         return conversationID
     }
 
@@ -189,6 +210,8 @@ final class BrowserChatOverlayController: NSObject {
     private func renderConversation() {
         guard let conversationID,
               let conversation = try? conversationStore.load(id: conversationID) else {
+            // 会话已被删除或从未创建：清除记忆，下次全新对话。
+            Preferences.aiOverlayConversationID = nil
             overlay.renderTranscript(conversation: nil)
             return
         }

@@ -1,14 +1,23 @@
 import AppKit
 
 /// 气泡消息流：NSScrollView 内纵向气泡栈，支持整段重渲染与流式增量追加。
-/// 替代旧版纯文本 transcriptView，对齐豆包/DeepSeek 的对话排版。
+/// 对齐豆包/DeepSeek 的对话排版。
+///
+/// 滚动实现说明：documentView 采用手动 frame（老式 NSScrollView 模式）。
+/// 若把栈直接作为 documentView 并用 Auto Layout 钉住 top/bottom，AppKit 会把
+/// 「约束满足」解释为滚动位置锁定——clipView.bounds.origin 被拉到负值，滚轮
+/// 滚动后立即被拉回，表现为「内容溢出被裁剪但无法滚动」；同时内容高度需求
+/// 还会沿外部 required 链把整个助手窗口撑破屏幕。改为：wrapper 作 documentView
+/// （无任何挂接约束），栈在 wrapper 内钉四边决定高度，wrapper.frame 每次布局
+/// 时按 fitting 尺寸手动设置——滚动完全自由，高度随内容增长。
 final class ChatMessageStreamView: NSView {
 
     private let scrollView = NSScrollView()
     private let clipView = NSClipView()
+    private let documentView = StreamDocumentView()
     private let stackView = NSStackView()
     private var bubbleRows: [ChatBubbleRowView] = []
-    private var streamWidthConstraint: NSLayoutConstraint!
+    private var documentWidthConstraint: NSLayoutConstraint!
 
     /// 流式生成中的最后一条 assistant 气泡；nil 表示当前没有进行中的气泡。
     private var streamingRow: ChatBubbleRowView?
@@ -41,27 +50,43 @@ final class ChatMessageStreamView: NSView {
         stackView.alignment = .leading
         stackView.spacing = Spacing.l
         stackView.translatesAutoresizingMaskIntoConstraints = false
-        clipView.documentView = stackView
+        documentView.addSubview(stackView)
+        // 栈只钉 leading/trailing/top：高度由内容（行高约束）自然决定，
+        // documentView.frame 高度 = 栈高 + 顶部边距，在 syncDocumentFrame 中手动设置。
+        NSLayoutConstraint.activate([
+            stackView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
+            stackView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
+            stackView.topAnchor.constraint(equalTo: documentView.topAnchor, constant: Spacing.m)
+        ])
+        // 宽度钉成常量（随视口宽度更新），内容换行宽度由此驱动。
+        documentWidthConstraint = documentView.widthAnchor.constraint(equalToConstant: 0)
+        documentWidthConstraint.priority = .defaultHigh
+        documentWidthConstraint.isActive = true
+        // wrapper 保持 translatesAutoresizingMask = true（默认），frame 手动管理。
+        clipView.documentView = documentView
 
-        streamWidthConstraint = stackView.widthAnchor.constraint(equalTo: clipView.widthAnchor)
         NSLayoutConstraint.activate([
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
-
-            stackView.leadingAnchor.constraint(equalTo: clipView.leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: clipView.trailingAnchor),
-            stackView.topAnchor.constraint(equalTo: clipView.topAnchor, constant: Spacing.m),
-            stackView.bottomAnchor.constraint(equalTo: clipView.bottomAnchor, constant: -Spacing.m),
-            streamWidthConstraint
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
     }
 
     override func layout() {
         super.layout()
+        bubbleRows.forEach { $0.setContainerWidth(clipView.bounds.width) }
+        syncDocumentFrame()
+    }
+
+    /// 按当前视口宽度换算内容高度并同步 wrapper frame。
+    private func syncDocumentFrame() {
         let width = clipView.bounds.width
-        bubbleRows.forEach { $0.setContainerWidth(width) }
+        guard width > 0 else { return }
+        documentWidthConstraint.constant = width
+        documentView.layoutSubtreeIfNeeded()
+        let height = max(0, stackView.frame.height + Spacing.m)
+        documentView.frame = NSRect(x: 0, y: 0, width: width, height: height)
     }
 
     // MARK: 渲染
@@ -76,11 +101,14 @@ final class ChatMessageStreamView: NSView {
             .filter { $0.role == .user || $0.role == .assistant }
         guard !messages.isEmpty else {
             addEmptyHint()
+            syncDocumentFrame()
+            scrollToBottom()
             return
         }
         for message in messages {
             addBubble(message: message)
         }
+        syncDocumentFrame()
         scrollToBottom()
     }
 
@@ -96,6 +124,7 @@ final class ChatMessageStreamView: NSView {
         let fullText = (streamingRowText ?? "") + text
         streamingRowText = fullText
         streamingRow.update(text: fullText)
+        syncDocumentFrame()
         scrollToBottom()
     }
 
@@ -131,9 +160,14 @@ final class ChatMessageStreamView: NSView {
     private var streamingRowText: String?
 
     private func scrollToBottom() {
-        guard let documentView = scrollView.documentView else { return }
-        let bottom = max(0, documentView.bounds.height - clipView.bounds.height)
+        let bottom = max(0, documentView.frame.height - clipView.bounds.height)
         clipView.scroll(to: NSPoint(x: 0, y: bottom))
         scrollView.reflectScrolledClipView(clipView)
     }
+}
+
+/// 滚动文档视图：flipped 坐标（原点在左上），内容自顶部向下排列，
+/// scroll(to:) 的 y 语义与「向下滚动」一致。
+private final class StreamDocumentView: NSView {
+    override var isFlipped: Bool { true }
 }

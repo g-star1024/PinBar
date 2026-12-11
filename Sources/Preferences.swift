@@ -57,6 +57,8 @@ enum Preferences {
         case aiFloatingButton = "pinbar.aiFloatingButton"
         // v0.9.0 底部工具栏脚本管理入口
         case scriptToolbarButton = "pinbar.scriptToolbarButton"
+        // v0.9.7 悬浮 AI 聊天会话记忆：跨打开周期保留上次会话
+        case aiOverlayConversation = "pinbar.aiOverlayConversation"
     }
 
     static func string(_ key: Key) -> String? {
@@ -180,6 +182,15 @@ enum Preferences {
             return bool(.scriptToolbarButton)
         }
         set { set(newValue, for: .scriptToolbarButton) }
+    }
+
+    /// 悬浮 AI 聊天上次会话 ID：跨打开周期缓存历史；nil 表示下次打开为全新对话。
+    static var aiOverlayConversationID: UUID? {
+        get {
+            guard let raw = string(.aiOverlayConversation) else { return nil }
+            return UUID(uuidString: raw)
+        }
+        set { set(newValue?.uuidString, for: .aiOverlayConversation) }
     }
 
     static var collapsedNavCategories: Set<String> {
