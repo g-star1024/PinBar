@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.5 — 2026-12-11
+
+### 修复 / Fixed
+- **修复访问网页后点主页、菜单栏图标不复位且再点主页会跳回原网页的问题。** 根因有二：其一，起始页是盖在 WebView 之上的遮罩，`showHomeGrid()` 只显示遮罩、从不通知菜单栏更新，导致 `displayURL` 停留在网站地址，菜单栏图标一直显示该站 favicon 而不恢复默认图钉；其二，旧的 `menuHome()` 是开关逻辑——起始页态再次点击会调用 `hideHomeGrid()` 收起遮罩、跳回底层网页。现把主页按钮语义改为**单向「回主页」**：任何时候点击都只展示起始页遮罩，不再切回原网页（返回刚才的网页改由工具栏后退按钮承担）；同时 `showHomeGrid()` 主动回调空 URL，经 `StatusItemController.updatePageInfo` 清空 `displayURL` 后由 `refreshIcon()` 复位默认图钉，`hideHomeGrid()` 露出底层网页时再按当前网址恢复站点 favicon。删除不再使用的 `canReturnFromHome` 计算属性。
+- **Fixed the menu-bar icon not resetting and a second Home click jumping back to the previous page after visiting a website.** Two root causes: the start page is an overlay on top of the WebView, and `showHomeGrid()` only revealed that overlay without ever notifying the menu bar, so `displayURL` stayed on the site URL and the menu-bar icon kept showing that site's favicon instead of the default pin; and the old `menuHome()` was a toggle — clicking Home again on the start page called `hideHomeGrid()` to dismiss the overlay and jump back to the underlying page. The Home button is now a **one-way "go home" action**: it always presents the start-page overlay and never returns to the previous page (use the toolbar Back button for that). `showHomeGrid()` now posts an empty URL so `StatusItemController.updatePageInfo` clears `displayURL` and `refreshIcon()` restores the default pin, while `hideHomeGrid()` restores the site favicon from the current URL when the underlying page is revealed. The now-unused `canReturnFromHome` computed property was removed.
+
 ## v0.9.4 — 2026-12-11
 
 ### 修复 / Fixed

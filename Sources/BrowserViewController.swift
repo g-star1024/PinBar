@@ -159,12 +159,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         effectiveCurrentURL?.host
     }
 
-    /// 只有非空标签才拥有可返回的底层网页；共享 WebView 中的旧页面不算。
-    var canReturnFromHome: Bool {
-        guard tabs.indices.contains(currentTabIndex) else { return false }
-        return !tabs[currentTabIndex].url.isEmpty
-    }
-
     // MARK: - 脚本桥（页面 → App）
 
     func userContentController(_ userContentController: WKUserContentController,
@@ -1867,6 +1861,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         homeGrid.configure()
         updateToolbarState()
         updateToolbarAppearance()
+        // 进入起始页即把菜单栏图标复位为默认图钉：displayURL 置空后 StatusItemController 会清掉网站 favicon。
+        onPageInfoChange?("", "")
         homeGrid.scrollToTop()
         // Popover 首次显示时布局可能尚未完成，下一轮布局后再校准一次。
         DispatchQueue.main.async { [weak self] in
@@ -1962,6 +1958,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         homeGridVisible = false
         updateToolbarState()
         updateToolbarAppearance()
+        // 收起起始页遮罩、露出底层网页时，按当前网址恢复菜单栏网站 favicon（无网址则保持默认图钉）。
+        if let url = webView.url?.absoluteString, url != "about:blank" {
+            onPageInfoChange?(url, webView.title ?? url)
+        }
         // 减弱动态效果：首页遮罩瞬时隐藏，不做淡出。
         if Motion.reduceMotion {
             homeGrid.alphaValue = 0

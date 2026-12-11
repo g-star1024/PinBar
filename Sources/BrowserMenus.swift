@@ -488,11 +488,9 @@ extension BrowserViewController: NSMenuDelegate {
 
     @objc func menuReload() { reloadCurrentPage() }
     @objc func menuHome() {
-        guard homeGridVisible else {
-            showHomeGrid()
-            return
-        }
-        if canReturnFromHome { hideHomeGrid() }
+        // 主页按钮语义为单向「回主页」：任何时候点击都展示起始页遮罩，不再切回底层网页；
+        // 返回刚才的网页由工具栏后退按钮（或重新导航）承担。
+        showHomeGrid()
     }
     @objc func menuZoomReset() { resetZoom() }
     @objc func menuPinToggleAction() { performPinToggle() }
