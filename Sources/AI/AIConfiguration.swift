@@ -130,6 +130,32 @@ protocol KeychainStoring {
     func deleteAPIKey(for providerID: UUID) throws
 }
 
+/// 进程内 API key 缓存。Keychain 仍是唯一持久层，但每个 key 在进程生命周期内
+/// 只从钥匙串读取一次：ad-hoc/未签名构建下每次 SecItemCopyMatching 都可能触发
+/// 系统钥匙串授权弹窗（「××想要使用钥匙串中保存的信息」），逐次弹窗体验极差。
+/// 缓存命中后不再触碰钥匙串；写入/删除即时同步，保证同进程内强一致。
+enum APIKeyCache {
+    private static let lock = NSLock()
+    private static var storage: [UUID: String] = [:]
+
+    static func get(_ id: UUID) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage[id]
+    }
+
+    /// key 为 nil 时移除缓存条目。
+    static func put(_ id: UUID, _ key: String?) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let key {
+            storage[id] = key
+        } else {
+            storage.removeValue(forKey: id)
+        }
+    }
+}
+
 final class KeychainStore: KeychainStoring {
     static let service = "com.pinbar.app"
 
@@ -148,6 +174,9 @@ final class KeychainStore: KeychainStoring {
     }
 
     func apiKey(for providerID: UUID) throws -> String? {
+        // 进程内已缓存则直接返回，避免反复访问钥匙串触发授权弹窗。
+        if let cached = APIKeyCache.get(providerID) { return cached }
+
         var query = baseQuery(for: providerID)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -161,6 +190,7 @@ final class KeychainStore: KeychainStoring {
         guard let key = String(data: data, encoding: .utf8) else {
             throw AIError.keychain(status: errSecDecode)
         }
+        APIKeyCache.put(providerID, key)
         return key
     }
 
@@ -190,6 +220,8 @@ final class KeychainStore: KeychainStoring {
                 throw AIError.keychain(status: addStatus)
             }
         }
+        // 写入成功后同步进程内缓存，后续请求不再触碰钥匙串。
+        APIKeyCache.put(providerID, apiKey)
     }
 
     func deleteAPIKey(for providerID: UUID) throws {
@@ -197,5 +229,6 @@ final class KeychainStore: KeychainStoring {
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw AIError.keychain(status: status)
         }
+        APIKeyCache.put(providerID, nil)
     }
 }
