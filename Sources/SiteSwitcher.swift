@@ -272,6 +272,79 @@ final class HomeGridView: NSVisualEffectView {
     private var backgroundObserver: NSObjectProtocol?
     /// 上次背景渲染尺寸，壁纸模式下尺寸变化时按新尺寸重渲
     private var lastBackgroundSize: NSSize = .zero
+    /// 网格脏标记：书签增删等数据变化时置位，回首页只在脏时重建网格，
+    /// 替代旧方案「每次 showHomeGrid 全量销毁重建上百个 tile」的主线程重活。
+    private var gridNeedsRebuild = true
+    /// 批量构建期挂起逐分区的同步布局求解：addGrid 每次都会触发
+    /// applyCategoryVisibility 里的 column.layoutSubtreeIfNeeded()，对已累积的
+    /// 全部视图做一次约束求解——17 个分区下来是 O(n²)（291 tile 实测 5.2s）。
+    /// 构建期间只更新高度常量，结束时统一求解一次。
+    private var isBulkBuilding = false
+
+    /// 背景渲染缓存：源图与预模糊位图只算一次（首次构建/预热期完成），
+    /// 回首页零磁盘 IO、零实时 Core Image 滤镜。旧方案每次 applyBackground
+    /// 都读盘解码 + 重渲壁纸 + 重挂 CIGaussianBlur layer 滤镜（常走软件渲染
+    /// 路径），是「点首页图标卡顿」的主要元凶。
+    private enum BackgroundImageCache {
+        static let lock = NSLock()
+        private static var fileImages: [String: NSImage] = [:]
+        private static var wallpapers: [String: NSImage] = [:]
+        private static var blurred: [String: NSImage] = [:]
+
+        static func fileImage(atPath path: String) -> NSImage? {
+            lock.lock()
+            defer { lock.unlock() }
+            if let hit = fileImages[path] { return hit }
+            guard let image = NSImage(contentsOfFile: path) else { return nil }
+            fileImages[path] = image
+            return image
+        }
+
+        /// 壁纸渲染委托给调用方（render 闭包），同 ID 仅保留最新尺寸，防止拖拽调宽时缓存膨胀。
+        static func wallpaper(id: String, size: NSSize, render: () -> NSImage?) -> NSImage? {
+            let key = "\(id)|\(Int(size.width))x\(Int(size.height))"
+            lock.lock()
+            defer { lock.unlock() }
+            if let hit = wallpapers[key] { return hit }
+            lock.unlock()
+            guard let image = render() else { return nil }
+            lock.lock()
+            for stale in wallpapers.keys where stale.hasPrefix("\(id)|") {
+                wallpapers.removeValue(forKey: stale)
+            }
+            for stale in blurred.keys where stale.hasPrefix("wp|\(id)|") {
+                blurred.removeValue(forKey: stale)
+            }
+            wallpapers[key] = image
+            return image
+        }
+
+        static func cachedBlurred(sourceKey: String, radius: CGFloat) -> NSImage? {
+            lock.lock()
+            defer { lock.unlock() }
+            return blurred["\(sourceKey)|\(Int(radius))"]
+        }
+
+        static func storeBlurred(sourceKey: String, radius: CGFloat, image: NSImage) {
+            lock.lock()
+            defer { lock.unlock() }
+            blurred["\(sourceKey)|\(Int(radius))"] = image
+        }
+
+        /// 把高斯模糊一次性烘进位图：clampedToExtent 消除边缘透明 fringe，
+        /// 再裁回原 extent。替代实时 layer.filters（每帧离屏重绘）。
+        static func renderBlurred(source: NSImage, radius: CGFloat) -> NSImage? {
+            guard let cg = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            let original = CIImage(cgImage: cg)
+            guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
+            filter.setValue(original.clampedToExtent(), forKey: kCIInputImageKey)
+            filter.setValue(radius, forKey: kCIInputRadiusKey)
+            guard let output = filter.outputImage?.cropped(to: original.extent) else { return nil }
+            let context = CIContext(options: nil)
+            guard let rendered = context.createCGImage(output, from: output.extent) else { return nil }
+            return NSImage(cgImage: rendered, size: source.size)
+        }
+    }
     /// 背景画廊覆盖层（兄弟视图，按需出现，同一时刻最多一个）
     private var backgroundCard: HomeBackgroundCard?
     private var homeLabelColor = NSColor.secondaryLabelColor
@@ -280,6 +353,8 @@ final class HomeGridView: NSVisualEffectView {
     private(set) var customBackgroundColor: NSColor?
     private(set) var customBackgroundImage: NSImage?
     private(set) var usesLightContent = false
+    /// 当前背景源图的缓存键（file|路径 / wp|壁纸ID|宽x高），预模糊位图按此键存取。
+    private var backgroundSourceKey: String?
 
     /// Popover 箭头同色所需的不透明代表色：纯色模式直接取该色；
     /// 图片/壁纸模式取图片顶部平均色（箭头位于面板顶端）。无自定义背景返回 nil。
@@ -422,6 +497,7 @@ final class HomeGridView: NSVisualEffectView {
         customBackgroundColor = nil
         customBackgroundImage = nil
         usesLightContent = false
+        backgroundSourceKey = nil
         var hasShade = false
 
         // 先清空背景层内容与滤镜，再按模式重建；壁纸渲染失败等异常静默回退 system
@@ -439,11 +515,13 @@ final class HomeGridView: NSVisualEffectView {
                 usesLightContent = luminance < 0.52
             }
         case "image":
-            if let path = Preferences.homeBackgroundImagePath, let image = NSImage(contentsOfFile: path) {
+            if let path = Preferences.homeBackgroundImagePath,
+               let image = BackgroundImageCache.fileImage(atPath: path) {
                 backgroundView.layer?.backgroundColor = NSColor.black.cgColor
                 backgroundView.layer?.contents = image
                 hasCustomBackground = true
                 customBackgroundImage = image
+                backgroundSourceKey = "file|\(path)"
                 usesLightContent = true
                 hasShade = true
             }
@@ -451,13 +529,16 @@ final class HomeGridView: NSVisualEffectView {
             guard let id = Preferences.homeWallpaperID,
                   let wallpaper = HomeWallpaper(rawValue: id) else { break }
             let size = bounds.width > 0 ? bounds.size : NSSize(width: 420, height: 540)
-            let image = wallpaper.render(size: size)
-            backgroundView.layer?.backgroundColor = NSColor.black.cgColor
-            backgroundView.layer?.contents = image
-            hasCustomBackground = true
-            customBackgroundImage = image
-            usesLightContent = true
-            hasShade = true
+            if let image = BackgroundImageCache.wallpaper(id: id, size: size,
+                                                          render: { wallpaper.render(size: size) }) {
+                backgroundView.layer?.backgroundColor = NSColor.black.cgColor
+                backgroundView.layer?.contents = image
+                hasCustomBackground = true
+                customBackgroundImage = image
+                backgroundSourceKey = "wp|\(id)|\(Int(size.width))x\(Int(size.height))"
+                usesLightContent = true
+                hasShade = true
+            }
         default:
             break
         }
@@ -480,22 +561,29 @@ final class HomeGridView: NSVisualEffectView {
         searchBar.applyContentStyle(lightContent: usesLightContent)
     }
 
-    /// 背景层不透明度与高斯模糊：只作用 backgroundView.layer，网格兄弟层不受影响。
+    /// 背景层不透明度与模糊：只作用 backgroundView.layer，网格兄弟层不受影响。
+    /// 模糊不再用实时 CIGaussianBlur layer 滤镜（每帧离屏重绘、常走软件渲染，
+    /// 是回首页卡顿主因之一），改为把高斯一次性烘进位图并缓存——首次构建/
+    /// 预热期算一次，之后回首页零滤镜成本；壁纸/半径变化时键随参数更新重算。
     private func applyBackgroundEffect(hasCustomBackground: Bool, opacity: Double) {
         guard let layer = backgroundView.layer else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.opacity = Float(opacity)
+        layer.filters = nil   // 实时滤镜彻底移除，避免空转离屏渲染
 
         var radius = CGFloat(Preferences.homeBackgroundBlur)
         if Perf.tier == .standard { radius = min(radius, 20) }   // Intel 稳定档压上限
-        if hasCustomBackground, radius > 0.5 {
-            let blur = CIFilter(name: "CIGaussianBlur")
-            blur?.setValue(radius, forKey: "inputRadius")
-            layer.filters = blur.map { [$0] }
-        } else {
-            // radius 为 0 时移除滤镜，避免空转离屏渲染
-            layer.filters = nil
+        if hasCustomBackground, radius > 0.5, let source = customBackgroundImage,
+           let sourceKey = backgroundSourceKey {
+            if let blurred = BackgroundImageCache.cachedBlurred(sourceKey: sourceKey, radius: radius) {
+                layer.contents = blurred
+            } else if let baked = BackgroundImageCache.renderBlurred(source: source, radius: radius) {
+                // 首次烘焙在主线程同步执行（约几十毫秒），且发生在预热期/首次构建，
+                // 用户不可见；此后命中缓存不再重算。
+                BackgroundImageCache.storeBlurred(sourceKey: sourceKey, radius: radius, image: baked)
+                layer.contents = baked
+            }
         }
 
         // 高斯会向边缘外扩散透明，外扩约束补偿漏底；无背景时归零
@@ -516,12 +604,37 @@ final class HomeGridView: NSVisualEffectView {
                        alpha: 1)
     }
 
-    /// 重建首页：自定义书签置顶，随后是各分类内置站点
+    /// 重建首页（背景 + 全量网格）：书签增删、列数变化等数据变化时调用。
+    /// 回首页入口请用 refreshIfNeeded()，避免无变化时的全量重建。
     func configure() {
         let layoutWidth = bounds.width > 0 ? bounds.width
             : (superview?.bounds.width ?? Preferences.panelWidth)
         gridColumnCount = responsiveColumnCount(width: layoutWidth)
         applyBackground()
+        rebuildGrid()
+        gridNeedsRebuild = false
+    }
+
+    /// 回首页入口：背景走缓存近乎零成本，网格只在脏标记时重建。
+    func refreshIfNeeded() {
+        applyBackground()
+        guard gridNeedsRebuild else { return }
+        gridNeedsRebuild = false
+        let layoutWidth = bounds.width > 0 ? bounds.width
+            : (superview?.bounds.width ?? Preferences.panelWidth)
+        gridColumnCount = responsiveColumnCount(width: layoutWidth)
+        rebuildGrid()
+    }
+
+    /// 网格数据已失效（书签增删等），下次 refreshIfNeeded/configure 时重建。
+    func markGridDirty() {
+        gridNeedsRebuild = true
+    }
+
+    /// 全量重建网格骨架（不含背景）：自定义书签置顶，随后是各分类内置站点。
+    private func rebuildGrid() {
+        isBulkBuilding = true
+        defer { isBulkBuilding = false }
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         categoryTiles.removeAll()
         categoryGrids.removeAll()
@@ -535,6 +648,8 @@ final class HomeGridView: NSVisualEffectView {
         for cat in SiteNav.categories {
             addSection(cat)
         }
+        // 批量构建结束后统一求解一次约束（替代此前每分区一次的全树求解）
+        column.layoutSubtreeIfNeeded()
     }
 
     /// flipped 文档视图的坐标原点在顶部，重新进入首页时显式回到顶部（y = 0）。
@@ -662,7 +777,9 @@ final class HomeGridView: NSVisualEffectView {
 
         guard animated, !Motion.reduceMotion else {
             heightConstraint.constant = targetHeight
-            column.layoutSubtreeIfNeeded()
+            if !isBulkBuilding {
+                column.layoutSubtreeIfNeeded()
+            }
             return
         }
 

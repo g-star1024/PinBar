@@ -334,13 +334,17 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         ) { [weak self] _ in
             self?.applyTheme()
         }
-        // 书签增删 → 若首页可见则刷新
+        // 书签增删 → 首页可见则立即重建，不可见只置脏标记（回首页时再建）
         bookmarkObserver = NotificationCenter.default.addObserver(
             forName: .pinbarBookmarksChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            guard let self, self.homeGridVisible else { return }
-            self.homeGrid.configure()
-            self.updateToolbarAppearance()
+            guard let self else { return }
+            if self.homeGridVisible {
+                self.homeGrid.configure()
+                self.updateToolbarAppearance()
+            } else {
+                self.homeGrid.markGridDirty()
+            }
         }
         tabSessionObserver = NotificationCenter.default.addObserver(
             forName: .pinbarTabSessionDidImport, object: nil, queue: .main
@@ -1858,7 +1862,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         homeGridVisible = true
         homeGrid.isHidden = false
         homeGrid.alphaValue = 1
-        homeGrid.configure()
+        // 缓存优先：网格只在脏标记时重建，背景图/模糊位图走缓存，回首页近乎零成本。
+        homeGrid.refreshIfNeeded()
         updateToolbarState()
         updateToolbarAppearance()
         // 进入起始页即把菜单栏图标复位为默认图钉：displayURL 置空后 StatusItemController 会清掉网站 favicon。
@@ -1950,7 +1955,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             finalTitle = t
         }
         BookmarkManager.shared.add(title: finalTitle, url: u)
-        if homeGridVisible { homeGrid.configure() }
+        if homeGridVisible {
+            homeGrid.configure()
+        } else {
+            homeGrid.markGridDirty()
+        }
     }
 
     func hideHomeGrid() {
