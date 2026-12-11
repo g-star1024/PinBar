@@ -95,6 +95,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var homeBackgroundObserver: NSObjectProtocol?
     private var sizeToastHideTask: DispatchWorkItem?
 
+    /// 复刻 MenubarX 的箭头同色层：铺满整个 Popover 窗口（含箭头区）的不透明色层，
+    /// 插入带系统轮廓蒙版的根 layer、位于 contentView backing 之下，于是被蒙版裁成
+    /// 「圆角矩形 + 箭头」形状，仅在箭头所在的顶端露出，使箭头与首页背景同色。
+    private var arrowFillLayer: CALayer?
+
     /// 自动销毁（对标 MenubarX Auto Destroy Page）：闲置页面卸载释放内存
     private var savedURLForDestroy: String?
     private var isPageDestroyed = false
@@ -397,10 +402,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // NSPopover 每次显示都会重建承载箭头的 NSPanel，窗口 backgroundColor 回退系统默认，
         // 必须在重新关联窗口后再染一次首页背景色，否则自定义背景下箭头尖端残留黑色。
         updateToolbarAppearance()
-        // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置。
+        // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置，
+        // 并再同步一次箭头同色层，确保色层已挂到重建后的窗口层上。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self else { return }
             self.applyPanelOpacity()
+            self.updateToolbarAppearance()
         }
     }
 
@@ -471,6 +478,63 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.layer?.borderWidth = 0.5
         sizeToast.layer?.borderColor = NSColor.separatorColor
             .resolvedCGColor(for: sizeToast.effectiveAppearance)
+        syncArrowFillLayer()
+    }
+
+    // MARK: - Popover 箭头同色（复刻 MenubarX 整窗色层 + 系统轮廓蒙版）
+
+    /// 按当前首页背景状态刷新箭头同色层：自定义背景显示并染色，否则隐藏交还系统材质。
+    /// 在 Popover 显示、首页显隐、背景偏好变更时调用；Popover 每次显示会重建窗口，
+    /// 这里负责把色层重新挂到新窗口。
+    ///
+    /// 运行时层结构（lldb 实测）：蒙版根 layer（mask = 圆角矩形+箭头剪影）下，
+    /// NSPopoverFrame 的 backing layer 同时包含「系统 chrome 子树」与「contentView backing」。
+    /// 把色层插到 contentView backing 之下，即位于 chrome 之上（盖住箭头）、内容之下（不挡面板），
+    /// 且被根层蒙版自动裁成箭头形状。
+    private func syncArrowFillLayer() {
+        // Detach 独立窗口没有 Popover 箭头，直接不处理。
+        guard !isDetached,
+              let window = view.window,
+              NSStringFromClass(type(of: window)).contains("Popover") else {
+            arrowFillLayer?.isHidden = true
+            return
+        }
+
+        let arrowColor = homeGridVisible ? homeGrid.arrowColor : nil
+        guard let arrowColor else {
+            arrowFillLayer?.isHidden = true
+            return
+        }
+
+        // contentView backing 的父层 = NSPopoverFrame backing（chrome 与 contentView 的共同宿主）。
+        guard let contentBacking = view.layer, let host = contentBacking.superlayer else { return }
+
+        let fill: CALayer
+        if let existing = arrowFillLayer {
+            fill = existing
+        } else {
+            let layer = CALayer()
+            layer.name = "pinbar.arrowFill"
+            // 关闭隐式动画，避免 Popover 显示动画期间色层淡入产生黑尖。
+            layer.actions = ["backgroundColor": NSNull(), "hidden": NSNull(),
+                             "onOrderIn": NSNull(), "onOrderOut": NSNull()]
+            arrowFillLayer = layer
+            fill = layer
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // 铺满宿主层（含 13pt 边距与顶端箭头区），由根层轮廓蒙版裁出箭头形状。
+        fill.frame = host.bounds
+        fill.backgroundColor = arrowColor.resolvedCGColor(for: view.effectiveAppearance)
+        fill.isHidden = false
+
+        // 宿主窗口被 Popover 重建、或尚未挂载时，重新插到 contentView backing 之下。
+        if fill.superlayer !== host {
+            fill.removeFromSuperlayer()
+            host.insertSublayer(fill, below: contentBacking)
+        }
+        CATransaction.commit()
     }
 
     deinit {

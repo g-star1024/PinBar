@@ -275,6 +275,15 @@ final class HomeGridView: NSVisualEffectView {
     private(set) var customBackgroundImage: NSImage?
     private(set) var usesLightContent = false
 
+    /// Popover 箭头同色所需的不透明代表色：纯色模式直接取该色；
+    /// 图片/壁纸模式取图片顶部平均色（箭头位于面板顶端）。无自定义背景返回 nil。
+    var arrowColor: NSColor? {
+        guard hasCustomBackground else { return nil }
+        if let customBackgroundColor { return customBackgroundColor.usingColorSpace(.sRGB) ?? customBackgroundColor }
+        if let customBackgroundImage { return customBackgroundImage.topAverageColor }
+        return nil
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         // Intel 稳定档降级纯色，去除 withinWindow 模糊（蓝图 §05）
