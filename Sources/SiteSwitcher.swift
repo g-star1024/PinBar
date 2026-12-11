@@ -275,21 +275,6 @@ final class HomeGridView: NSVisualEffectView {
     private(set) var customBackgroundImage: NSImage?
     private(set) var usesLightContent = false
 
-    /// Popover 指示箭头在「自定义背景」下的代表色。NSPopover 箭头由 popover 窗口自身
-    /// backgroundColor 填充，内容区背景层够不到箭头区域：纯色模式取该色；壁纸取渐变顶部
-    /// primary；自定义图片取顶部区域平均色。默认毛玻璃背景返回 nil，由调用方实时采样
-    /// homeGrid 顶部的真实毛玻璃合成色（纯色系统色无法匹配动态毛玻璃）。
-    var popoverArrowColor: NSColor? {
-        if let customBackgroundColor { return customBackgroundColor }
-        if let id = Preferences.homeWallpaperID, let wallpaper = HomeWallpaper(rawValue: id) {
-            return wallpaper.arrowColor
-        }
-        if let customBackgroundImage {
-            return customBackgroundImage.topAverageColor
-        }
-        return nil
-    }
-
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         // Intel 稳定档降级纯色，去除 withinWindow 模糊（蓝图 §05）

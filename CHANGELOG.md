@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.3 — 2026-12-11
+
+### 修复 / Fixed
+- 经逆向（REA + lldb 运行时 layer 取证）对标产品 MenubarX 后确认：它同样使用系统 `NSPopover`，但**完全不修改任何 popover chrome 层**——窗口级与内层两个 `CABackdropLayer`、半透明箭头形状层、圆角底板层、`CAChameleonLayer` 全部保持系统默认，指示箭头始终渲染为系统原生中性浅灰（自动适配深浅外观，永不黑尖 / 两色）；壁纸 / 纯色 / 图片背景只画在 `contentView` 内一块铺满内容矩形的不透明背景层上，箭头位于 chrome 边距区、内容背景本就够不到它。本版据此回退 v0.9.1 / v0.9.2 对系统 chrome 的全部干预（隐藏 backdrop、不透明整染、`cacheDisplay` 实时采样取色、逐层记录与写回），改为与 MenubarX 一致的「零 chrome hack」模型：自定义背景由起始页自身的不透明背景层承载，箭头交还系统统一绘制。彻底消除自定义背景下箭头黑尖、色差与材质层次丢失，且网页态 / 切换背景时不再有任何残留状态需要恢复。
+- Reverse-engineering MenubarX (REA plus lldb runtime-layer inspection) showed that it also uses the system `NSPopover` but **never touches any popover chrome layer**: both the window-level and inner `CABackdropLayer`, the translucent arrow-shape layer, the rounded backing layer and the `CAChameleonLayer` all stay at system defaults, so the arrow always renders as the native neutral system gray (adapting to light/dark appearance automatically, never black-tipped or two-toned). Wallpapers / solid colors / images are painted only on an opaque background layer inside `contentView` that fills the content rectangle; the arrow lives in the chrome margin where content backgrounds cannot reach. This release reverts all the v0.9.1 / v0.9.2 chrome interventions (hiding backdrops, forcing opaque fills, `cacheDisplay` color sampling, per-layer record/restore) in favor of MenubarX's "zero chrome hack" model: customized backgrounds are carried by the home grid's own opaque layer while the arrow is left entirely to the system. This removes the black tip, color mismatch and lost material depth under customized backgrounds, and leaves no residual state to restore when switching pages or backgrounds.
+
 ## v0.9.2 — 2026-12-11
 
 ### 修复 / Fixed

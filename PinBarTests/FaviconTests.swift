@@ -121,40 +121,6 @@ final class FaviconTests: XCTestCase {
 
     // MARK: 测试辅助
 
-    /// 首页纯色背景下箭头代表色取该纯色；系统默认毛玻璃背景返回 nil（由浏览器侧采样）。
-    func testPopoverArrowColorFollowsHomeBackground() {
-        let defaults = UserDefaults.standard
-        let modeKey = Preferences.Key.homeBackgroundMode.rawValue
-        let colorKey = Preferences.Key.homeBackgroundColor.rawValue
-        let savedMode = defaults.string(forKey: modeKey)
-        let savedColor = defaults.string(forKey: colorKey)
-        defer {
-            if let savedMode { defaults.set(savedMode, forKey: modeKey) } else { defaults.removeObject(forKey: modeKey) }
-            if let savedColor { defaults.set(savedColor, forKey: colorKey) } else { defaults.removeObject(forKey: colorKey) }
-        }
-
-        let grid = HomeGridView(frame: NSRect(x: 0, y: 0, width: 420, height: 540))
-
-        // 系统默认背景：无自定义背景，箭头代表色为 nil（由浏览器侧实时采样毛玻璃合成色）
-        Preferences.homeBackgroundMode = "system"
-        grid.configure()
-        XCTAssertNil(grid.popoverArrowColor, "默认毛玻璃背景由调用方采样，此处应返回 nil")
-
-        // 纯色背景：箭头代表色即该纯色
-        Preferences.homeBackgroundMode = "color"
-        Preferences.homeBackgroundColorHex = "#1E66F5"
-        grid.configure()
-        let arrow = grid.popoverArrowColor
-        let srgb = arrow?.usingColorSpace(.sRGB)
-        XCTAssertNotNil(arrow, "自定义纯色背景下箭头必须染色")
-        XCTAssertEqual(srgb?.redComponent ?? 0, 0x1E / 255.0, accuracy: 0.02)
-        XCTAssertEqual(srgb?.greenComponent ?? 0, 0x66 / 255.0, accuracy: 0.02)
-        XCTAssertEqual(srgb?.blueComponent ?? 0, 0xF5 / 255.0, accuracy: 0.02)
-
-        // 复位
-        Preferences.homeBackgroundMode = "system"
-    }
-
     private func faviconDiskURL(host: String) throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory,

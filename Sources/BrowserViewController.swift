@@ -397,12 +397,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // NSPopover 每次显示都会重建承载箭头的 NSPanel，窗口 backgroundColor 回退系统默认，
         // 必须在重新关联窗口后再染一次首页背景色，否则自定义背景下箭头尖端残留黑色。
         updateToolbarAppearance()
-        // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置；
-        // 箭头面板在动画后才并入主 panel，延迟补一次染色兜住时序。
+        // NSPopover 的显示动画会调整窗口 alpha，动画结束后重新应用用户设置。
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self else { return }
             self.applyPanelOpacity()
-            self.syncPopoverArrowColor()
         }
     }
 
@@ -473,164 +471,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         sizeToast.layer?.borderWidth = 0.5
         sizeToast.layer?.borderColor = NSColor.separatorColor
             .resolvedCGColor(for: sizeToast.effectiveAppearance)
-        syncPopoverArrowColor()
-    }
-
-    /// NSPopover 指示箭头不在 contentView 子树内，而由 popover 窗口 frame 层下一组铺满整窗
-    /// 的 chrome 层共同绘制：窗口级与内层两个 CABackdropLayer 材质层，加上箭头形状层与圆角
-    /// 底板层两个普通填充层。window.backgroundColor 只能染内容矩形、够不到箭头尖端与顶部横带。
-    /// 自定义背景下材质层会渲染成系统亮白（横带来源）、半透明箭头叠白会发黑，因此隐藏 backdrop
-    /// 并把填充层整染为不透明目标色；默认毛玻璃保留 backdrop 通透、只染两个普通填充层。
-    /// 记录每个被改动层的原始背景色与隐藏状态，网页态 / 切回默认背景时逐层写回恢复。
-    private var shapeTintOriginals: [(layer: CALayer, color: CGColor?, hidden: Bool)] = []
-
-    private func syncPopoverArrowColor() {
-        guard let window = view.window, !isDetached else { return }
-        // 自定义背景（壁纸/纯色/图片）有固定代表色；默认毛玻璃代表色为 nil。
-        let representative = homeGrid.popoverArrowColor
-        // 无论哪种背景，优先采样 homeGrid 顶部窄带的真实合成色：壁纸渐变在顶部的实际色
-        // 可能与渐变起点 primary 偏差明显（如 sunset 顶部已过渡到棕色），采样才能让箭头
-        // 与面板无缝；默认毛玻璃的材质色同样随桌面壁纸动态变化，固定语义色无法精确匹配。
-        let arrowColor: NSColor?
-        if homeGridVisible {
-            arrowColor = sampledHomeGlassColor(in: window)
-                ?? representative
-                ?? .windowBackgroundColor
-        } else {
-            arrowColor = nil
-        }
-        window.backgroundColor = arrowColor ?? .windowBackgroundColor
-        // 动态系统色必须按 homeGrid 当前外观解析，否则 .cgColor 会固化为某一固定外观的颜色。
-        let resolved = arrowColor?.resolvedCGColor(for: homeGrid.effectiveAppearance)
-        // 自定义背景下 popover chrome 改为不透明整染（含毛玻璃 Backdrop 层），避免半透明
-        // 箭头叠白色材质发黑、以及 Backdrop 在形状外露出白横带；默认毛玻璃维持半透明采样染色。
-        let opaqueChrome = homeGridVisible && representative != nil
-        applyPopoverShapeColor(resolved, in: window, opaqueChrome: opaqueChrome)
-    }
-
-    /// 采样首页面板顶部毛玻璃的真实合成色，作为 popover 箭头填充。
-    /// 直接对已上屏的 homeGrid 做 cacheDisplay，读取其 `.windowBackground` 材质与桌面
-    /// backdrop 合成后的有效颜色，无需屏幕录制权限；取顶部无控件窄条多点平均。
-    /// cacheDisplay 在个别时机可能只拿到透明色，此时返回 nil 由调用方降级为语义色。
-    private func sampledHomeGlassColor(in window: NSWindow) -> NSColor? {
-        let bounds = homeGrid.bounds
-        guard bounds.width > 40, bounds.height > 80 else { return nil }
-        let sampleHeight = min(bounds.height * 0.12, 40)
-        // 坐标系翻转：NSView 左下原点 → bitmap 左上原点，取顶部 sampleHeight 高的整条窄带。
-        let sampleRect = NSRect(x: 0, y: bounds.maxY - sampleHeight,
-                                width: bounds.width, height: sampleHeight)
-        guard let rep = homeGrid.bitmapImageRepForCachingDisplay(in: sampleRect) else { return nil }
-        homeGrid.cacheDisplay(in: sampleRect, to: rep)
-        guard let cg = rep.cgImage else { return nil }
-
-        let width = cg.width
-        let height = cg.height
-        let bytesPerRow = width * 4
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        guard let context = CGContext(data: &pixels, width: width, height: height,
-                                      bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return nil
-        }
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        var count: CGFloat = 0
-        for i in stride(from: 0, to: pixels.count, by: 4) {
-            let alpha = CGFloat(pixels[i + 3]) / 255
-            // 跳过全透明像素（cacheDisplay 未合成 backdrop 的位置），避免拉低结果。
-            guard alpha > 0.5 else { continue }
-            r += CGFloat(pixels[i]); g += CGFloat(pixels[i + 1]); b += CGFloat(pixels[i + 2]); a += alpha
-            count += 1
-        }
-        guard count > 4 else { return nil }
-        return NSColor(srgbRed: r / count / 255, green: g / count / 255,
-                       blue: b / count / 255, alpha: 1)
-    }
-
-    private func applyPopoverShapeColor(_ cgColor: CGColor?, in window: NSWindow,
-                                        opaqueChrome: Bool) {
-        guard let rootLayer = window.contentView?.layer?.superlayer else {
-            restoreChromeLayers()
-            return
-        }
-        let chrome = Self.popoverChromeLayers(in: rootLayer)
-        guard !chrome.fillLayers.isEmpty else {
-            restoreChromeLayers()
-            return
-        }
-        // 本次目标层集合（材质层 + 填充层），用于清理模式切换后不再处理的旧记录层。
-        let targetSet = Set((chrome.backdrops + chrome.fillLayers).map { ObjectIdentifier($0) })
-        for record in shapeTintOriginals where !targetSet.contains(ObjectIdentifier(record.layer)) {
-            record.layer.backgroundColor = record.color
-            record.layer.isHidden = record.hidden
-        }
-        shapeTintOriginals.removeAll { !targetSet.contains(ObjectIdentifier($0.layer)) }
-
-        if let cgColor {
-            // 自定义背景：隐藏材质 backdrop（其浅色外观材质基线会渲染出白横带，且 backgroundColor
-            // 只能 tint 无法压掉材质白），由不透明填充层与 window.backgroundColor 提供纯色；
-            // 填充层 alpha 统一提到 1，半透明箭头不再叠白发黑。默认毛玻璃保留 backdrop 通透，
-            // 填充层沿用各层原始 alpha（cgColor 透传），维持磨砂质感。
-            let fill = opaqueChrome ? cgColor.opaqueCopy() : cgColor
-            for layer in chrome.backdrops {
-                recordIfNeeded(layer)
-                layer.isHidden = opaqueChrome
-            }
-            for layer in chrome.fillLayers {
-                recordIfNeeded(layer)
-                layer.backgroundColor = fill
-            }
-        } else {
-            restoreChromeLayers()
-        }
-    }
-
-    /// 首次改动某 chrome 层前记录其原始背景色与隐藏状态，供恢复默认时逐层写回。
-    private func recordIfNeeded(_ layer: CALayer) {
-        guard !shapeTintOriginals.contains(where: { $0.layer === layer }) else { return }
-        shapeTintOriginals.append((layer, layer.backgroundColor, layer.isHidden))
-    }
-
-    /// 把所有被改动的 chrome 层写回原始背景色 / 隐藏状态并清空记录。
-    private func restoreChromeLayers() {
-        for record in shapeTintOriginals {
-            record.layer.backgroundColor = record.color
-            record.layer.isHidden = record.hidden
-        }
-        shapeTintOriginals.removeAll()
-    }
-
-    /// 定位 popover 窗口 chrome 的两类全屏层。系统结构：最外层窗口级 CABackdropLayer 铺满
-    /// 整个窗口矩形（圆角形状 mask 之外即箭头两侧横带），内层 chrome 容器再叠一个 backdrop
-    /// 与箭头形状层、圆角底板层两个普通填充层。从窗口最顶层遍历，排除 Backing/Chameleon
-    /// 系统层与 contentView 子树（其有 13pt 内边距、非全屏，靠全屏尺寸判定自然滤除）。
-    private static func popoverChromeLayers(in root: CALayer)
-        -> (backdrops: [CALayer], fillLayers: [CALayer]) {
-        var top = root
-        while let parent = top.superlayer { top = parent }
-        func layerName(_ layer: CALayer) -> String { String(describing: type(of: layer)) }
-        func isExcluded(_ layer: CALayer) -> Bool {
-            let name = layerName(layer)
-            return name.contains("BackingLayer") || name.contains("Chameleon")
-        }
-        var backdrops: [CALayer] = []
-        var fillLayers: [CALayer] = []
-        func scan(_ layer: CALayer) {
-            let name = layerName(layer)
-            let fillsWindow = layer.frame.width >= top.bounds.width - 2
-                && layer.frame.height >= top.bounds.height - 2
-            if !isExcluded(layer), fillsWindow {
-                if name.contains("Backdrop") {
-                    backdrops.append(layer)
-                } else if layer.backgroundColor != nil {
-                    fillLayers.append(layer)
-                }
-            }
-            for sub in layer.sublayers ?? [] { scan(sub) }
-        }
-        scan(top)
-        return (backdrops, fillLayers)
     }
 
     deinit {
@@ -1968,8 +1808,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         DispatchQueue.main.async { [weak self] in
             guard let self, self.homeGridVisible else { return }
             self.homeGrid.scrollToTop()
-            // 窗口此刻才稳定关联到 popover，补一次箭头底色同步。
-            self.syncPopoverArrowColor()
         }
         // 减弱动态效果：首页遮罩瞬时显示，不做淡入。
         if Motion.reduceMotion {
