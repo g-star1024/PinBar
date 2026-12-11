@@ -256,6 +256,9 @@ final class HomeGridView: NSVisualEffectView {
     private var categoryGrids: [String: NSStackView] = [:]
     /// v0.6.2：每个分类按完整展开态预建的全部行，切换时只做显隐，不再销毁重建
     private var categoryRows: [String: [NSStackView]] = [:]
+    /// 显隐动画代次：快速连点展开/收起时，只允许最后一次动画的 completion 固化终态，
+    /// 避免旧闭包按过期折叠态强行摘除 row 的 layer 而再次产生闪烁。
+    private var visibilityAnimationToken: [String: Int] = [:]
     private var categoryChevrons: [String: NSImageView] = [:]
     private var categoryToggleLabels: [String: NSTextField] = [:]
     private var categoryHeaders: [String: ClosureControl] = [:]
@@ -619,15 +622,6 @@ final class HomeGridView: NSVisualEffectView {
             total: tiles.count, columns: gridColumnCount, expanded: expanded)
         let visibleRows = Int(ceil(Double(visibleCount) / Double(max(1, gridColumnCount))))
 
-        let apply = {
-            for (index, row) in rows.enumerated() {
-                let shouldShow = index < visibleRows
-                if row.isHidden != !shouldShow { row.isHidden = !shouldShow }
-                row.alphaValue = shouldShow ? 1 : 0
-            }
-            self.column.layoutSubtreeIfNeeded()
-        }
-
         guard animated, !Motion.reduceMotion else {
             // 瞬时态：先给对 alpha 再布局，无动画
             for (index, row) in rows.enumerated() {
@@ -639,20 +633,35 @@ final class HomeGridView: NSVisualEffectView {
             return
         }
 
-        // 目标隐藏行先保留显示参与布局，动画结束后再置 isHidden，让收起有高度补间
+        // 收起/展开都放进同一个动画事务：收起行用 animator() 驱动 isHidden，
+        // 让 NSStackView 原生处理高度折叠与 layer 分离（detachesHiddenViews），
+        // alpha 同步补间。切勿在动画块内对收起行同步裸设 isHidden/alphaValue——
+        // 那会立刻摘除 row 的 layer、打断淡出，在毛玻璃背景上留下一帧半透明 logo（「忽闪」）。
+        let token = (visibilityAnimationToken[id] ?? 0) + 1
+        visibilityAnimationToken[id] = token
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Motion.base
             context.timingFunction = Motion.easeSpring
             context.allowsImplicitAnimation = true
             for (index, row) in rows.enumerated() {
                 let shouldShow = index < visibleRows
-                if shouldShow { row.isHidden = false }
-                row.animator().alphaValue = shouldShow ? 1 : 0
+                if shouldShow {
+                    row.isHidden = false
+                    row.animator().alphaValue = 1
+                } else {
+                    row.animator().alphaValue = 0
+                    row.animator().isHidden = true
+                }
             }
-            apply()
-        }, completionHandler: {
+            self.column.layoutSubtreeIfNeeded()
+        }, completionHandler: { [weak self] in
+            // 快速连点时旧动画的 completion 直接作废，只固化最后一次动画的终态。
+            guard let self, self.visibilityAnimationToken[id] == token else { return }
+            // 动画结束后固化终态：此时收起行已不可见，再同步 isHidden 不会产生视觉跳变。
             for (index, row) in rows.enumerated() {
-                row.isHidden = index >= visibleRows
+                let shouldShow = index < visibleRows
+                row.isHidden = !shouldShow
+                row.alphaValue = shouldShow ? 1 : 0
             }
             self.column.layoutSubtreeIfNeeded()
         })
