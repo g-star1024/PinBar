@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.2 — 2026-12-11
+
+### 修复 / Fixed
+- 彻底修复自定义背景（壁纸 / 纯色 / 图片）下起始页 Popover 箭头尖端发黑、与面板色差明显的问题。v0.9.1 只统一了两个普通形状填充层，但系统 chrome 实为两层结构：最外层还有一个铺满整个窗口矩形的窗口级 `CABackdropLayer` 材质层（圆角形状 mask 之外即箭头两侧区域），内层另有一个 backdrop；浅色外观下材质基线本身渲染成亮白，半透明箭头叠在上面就发黑，且仅给 backdrop 设 `backgroundColor` 只能 tint、压不掉材质白。现自定义背景下直接隐藏两个 backdrop 材质层、由不透明填充层与窗口底色提供纯色，并把箭头 / 底板两个填充层的 alpha 统一提到 1，箭头不再叠白发黑；默认毛玻璃背景则保留 backdrop 通透、沿用各层原始 alpha 维持磨砂质感。网页态或切回默认背景时逐层写回原始背景色与隐藏状态。
+- Fully fixed the start-page Popover arrow showing a black tip and mismatching the panel under customized backgrounds (wallpaper / solid color / image). v0.9.1 only unified the two plain shape-fill layers, but the system chrome is a two-level structure: an outer window-level `CABackdropLayer` material fills the whole window rectangle (the area on both sides of the arrow outside the rounded shape mask), plus an inner backdrop. Under light appearance the material baseline itself renders bright white, so the translucent arrow composited over it turned black, and setting a backdrop's `backgroundColor` only tints it without suppressing the material white. Customized backgrounds now hide both backdrop material layers and let the opaque fill layers plus the window background color provide a solid color, while the arrow/backing fill layers are forced to alpha 1 so the arrow no longer darkens over white; the default vibrancy background keeps its backdrops and original layer alpha for the frosted look. Original colors and hidden states are restored per-layer when returning to a webpage or the default background.
+- 自定义背景下箭头取色改为优先采样起始页网格顶部窄带的真实合成色，而非直接用壁纸渐变起点 `primary`：渐变在顶部的实际色可能与起点偏差明显（如 sunset 顶部已从深紫过渡到棕色），采样后箭头与面板顶部颜色精确一致；采样失败才回退到代表色（纯色取该色、壁纸取 primary、图片取顶部平均色）。默认毛玻璃同样走采样以跟随桌面壁纸动态变化。
+- Under customized backgrounds the arrow color now samples the real composited color of a control-free strip at the top of the on-screen home grid instead of using the wallpaper gradient's start `primary`: the actual top color can differ noticeably from the gradient origin (for example sunset shifts from deep purple to brown at the top), so sampling makes the arrow match the panel top exactly; the representative color (solid color, wallpaper primary, or image top average) is only a fallback when sampling fails. The default vibrancy background is likewise sampled so it tracks the desktop wallpaper.
+
 ## v0.9.1 — 2026-12-11
 
 ### 修复 / Fixed

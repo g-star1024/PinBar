@@ -90,3 +90,12 @@ extension NSColor {
         return result ?? cgColor
     }
 }
+
+extension CGColor {
+    /// 返回 alpha 置 1 的同色副本，用于自定义背景下把 popover chrome 半透明层整染为不透明，
+    /// 避免半透明箭头叠系统白色材质后尖端发黑。
+    func opaqueCopy() -> CGColor {
+        guard let color = copy(alpha: 1.0) else { return self }
+        return color
+    }
+}
