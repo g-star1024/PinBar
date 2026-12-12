@@ -18,14 +18,15 @@ final class SkillsSettingsViewController: NSViewController {
     /// 避免详情卡片与表格横向压盖。
     let detailPaneGuide = NSLayoutGuide()
 
-    let titleLabel = NSTextField(labelWithString: L("skills.title"))
-    let subtitleLabel = NSTextField(wrappingLabelWithString: L("skills.subtitle"))
+    let pageHeader = SettingsPageHeader(icon: "sparkles", title: "", subtitle: "")
     let importButton = NSButton(title: L("skills.import"), target: nil, action: nil)
     let rescanButton = NSButton(title: L("skills.rescan"), target: nil, action: nil)
     let statusLabel = NSTextField(labelWithString: "")
     let invalidLabel = NSTextField(wrappingLabelWithString: "")
     let tableView = NSTableView()
     let emptyLabel = NSTextField(wrappingLabelWithString: L("skills.list.empty"))
+    /// 详情卡片：标题/元信息/提示/正文都在卡内
+    let detailCard = SettingsCard()
     private let detailTitleLabel = NSTextField(labelWithString: L("skills.detail.empty.title"))
     private let detailMetaLabel = NSTextField(labelWithString: "")
     private let noteLabel = NSTextField(wrappingLabelWithString: L("skills.detail.untrusted_note"))
@@ -42,7 +43,8 @@ final class SkillsSettingsViewController: NSViewController {
     }
 
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 480))
+        // flipped 根视图：settings 内容宿主是 flipped 文档视图，普通视图会上下镜像
+        view = FlippedPaneView(frame: NSRect(x: 0, y: 0, width: 720, height: 480))
         view.autoresizingMask = [.width, .height]
     }
 
@@ -53,26 +55,26 @@ final class SkillsSettingsViewController: NSViewController {
     }
 
     private func buildInterface() {
-        titleLabel.font = Typography.title()
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(titleLabel)
+        pageHeader.setAndRender(icon: "sparkles",
+                                title: L("skills.title"),
+                                subtitle: L("skills.subtitle"))
+        pageHeader.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pageHeader)
 
-        subtitleLabel.font = .systemFont(ofSize: Typography.emphasized)
-        subtitleLabel.textColor = .secondaryLabelColor
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(subtitleLabel)
-
-        importButton.bezelStyle = .rounded
         importButton.target = self
         importButton.action = #selector(importClicked)
+        importButton.applyPrimaryStyle()
         importButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(importButton)
 
-        rescanButton.bezelStyle = .rounded
         rescanButton.target = self
         rescanButton.action = #selector(rescanClicked)
+        rescanButton.applySubtleStyle()
         rescanButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(rescanButton)
+        let headerButtons = NSStackView(views: [rescanButton, importButton])
+        headerButtons.orientation = .horizontal
+        headerButtons.spacing = Spacing.s
+        headerButtons.translatesAutoresizingMaskIntoConstraints = false
+        pageHeader.addTrailingView(headerButtons)
 
         statusLabel.font = .systemFont(ofSize: Typography.caption)
         statusLabel.textColor = .secondaryLabelColor
@@ -97,29 +99,35 @@ final class SkillsSettingsViewController: NSViewController {
     }
 
     private func buildDetailPane() {
+        // 先挂视图树再激活跨视图约束（detailCard 锚 detailPaneGuide）
+        detailCard.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(detailCard)
+
         detailTitleLabel.font = Typography.subhead(.bold)
         detailTitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(detailTitleLabel)
+        detailCard.addSubview(detailTitleLabel)
 
         detailMetaLabel.font = .systemFont(ofSize: Typography.caption)
         detailMetaLabel.textColor = .secondaryLabelColor
         detailMetaLabel.lineBreakMode = .byTruncatingMiddle
         detailMetaLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(detailMetaLabel)
+        detailCard.addSubview(detailMetaLabel)
 
         noteLabel.font = .systemFont(ofSize: Typography.caption)
         noteLabel.textColor = .secondaryLabelColor
         noteLabel.translatesAutoresizingMaskIntoConstraints = false
         noteLabel.isHidden = true
-        view.addSubview(noteLabel)
+        detailCard.addSubview(noteLabel)
 
         let detailScroll = NSScrollView()
         detailScroll.translatesAutoresizingMaskIntoConstraints = false
         detailScroll.hasVerticalScroller = true
-        detailScroll.borderType = .bezelBorder
+        detailScroll.borderType = .noBorder
+        detailScroll.drawsBackground = false
 
         detailTextView.isEditable = false
         detailTextView.isSelectable = true
+        detailTextView.drawsBackground = false
         detailTextView.font = .monospacedSystemFont(ofSize: Typography.emphasized, weight: .regular)
         detailTextView.autoresizingMask = [.width]
         detailTextView.minSize = .zero
@@ -127,37 +135,41 @@ final class SkillsSettingsViewController: NSViewController {
         detailTextView.isVerticallyResizable = true
         detailTextView.textContainer?.widthTracksTextView = true
         detailScroll.documentView = detailTextView
-        view.addSubview(detailScroll)
+        detailCard.addSubview(detailScroll)
 
-        deleteButton.bezelStyle = .rounded
-        deleteButton.contentTintColor = .systemRed
         deleteButton.target = self
         deleteButton.action = #selector(deleteClicked)
+        deleteButton.applyDangerStyle()
         deleteButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(deleteButton)
+        detailCard.addSubview(deleteButton)
 
+        let inset = detailCard.insets
         NSLayoutConstraint.activate([
             // 详情区从列表右侧开始，避免与 300pt 宽的表格横向压盖。
-            detailTitleLabel.leadingAnchor.constraint(equalTo: detailScroll.leadingAnchor),
-            detailTitleLabel.topAnchor.constraint(equalTo: detailPaneGuide.topAnchor),
+            detailCard.leadingAnchor.constraint(equalTo: detailPaneGuide.leadingAnchor),
+            detailCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.l),
+            detailCard.topAnchor.constraint(equalTo: detailPaneGuide.topAnchor),
+            detailCard.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Spacing.l),
+
+            detailTitleLabel.leadingAnchor.constraint(equalTo: detailCard.leadingAnchor, constant: inset.left),
+            detailTitleLabel.topAnchor.constraint(equalTo: detailCard.topAnchor, constant: inset.top),
+            detailTitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: detailCard.trailingAnchor, constant: -inset.right),
             detailMetaLabel.leadingAnchor.constraint(equalTo: detailTitleLabel.leadingAnchor),
-            detailMetaLabel.trailingAnchor.constraint(equalTo: detailScroll.trailingAnchor),
+            detailMetaLabel.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
             detailMetaLabel.topAnchor.constraint(equalTo: detailTitleLabel.bottomAnchor,
                                                   constant: Spacing.xs),
             noteLabel.leadingAnchor.constraint(equalTo: detailTitleLabel.leadingAnchor),
-            noteLabel.trailingAnchor.constraint(equalTo: detailScroll.trailingAnchor),
+            noteLabel.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
             noteLabel.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor,
                                            constant: Spacing.xs),
-            detailScroll.leadingAnchor.constraint(equalTo: detailPaneGuide.leadingAnchor),
-            detailScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor,
-                                                    constant: -Spacing.l),
+            detailScroll.leadingAnchor.constraint(equalTo: detailCard.leadingAnchor, constant: inset.left),
+            detailScroll.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
             detailScroll.topAnchor.constraint(equalTo: noteLabel.bottomAnchor,
                                               constant: Spacing.s),
             detailScroll.bottomAnchor.constraint(equalTo: deleteButton.topAnchor,
                                                   constant: -Spacing.m),
-            deleteButton.trailingAnchor.constraint(equalTo: detailScroll.trailingAnchor),
-            deleteButton.bottomAnchor.constraint(equalTo: view.bottomAnchor,
-                                                  constant: -Spacing.l)
+            deleteButton.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
+            deleteButton.bottomAnchor.constraint(equalTo: detailCard.bottomAnchor, constant: -inset.bottom)
         ])
     }
 

@@ -275,19 +275,22 @@ final class SettingsEmptyStateView: NSView {
 
 extension NSButton {
     /// 主操作按钮：accent 填充 + 圆角 + 白色文字（悬浮阴影提示可点性）
-    func applyPrimaryStyle() {
+    func applyPrimaryStyle(font: NSFont? = nil) {
         wantsLayer = true
         isBordered = false
         layer?.cornerRadius = Radius.control + 1
         layer?.cornerCurve = .continuous
-        setPrimaryTheme()
+        // 不能以 window 为前置条件：按钮创建时通常尚未入窗，否则背景永远不生效
+        setPrimaryTheme(font: font)
         NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setPrimaryTheme() }
+        ) { [weak self] _ in self?.setPrimaryTheme(font: font) }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
+        ) { [weak self] _ in self?.setPrimaryTheme(font: font) }
     }
 
-    private func setPrimaryTheme() {
-        guard let window = self.window else { return }
+    private func setPrimaryTheme(font: NSFont? = nil) {
         layer?.backgroundColor = ThemeManager.accent.resolvedCGColor(for: effectiveAppearance)
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.shadowColor = ThemeManager.accent.resolvedCGColor(for: effectiveAppearance)
@@ -296,22 +299,22 @@ extension NSButton {
         layer?.shadowOffset = CGSize(width: 0, height: 1)
         (cell as? NSTextFieldCell)?.textColor = .white
         contentTintColor = .white
-        font = NSFont.systemFont(ofSize: Typography.emphasized, weight: .semibold)
+        self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .semibold)
     }
 
     /// 次级按钮：无边框淡底 + 描边，与主按钮形成层级
-    func applySubtleStyle() {
+    func applySubtleStyle(font: NSFont? = nil) {
         wantsLayer = true
         isBordered = false
         layer?.cornerRadius = Radius.control + 1
         layer?.cornerCurve = .continuous
-        setSubtleTheme()
+        setSubtleTheme(font: font)
         NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setSubtleTheme() }
+        ) { [weak self] _ in self?.setSubtleTheme(font: font) }
     }
 
-    private func setSubtleTheme() {
+    private func setSubtleTheme(font: NSFont? = nil) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.08)
                                        : NSColor.white.withAlphaComponent(0.55))
@@ -319,22 +322,22 @@ extension NSButton {
         layer?.borderWidth = 1
         layer?.borderColor = NSColor.separatorColor.withDynamicAlphaComponent(dark ? 0.18 : 0.5)
             .resolvedCGColor(for: effectiveAppearance)
-        font = NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
+        self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
     }
 
     /// 危险操作按钮（删除等）：淡红底红字
-    func applyDangerStyle() {
+    func applyDangerStyle(font: NSFont? = nil) {
         wantsLayer = true
         isBordered = false
         layer?.cornerRadius = Radius.control + 1
         layer?.cornerCurve = .continuous
-        setDangerTheme()
+        setDangerTheme(font: font)
         NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setDangerTheme() }
+        ) { [weak self] _ in self?.setDangerTheme(font: font) }
     }
 
-    private func setDangerTheme() {
+    private func setDangerTheme(font: NSFont? = nil) {
         let red = NSColor.systemRed
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.backgroundColor = red.withDynamicAlphaComponent(dark ? 0.16 : 0.10)
@@ -343,7 +346,7 @@ extension NSButton {
         layer?.borderColor = red.withDynamicAlphaComponent(0.30).resolvedCGColor(for: effectiveAppearance)
         (cell as? NSTextFieldCell)?.textColor = red
         contentTintColor = red
-        font = NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
+        self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
     }
 }
 

@@ -19,7 +19,8 @@ extension SkillsSettingsViewController {
         let listScroll = NSScrollView()
         listScroll.translatesAutoresizingMaskIntoConstraints = false
         listScroll.hasVerticalScroller = true
-        listScroll.borderType = .bezelBorder
+        listScroll.borderType = .noBorder
+        listScroll.drawsBackground = false
         listScroll.documentView = tableView
         return listScroll
     }
@@ -31,22 +32,16 @@ extension SkillsSettingsViewController {
         view.addLayoutGuide(detailPaneGuide)
 
         NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
-            titleLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: Spacing.l),
-            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.l),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: Spacing.xs),
+            pageHeader.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
+            pageHeader.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            pageHeader.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
 
-            importButton.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            importButton.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: Spacing.m),
-            rescanButton.leadingAnchor.constraint(equalTo: importButton.trailingAnchor, constant: Spacing.s),
-            rescanButton.centerYAnchor.constraint(equalTo: importButton.centerYAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: rescanButton.trailingAnchor, constant: Spacing.m),
-            statusLabel.centerYAnchor.constraint(equalTo: importButton.centerYAnchor),
+            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            statusLabel.topAnchor.constraint(equalTo: pageHeader.bottomAnchor, constant: Spacing.s),
 
-            invalidLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            invalidLabel.leadingAnchor.constraint(equalTo: statusLabel.leadingAnchor),
             invalidLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.l),
-            invalidLabel.topAnchor.constraint(equalTo: importButton.bottomAnchor, constant: Spacing.s),
+            invalidLabel.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: Spacing.xs),
 
             listScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.l),
             listScroll.topAnchor.constraint(equalTo: invalidLabel.bottomAnchor, constant: Spacing.s),

@@ -28,8 +28,13 @@ final class MCPSettingsViewController: NSViewController,
 
     // MARK: - 视图
 
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
+    private let pageHeader = SettingsPageHeader(icon: "puzzlepiece.extension", title: "", subtitle: "")
+    /// 服务器列表卡片
+    private let listCard = SettingsCard(insets: NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6))
+    /// 服务配置表单卡片
+    private let formCard = SettingsCard()
+    /// 工具列表卡片
+    private let toolsCard = SettingsCard()
     private let tableView = NSTableView()
     private let addButton = NSButton(title: "", target: nil, action: nil)
     private let deleteButton = NSButton(title: "", target: nil, action: nil)
@@ -54,7 +59,6 @@ final class MCPSettingsViewController: NSViewController,
     private let refreshToolsButton = NSButton(title: "", target: nil, action: nil)
 
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
-    private let toolsHeaderLabel = NSTextField(labelWithString: "")
     private let toolsTextView = NSTextView(frame: .zero)
 
     private enum StatusKind {
@@ -91,27 +95,19 @@ final class MCPSettingsViewController: NSViewController,
     // MARK: - 界面构建
 
     private func buildInterface() {
-        titleLabel.stringValue = LT("MCP", "mcp.title")
-        titleLabel.font = Typography.title()
-
-        subtitleLabel.stringValue = LT("MCP", "mcp.subtitle")
-        subtitleLabel.font = Typography.body()
-        subtitleLabel.textColor = .secondaryLabelColor
-        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let headerStack = NSStackView(views: [titleLabel, subtitleLabel])
-        headerStack.orientation = .vertical
-        headerStack.alignment = .leading
-        headerStack.spacing = 4
+        pageHeader.setAndRender(icon: "puzzlepiece.extension",
+                                title: LT("MCP", "mcp.title"),
+                                subtitle: LT("MCP", "mcp.subtitle"))
 
         // 服务器列表（顶部横排占满宽度）
         tableView.style = .inset
         tableView.headerView = nil
-        tableView.rowHeight = 44
+        tableView.rowHeight = 48
         tableView.allowsEmptySelection = true
         tableView.backgroundColor = .clear
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.setAccessibilityLabel(LT("MCP", "mcp.title"))
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("server"))
         column.resizingMask = .autoresizingMask
         tableView.addTableColumn(column)
@@ -122,45 +118,64 @@ final class MCPSettingsViewController: NSViewController,
         listScroll.autohidesScrollers = true
         listScroll.borderType = .noBorder
         listScroll.documentView = tableView
-
-        addButton.bezelStyle = .texturedRounded
-        addButton.title = LT("MCP", "mcp.add")
-        addButton.target = self
-        addButton.action = #selector(addClicked)
-
-        deleteButton.bezelStyle = .texturedRounded
-        deleteButton.title = LT("MCP", "mcp.delete")
-        deleteButton.target = self
-        deleteButton.action = #selector(deleteClicked)
-
-        let listButtons = NSStackView(views: [addButton, deleteButton])
-        listButtons.orientation = .horizontal
-        listButtons.spacing = Spacing.s
+        listScroll.translatesAutoresizingMaskIntoConstraints = false
+        listCard.addSubview(listScroll)
 
         listEmptyLabel.stringValue = LT("MCP", "mcp.list.empty")
         listEmptyLabel.font = Typography.body()
         listEmptyLabel.textColor = .secondaryLabelColor
         listEmptyLabel.alignment = .center
+        listEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        listCard.addSubview(listEmptyLabel)
+
+        addButton.title = LT("MCP", "mcp.add")
+        addButton.target = self
+        addButton.action = #selector(addClicked)
+        addButton.applyPrimaryStyle()
+
+        deleteButton.title = LT("MCP", "mcp.delete")
+        deleteButton.target = self
+        deleteButton.action = #selector(deleteClicked)
+        deleteButton.applyDangerStyle()
+
+        let listButtons = NSStackView(views: [deleteButton, addButton])
+        listButtons.orientation = .horizontal
+        listButtons.spacing = Spacing.s
+        listButtons.translatesAutoresizingMaskIntoConstraints = false
+        pageHeader.addTrailingView(listButtons)
 
         // 表单字段（标签在上、控件在下，占满整行）
         let fieldsStack = NSStackView(views: formViews)
         fieldsStack.orientation = .vertical
         fieldsStack.alignment = .leading
         fieldsStack.spacing = 6
+        fieldsStack.translatesAutoresizingMaskIntoConstraints = false
+        formCard.addSubview(fieldsStack)
 
         let formButtons = NSStackView(views: [saveButton, cancelButton])
         formButtons.orientation = .horizontal
         formButtons.spacing = Spacing.s
+        formButtons.translatesAutoresizingMaskIntoConstraints = false
+        formCard.addSubview(formButtons)
 
         let connectionButtons = NSStackView(views: [connectButton, disconnectButton, refreshToolsButton])
         connectionButtons.orientation = .horizontal
         connectionButtons.spacing = Spacing.s
+        connectionButtons.translatesAutoresizingMaskIntoConstraints = false
+        formCard.addSubview(connectionButtons)
+
+        saveButton.applyPrimaryStyle()
+        cancelButton.applySubtleStyle()
+        connectButton.applySubtleStyle()
+        disconnectButton.applySubtleStyle()
+        refreshToolsButton.applySubtleStyle()
 
         statusLabel.font = Typography.body()
         statusLabel.textColor = .secondaryLabelColor
 
-        toolsHeaderLabel.stringValue = LT("MCP", "mcp.tools.header")
-        toolsHeaderLabel.font = Typography.body(.bold)
+        let toolsSection = SettingsSectionLabel(title: LT("MCP", "mcp.tools.header"))
+        toolsSection.translatesAutoresizingMaskIntoConstraints = false
+        toolsCard.addSubview(toolsSection)
 
         toolsTextView.isEditable = false
         toolsTextView.isRichText = false
@@ -173,21 +188,20 @@ final class MCPSettingsViewController: NSViewController,
         toolsTextView.string = LT("MCP", "mcp.tools.empty")
         let toolsScroll = NSScrollView()
         toolsScroll.hasVerticalScroller = true
-        toolsScroll.borderType = .bezelBorder
+        toolsScroll.borderType = .noBorder
+        toolsScroll.drawsBackground = false
         toolsScroll.documentView = toolsTextView
+        toolsScroll.translatesAutoresizingMaskIntoConstraints = false
+        toolsCard.addSubview(toolsScroll)
 
         let contentStack = NSStackView(views: [
-            headerStack, listScroll, listEmptyLabel, listButtons,
-            fieldsStack, formButtons, connectionButtons,
-            statusLabel, toolsHeaderLabel, toolsScroll
+            pageHeader, listCard, formCard, statusLabel, toolsCard
         ])
         contentStack.orientation = .vertical
         contentStack.alignment = .leading
         contentStack.spacing = Spacing.m
         contentStack.translatesAutoresizingMaskIntoConstraints = false
-        // 空态提示占满整行居中，避免直接挂到 NSScrollView 触发 autoresizing 约束冲突。
-        listEmptyLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        listEmptyLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        contentStack.setCustomSpacing(Spacing.l, after: pageHeader)
 
         // 整页滚动：内容超出设置宿主高度时垂直滚动，不再横向溢出。
         let pageScroll = NSScrollView()
@@ -203,6 +217,7 @@ final class MCPSettingsViewController: NSViewController,
         pageScroll.documentView = document
 
         let margin: CGFloat = 20
+        let cardInset = formCard.insets
         NSLayoutConstraint.activate([
             pageScroll.topAnchor.constraint(equalTo: view.topAnchor),
             pageScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -218,11 +233,39 @@ final class MCPSettingsViewController: NSViewController,
             document.topAnchor.constraint(equalTo: pageScroll.contentView.topAnchor),
             document.widthAnchor.constraint(equalTo: pageScroll.widthAnchor),
 
-            listScroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
-            listScroll.heightAnchor.constraint(equalToConstant: 120),
-            fieldsStack.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            pageHeader.leadingAnchor.constraint(equalTo: contentStack.leadingAnchor),
+            pageHeader.trailingAnchor.constraint(equalTo: contentStack.trailingAnchor),
+
+            listCard.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            listCard.heightAnchor.constraint(equalToConstant: 132),
+            listScroll.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 6),
+            listScroll.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -6),
+            listScroll.leadingAnchor.constraint(equalTo: listCard.leadingAnchor, constant: 6),
+            listScroll.trailingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: -6),
+            listEmptyLabel.centerXAnchor.constraint(equalTo: listCard.centerXAnchor),
+            listEmptyLabel.centerYAnchor.constraint(equalTo: listCard.centerYAnchor),
+            listEmptyLabel.widthAnchor.constraint(lessThanOrEqualTo: listCard.widthAnchor, constant: -32),
+
+            formCard.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            fieldsStack.topAnchor.constraint(equalTo: formCard.topAnchor, constant: cardInset.top),
+            fieldsStack.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
+            fieldsStack.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
+            formButtons.topAnchor.constraint(equalTo: fieldsStack.bottomAnchor, constant: Spacing.l),
+            formButtons.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
+            formButtons.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
+            connectionButtons.topAnchor.constraint(equalTo: formButtons.bottomAnchor, constant: Spacing.s),
+            connectionButtons.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
+            connectionButtons.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
             statusLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
-            toolsScroll.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+
+            toolsCard.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
+            toolsSection.topAnchor.constraint(equalTo: toolsCard.topAnchor, constant: cardInset.top),
+            toolsSection.leadingAnchor.constraint(equalTo: toolsCard.leadingAnchor, constant: cardInset.left),
+            toolsSection.trailingAnchor.constraint(lessThanOrEqualTo: toolsCard.trailingAnchor, constant: -cardInset.right),
+            toolsScroll.topAnchor.constraint(equalTo: toolsSection.bottomAnchor, constant: Spacing.s),
+            toolsScroll.leadingAnchor.constraint(equalTo: toolsCard.leadingAnchor, constant: cardInset.left),
+            toolsScroll.trailingAnchor.constraint(equalTo: toolsCard.trailingAnchor, constant: -cardInset.right),
+            toolsScroll.bottomAnchor.constraint(equalTo: toolsCard.bottomAnchor, constant: -cardInset.bottom),
             toolsScroll.heightAnchor.constraint(equalToConstant: 130)
         ])
 
@@ -363,13 +406,33 @@ final class MCPSettingsViewController: NSViewController,
         detailLabel.lineBreakMode = .byTruncatingTail
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        // 右侧连接状态色点：绿=已连接、橙=断开、灰=停用
+        let statusDot = NSView()
+        statusDot.wantsLayer = true
+        statusDot.layer?.cornerRadius = 4
+        let dotColor: NSColor
+        if !server.enabled {
+            dotColor = .systemGray
+        } else if manager.isConnected(id: server.id) {
+            dotColor = .systemGreen
+        } else {
+            dotColor = .systemOrange
+        }
+        statusDot.layer?.backgroundColor = dotColor.resolvedCGColor(for: NSApp.effectiveAppearance)
+        statusDot.translatesAutoresizingMaskIntoConstraints = false
+
         stack.addArrangedSubview(nameLabel)
         stack.addArrangedSubview(detailLabel)
         cell.addSubview(stack)
+        cell.addSubview(statusDot)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Spacing.xs),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -Spacing.xs),
-            stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: statusDot.leadingAnchor, constant: -Spacing.s),
+            stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            statusDot.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Spacing.m),
+            statusDot.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            statusDot.widthAnchor.constraint(equalToConstant: 8),
+            statusDot.heightAnchor.constraint(equalToConstant: 8)
         ])
         return cell
     }
@@ -408,6 +471,7 @@ final class MCPSettingsViewController: NSViewController,
                 }
                 self.isUpdatingSelection = false
                 self.listEmptyLabel.isHidden = !loaded.isEmpty
+                self.tableView.isHidden = loaded.isEmpty
                 if let id = self.selectedServerID, let server = loaded.first(where: { $0.id == id }) {
                     self.populateForm(with: server)
                 } else if self.isCreating {

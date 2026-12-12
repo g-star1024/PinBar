@@ -100,7 +100,7 @@ final class ScriptEditorWindowController: NSWindowController {
         // ---- 左列：列表 + 工具条 ----
         let table = NSTableView()
         table.headerView = nil
-        table.rowHeight = 30
+        table.rowHeight = 32
         table.intercellSpacing = NSSize(width: 0, height: 2)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("main"))
         column.width = 200
@@ -113,40 +113,47 @@ final class ScriptEditorWindowController: NSWindowController {
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = Radius.control + 2
+        scroll.layer?.cornerCurve = .continuous
+        scroll.layer?.borderWidth = 1
+        scroll.layer?.borderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.45)
+            .resolvedCGColor(for: NSApp.effectiveAppearance)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         listTable = table
 
         let newButton = NSButton(title: L("script.new"), target: self, action: #selector(newScript))
-        newButton.bezelStyle = .rounded
+        newButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         let installFieldLocal = NSTextField()
         installFieldLocal.placeholderString = L("script.url.placeholder")
         installFieldLocal.font = Typography.caption()
         installField = installFieldLocal
         let installButton = NSButton(title: L("script.install"), target: self,
                                      action: #selector(installFromURL))
-        installButton.bezelStyle = .rounded
+        installButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         let delete = NSButton(title: L("script.delete_selected"), target: self,
                               action: #selector(deleteScript))
-        delete.bezelStyle = .rounded
+        delete.applyDangerStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         delete.isEnabled = false
         deleteButton = delete
         let updateButton = NSButton(title: L("script.update_all"), target: self,
                                     action: #selector(updateAll))
-        updateButton.bezelStyle = .rounded
+        updateButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         let enableSelected = NSButton(title: L("script.enable_selected"), target: self,
                                       action: #selector(enableSelectedScripts))
-        enableSelected.bezelStyle = .rounded
+        enableSelected.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         enableSelected.isEnabled = false
         enableSelectedButton = enableSelected
         let disableSelected = NSButton(title: L("script.disable_selected"), target: self,
                                        action: #selector(disableSelectedScripts))
-        disableSelected.bezelStyle = .rounded
+        disableSelected.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         disableSelected.isEnabled = false
         disableSelectedButton = disableSelected
         let zipButton = NSButton(title: scriptLocalized("script.zip.button", fallback: "导入 ZIP"),
                                  target: self, action: #selector(importZIP))
-        zipButton.bezelStyle = .rounded
+        zipButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
 
         let installRow = NSStackView(views: [installFieldLocal, installButton])
         installRow.orientation = .horizontal
@@ -219,14 +226,14 @@ final class ScriptEditorWindowController: NSWindowController {
         statusLabel.textColor = .secondaryLabelColor
 
         let save = NSButton(title: L("script.save"), target: self, action: #selector(saveScript))
-        save.bezelStyle = .rounded
+        save.applyPrimaryStyle(font: .systemFont(ofSize: Typography.body, weight: .semibold))
         save.keyEquivalent = "s"
         save.keyEquivalentModifierMask = .command
         saveButton = save
 
         let metadata = NSButton(title: scriptLocalized("script.metadata.button", fallback: "元数据与权限"),
                                 target: self, action: #selector(editMetadata))
-        metadata.bezelStyle = .rounded
+        metadata.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
         metadataButton = metadata
 
         let bottomRow = NSStackView(views: [statusLabel, NSView(), metadata, saveButton])
@@ -287,7 +294,14 @@ final class ScriptEditorWindowController: NSWindowController {
         let scroll = NSScrollView()
         scroll.documentView = view
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = Radius.control + 2
+        scroll.layer?.cornerCurve = .continuous
+        scroll.layer?.borderWidth = 1
+        scroll.layer?.borderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.45)
+            .resolvedCGColor(for: NSApp.effectiveAppearance)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         return (scroll, view)
     }
