@@ -6,6 +6,10 @@ extension AIAssistantWindowController {
 
     func buildSidebar() {
         sidebar.translatesAutoresizingMaskIntoConstraints = false
+        // 玻璃精修：侧栏用系统侧栏材质，与内容区形成分层
+        sidebar.material = Glass.sidebar
+        sidebar.blendingMode = .behindWindow
+        sidebar.state = .active
         chatPage.addSubview(sidebar)
 
         sidebarSeparator.dynamicBackgroundColor = .separatorColor
@@ -16,23 +20,23 @@ extension AIAssistantWindowController {
         conversationsLabel.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(conversationsLabel)
 
-        newConversationButton.bezelStyle = .texturedRounded
         newConversationButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
         newConversationButton.imagePosition = .imageOnly
         newConversationButton.toolTip = LT("Assistant", "assistant.conversations.new")
         newConversationButton.target = self
         newConversationButton.action = #selector(newConversationClicked)
+        newConversationButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.emphasized, weight: .semibold))
         newConversationButton.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(newConversationButton)
 
-        deleteConversationButton.bezelStyle = .texturedRounded
         deleteConversationButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: "trash.fill", accessibilityDescription: nil)
         deleteConversationButton.imagePosition = .imageOnly
         deleteConversationButton.toolTip = LT("Assistant", "assistant.conversations.delete")
         deleteConversationButton.target = self
         deleteConversationButton.action = #selector(deleteConversationClicked)
+        deleteConversationButton.applySubtleStyle(font: .systemFont(ofSize: Typography.emphasized, weight: .medium))
         deleteConversationButton.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(deleteConversationButton)
 

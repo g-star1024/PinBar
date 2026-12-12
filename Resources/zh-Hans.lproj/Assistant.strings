@@ -44,6 +44,10 @@
 "assistant.chat.skill.empty" = "暂无已启用技能";
 "assistant.chat.skill_prompt_format" = "你正在执行技能「%@」。请严格按以下技能说明完成用户的请求：";
 "assistant.chat.model.none" = "模型";
+"assistant.chat.suggest.1" = "帮我总结这个网页的内容";
+"assistant.chat.suggest.2" = "写一个网页增强用户脚本";
+"assistant.chat.suggest.3" = "推荐几个学习编程的网站";
+"assistant.chat.suggest.4" = "把下面的文字翻译成英文";
 
 /* Agent 页 */
 "assistant.tab.agent" = "Agent";

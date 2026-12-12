@@ -44,6 +44,10 @@
 "assistant.chat.skill.empty" = "No enabled skills";
 "assistant.chat.skill_prompt_format" = "You are running the skill \"%@\". Complete the user's request strictly following the skill instructions below:";
 "assistant.chat.model.none" = "Model";
+"assistant.chat.suggest.1" = "Summarize this web page for me";
+"assistant.chat.suggest.2" = "Write a page-enhancement userscript";
+"assistant.chat.suggest.3" = "Recommend sites for learning to code";
+"assistant.chat.suggest.4" = "Translate the text below into English";
 
 /* Agent page */
 "assistant.tab.agent" = "Agent";

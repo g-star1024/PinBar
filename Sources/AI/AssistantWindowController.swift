@@ -79,7 +79,8 @@ final class AIAssistantWindowController: NSWindowController,
                                                 target: nil,
                                                 action: nil)
     let chatPage = NSView()
-    let sidebar = NSView()
+    /// 会话侧栏：毛玻璃材质（v0.9.8 视觉重设计）
+    let sidebar = NSVisualEffectView()
     let conversationsLabel = NSTextField(labelWithString: LT("Assistant", "assistant.conversations.header"))
     let newConversationButton = NSButton()
     let deleteConversationButton = NSButton()
