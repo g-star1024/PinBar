@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.9.8 — 2026-12-12
+
+### 界面重设计 / Redesign
+- **设置中心四页统一为更克制、清晰的原生视觉。** AI 模型、MCP 服务器、技能与脚本页改用白卡 + 轻阴影，去除灰色描边和胶囊描边按钮；主按钮为 accent 实心、次按钮为灰底、危险操作为淡红底。列表统一为渐变图标、双行信息、来源/传输徽章与 accent 淡底选中态。
+- **AI 模型页支持行内星标切换默认服务**，不再需要进入编辑表单修改默认项；MCP 与脚本支持行内开关，技能保留行内启停。
+- **脚本页按方案 B 重构**：顶部集中 URL 安装、新建、ZIP 导入、全部更新与删除操作；左侧显示脚本版本/更新时间，右侧将 JS/CSS 编辑器合并为滑块 Tab，并保留匹配规则、运行时机、元数据、多选删除与 ⌘S 保存。
+- **AI 助手与 Agent 页重构**：顶部滑块切换对话/Agent，模型名与连接状态常驻；会话行支持 accent 选中态与行内删除；消息使用 AI 渐变头像、用户渐变气泡与弱化时间戳；恢复空会话欢迎建议。Agent 新增工作目录卡片、轮次卡片、工具事件行和审批卡片样式。
+- **Redesigned four settings pages with a calmer, clearer native visual language.** AI Providers, MCP Servers, Skills and Scripts now use white cards with soft shadows instead of gray borders and outlined pill buttons; primary actions are solid accent, secondary actions use neutral gray, and destructive actions use a soft red fill. Lists gain gradient icons, two-line metadata, source/transport badges and accent-tinted selection.
+- **Set the default AI provider directly from the row star**; MCP servers and scripts gain inline toggles, while skills retain inline enable/disable controls.
+- **Rebuilt the Scripts pane around the approved Plan B layout**: URL installation, New, ZIP Import, Update All and Delete are consolidated in the top toolbar; the sidebar shows versions/update times, and the JS/CSS editors share one card under a segmented tab control. Matching rules, run timing, metadata, multi-selection deletion and ⌘S are preserved.
+- **Redesigned the AI Assistant and Agent windows**: a top segmented selector, persistent model name and status, accent-selected conversations with inline delete, gradient AI avatars and user bubbles, subtle timestamps, and restored welcome suggestions. Agent gains a working-directory card, round cards, tool event rows and restyled approval cards.
+
+### 性能与修复 / Performance & Fixes
+- **根治首次点击菜单栏图标与返回首页的明显卡顿。** 首页分类网格支持脏标记与按需重建，批量构建时统一求解布局，移除逐分区重复布局；背景图与高斯模糊结果按尺寸缓存，返回首页直接复用。
+- **AI API Key 增加进程内缓存**，避免每次请求都读取钥匙串；本机改用稳定的自签名代码签名身份，减少重复授权弹窗。
+- **消除设置列表整行背景对鼠标点击的拦截**，并修复脚本编辑器初始化、模型名被挤压、发送后欢迎区未及时隐藏及非运行状态显示停止按钮等问题。
+- **Fixed the noticeable delay on the first menu-bar click and when returning home.** Home grid sections now rebuild only when dirty, batch construction defers repeated layout solves, and background images plus blurred results are cached by size for immediate reuse.
+- **Cached AI API keys in memory** to avoid a Keychain read on every request; a stable local signing identity reduces repeated authorization prompts.
+- **Fixed row backgrounds intercepting clicks**, plus script editor initialization, squeezed model names, the welcome overlay lingering after sending, and the stop button appearing when no generation is running.
+
 ## v0.9.7 — 2026-12-11
 
 ### 修复 / Fixed

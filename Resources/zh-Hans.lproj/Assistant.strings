@@ -36,6 +36,8 @@
 "assistant.chat.role.user" = "你";
 "assistant.chat.role.assistant" = "AI";
 "assistant.chat.transcript_empty" = "发送第一条消息，开始与 AI 对话。";
+"assistant.chat.welcome.title" = "有什么可以帮你？";
+"assistant.chat.welcome.message" = "选择一个建议开始，或直接在下方输入问题。";
 "assistant.chat.input_placeholder" = "输入消息，Enter 发送，Shift+Enter 换行";
 "assistant.chat.send" = "发送";
 "assistant.chat.stop" = "停止";

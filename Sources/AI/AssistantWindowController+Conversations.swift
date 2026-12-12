@@ -30,27 +30,26 @@ extension AIAssistantWindowController {
         newConversationButton.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(newConversationButton)
 
-        deleteConversationButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)
-            ?? NSImage(systemSymbolName: "trash.fill", accessibilityDescription: nil)
-        deleteConversationButton.imagePosition = .imageOnly
-        deleteConversationButton.toolTip = LT("Assistant", "assistant.conversations.delete")
-        deleteConversationButton.target = self
-        deleteConversationButton.action = #selector(deleteConversationClicked)
-        deleteConversationButton.applySubtleStyle(font: .systemFont(ofSize: Typography.emphasized, weight: .medium))
-        deleteConversationButton.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.addSubview(deleteConversationButton)
+        // 删除操作已下沉到每个会话行，底部不再保留孤悬的删除按钮。
+        deleteConversationButton.isHidden = true
 
         searchField.placeholderString = LT("Assistant", "assistant.conversations.search_placeholder")
         searchField.font = Typography.caption()
         searchField.bezelStyle = .roundedBezel
+        searchField.focusRingType = .none
+        searchField.wantsLayer = true
+        searchField.layer?.cornerRadius = 8
+        searchField.controlSize = .small
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.target = self
         searchField.action = #selector(searchTextChanged)
         sidebar.addSubview(searchField)
 
-        tableView.style = .inset
+        tableView.style = .plain
+        tableView.selectionHighlightStyle = .none
         tableView.headerView = nil
-        tableView.rowHeight = 46
+        tableView.rowHeight = 52
+        tableView.intercellSpacing = NSSize(width: 0, height: 3)
         tableView.allowsEmptySelection = true
         tableView.backgroundColor = .clear
         tableView.dataSource = self
@@ -74,6 +73,27 @@ extension AIAssistantWindowController {
         conversationsEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(conversationsEmptyLabel)
 
+        let sidebarFooter = DynamicColorView()
+        sidebarFooter.dynamicBackgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.035)
+        sidebarFooter.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(sidebarFooter)
+        sidebarModelIcon.configure(title: "AI", key: "model", symbol: "cpu")
+        sidebarModelIcon.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(sidebarModelIcon)
+        sidebarModelLabel.font = .systemFont(ofSize: Typography.caption, weight: .medium)
+        sidebarModelLabel.lineBreakMode = .byTruncatingTail
+        sidebarModelLabel.translatesAutoresizingMaskIntoConstraints = false
+        sidebarModelKindLabel.font = .systemFont(ofSize: Typography.micro)
+        sidebarModelKindLabel.textColor = .tertiaryLabelColor
+        sidebarModelKindLabel.lineBreakMode = .byTruncatingTail
+        sidebarModelKindLabel.translatesAutoresizingMaskIntoConstraints = false
+        let modelStack = NSStackView(views: [sidebarModelLabel, sidebarModelKindLabel])
+        modelStack.orientation = .vertical
+        modelStack.alignment = .leading
+        modelStack.spacing = 1
+        modelStack.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(modelStack)
+
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: chatPage.topAnchor),
             sidebar.leadingAnchor.constraint(equalTo: chatPage.leadingAnchor),
@@ -86,13 +106,10 @@ extension AIAssistantWindowController {
 
             conversationsLabel.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: Spacing.l),
             conversationsLabel.centerYAnchor.constraint(equalTo: newConversationButton.centerYAnchor),
-            newConversationButton.trailingAnchor.constraint(equalTo: deleteConversationButton.leadingAnchor, constant: -Spacing.xs),
-            deleteConversationButton.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -Spacing.m),
+            newConversationButton.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -Spacing.m),
             newConversationButton.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: Spacing.m),
             newConversationButton.widthAnchor.constraint(equalToConstant: 28),
-            newConversationButton.heightAnchor.constraint(equalToConstant: 24),
-            deleteConversationButton.widthAnchor.constraint(equalToConstant: 28),
-            deleteConversationButton.heightAnchor.constraint(equalToConstant: 24),
+            newConversationButton.heightAnchor.constraint(equalToConstant: 26),
 
             searchField.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: Spacing.s),
             searchField.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -Spacing.s),
@@ -100,9 +117,19 @@ extension AIAssistantWindowController {
             searchField.heightAnchor.constraint(equalToConstant: 26),
 
             listScroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: Spacing.s),
-            listScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            listScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            listScroll.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
+            listScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 6),
+            listScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -6),
+            listScroll.bottomAnchor.constraint(equalTo: sidebarFooter.topAnchor),
+
+            sidebarFooter.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            sidebarFooter.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            sidebarFooter.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
+            sidebarFooter.heightAnchor.constraint(equalToConstant: 49),
+            sidebarModelIcon.leadingAnchor.constraint(equalTo: sidebarFooter.leadingAnchor, constant: 12),
+            sidebarModelIcon.centerYAnchor.constraint(equalTo: sidebarFooter.centerYAnchor),
+            modelStack.leadingAnchor.constraint(equalTo: sidebarModelIcon.trailingAnchor, constant: 8),
+            modelStack.trailingAnchor.constraint(lessThanOrEqualTo: sidebarFooter.trailingAnchor, constant: -10),
+            modelStack.centerYAnchor.constraint(equalTo: sidebarFooter.centerYAnchor),
 
             conversationsEmptyLabel.centerXAnchor.constraint(equalTo: sidebar.centerXAnchor),
             conversationsEmptyLabel.topAnchor.constraint(equalTo: listScroll.topAnchor, constant: Spacing.xl),
@@ -121,40 +148,31 @@ extension AIAssistantWindowController {
         guard row >= 0, row < displayedSummaries.count else { return nil }
         let summary = displayedSummaries[row]
 
-        let cell = NSTableCellView()
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-
-        let title = summary.title.isEmpty
-            ? LT("Assistant", "assistant.conversations.untitled")
-            : summary.title
-        let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = .systemFont(ofSize: Typography.emphasized)
-        titleLabel.textColor = .labelColor
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let timeLabel = NSTextField(labelWithString: relativeFormatter.localizedString(
-            for: summary.updatedAt, relativeTo: Date()))
-        timeLabel.font = .systemFont(ofSize: Typography.caption)
-        timeLabel.textColor = .secondaryLabelColor
-
-        stack.addArrangedSubview(titleLabel)
-        stack.addArrangedSubview(timeLabel)
-        cell.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Spacing.xs),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -Spacing.xs),
-            stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
-        ])
+        let identifier = ConversationRowView.reuseID
+        let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? ConversationRowView)
+            ?? ConversationRowView(frame: .zero)
+        cell.configure(summary: summary,
+                       row: row,
+                       selected: tableView.selectedRow == row,
+                       target: self,
+                       deleteAction: #selector(deleteRowConversationClicked(_:)))
         return cell
     }
 
+    @objc private func deleteRowConversationClicked(_ sender: NSButton) {
+        guard displayedSummaries.indices.contains(sender.tag) else { return }
+        beginDeleteConversation(id: displayedSummaries[sender.tag].id)
+    }
+
+    private func updateVisibleConversationSelection() {
+        for row in 0..<displayedSummaries.count {
+            (tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ConversationRowView)?
+                .setRowSelected(tableView.selectedRow == row)
+        }
+    }
+
     func tableViewSelectionDidChange(_ notification: Notification) {
+        updateVisibleConversationSelection()
         guard !isUpdatingTableSelection else { return }
         let row = tableView.selectedRow
         guard row >= 0, row < displayedSummaries.count else { return }
@@ -278,5 +296,80 @@ extension AIAssistantWindowController {
     func renderConversation(id: UUID) {
         let conversation = try? conversationStore.load(id: id)
         renderTranscript(conversation: conversation)
+    }
+}
+
+/// 会话行：双行标题/时间，accent 淡底选中；删除按钮仅在行内显示。
+private final class ConversationRowView: NSTableCellView {
+    static let reuseID = NSUserInterfaceItemIdentifier("ConversationRowView")
+
+    private let rowBackground = SettingsRowBackground()
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let timeLabel = NSTextField(labelWithString: "")
+    private let deleteButton = NSButton()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        identifier = Self.reuseID
+        titleLabel.font = .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        timeLabel.font = .systemFont(ofSize: Typography.micro)
+        timeLabel.textColor = .tertiaryLabelColor
+
+        deleteButton.image = NSImage(systemSymbolName: "trash", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        deleteButton.isBordered = false
+        deleteButton.bezelStyle = .inline
+        deleteButton.contentTintColor = .tertiaryLabelColor
+        deleteButton.toolTip = LT("Assistant", "assistant.conversations.delete")
+        deleteButton.translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = NSStackView(views: [titleLabel, timeLabel])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 3
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        rowBackground.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rowBackground)
+        addSubview(stack)
+        addSubview(deleteButton)
+
+        NSLayoutConstraint.activate([
+            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+            rowBackground.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            rowBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+            stack.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: deleteButton.leadingAnchor, constant: -4),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            titleLabel.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            titleLabel.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+            timeLabel.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            deleteButton.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -7),
+            deleteButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            deleteButton.widthAnchor.constraint(equalToConstant: 24),
+            deleteButton.heightAnchor.constraint(equalToConstant: 24)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(summary: ConversationSummary, row: Int, selected: Bool,
+                   target: AnyObject, deleteAction: Selector) {
+        titleLabel.stringValue = summary.title.isEmpty
+            ? LT("Assistant", "assistant.conversations.untitled") : summary.title
+        timeLabel.stringValue = RelativeDateTimeFormatter().localizedString(
+            for: summary.updatedAt, relativeTo: Date())
+        rowBackground.isRowSelected = selected
+        titleLabel.textColor = selected ? ThemeManager.accent : .labelColor
+        deleteButton.tag = row
+        deleteButton.target = target
+        deleteButton.action = deleteAction
+    }
+
+    func setRowSelected(_ selected: Bool) {
+        rowBackground.isRowSelected = selected
+        titleLabel.textColor = selected ? ThemeManager.accent : .labelColor
     }
 }

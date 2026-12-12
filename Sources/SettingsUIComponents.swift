@@ -1,10 +1,9 @@
 import Cocoa
 
 /// 设置中心共享 UI 组件库（v0.9.8 视觉重设计）。
-/// 设计语言：在既有「精密玻璃」体系上做玻璃拟态精修——分层卡片 + 1px 透光描边
-/// + accent 渐变图标 tile + 150-200ms 过渡。深浅外观与 8 套主题色全自适应。
-/// 铁律：一律引用 DesignTokens（Radius/Typography/Spacing）与 ThemeManager.accent，
-/// 禁止裸写字号/圆角/十六进制色。
+/// 设计语言：白卡 + 轻阴影、无灰描边；accent 淡底选中行；渐变图标徽章；
+/// 主按钮实心、次按钮灰底、危险按钮淡红底。深浅外观与主题色自适应。
+/// 铁律：优先引用 DesignTokens（Radius/Typography/Spacing）与 ThemeManager.accent。
 
 // MARK: - 卡片容器
 
@@ -14,7 +13,7 @@ final class FlippedPaneView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// 分组卡片：圆角 + 半透明卡底 + 1px 透光描边，为设置页提供分层景深。
+/// 分组卡片：浅色近白卡底、12pt 圆角与轻阴影；不再使用灰色描边。
 /// 内容由调用方自行布局（不托管子视图约束）。
 final class SettingsCard: DynamicColorView {
     /// 内边距（非 nil 时常用 inset 布局参考）
@@ -28,10 +27,14 @@ final class SettingsCard: DynamicColorView {
         // 会与调用方的锚定约束冲突，卡片被求解器固定在零尺寸。
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        layer?.cornerRadius = Radius.card
+        layer?.cornerRadius = Radius.settingsCard
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.masksToBounds = true
+        layer?.borderWidth = 0
+        layer?.masksToBounds = false
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.06
+        layer?.shadowRadius = 5
+        layer?.shadowOffset = CGSize(width: 0, height: -1)
         applyTheme()
     }
 
@@ -49,14 +52,14 @@ final class SettingsCard: DynamicColorView {
         applyTheme()
     }
 
-    /// 半透明卡底：浅色下白色卡片浮起，深色下微亮面板；描边为分隔色弱化，
-    /// 在毛玻璃 sidebar 材质上形成「玻璃上叠玻璃」的层次。
+    /// 浅色下使用近白卡底，深色下使用微亮面板；层次由阴影而非灰边框建立。
     private func applyTheme() {
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         dynamicBackgroundColor = isDark
-            ? NSColor.white.withAlphaComponent(0.06)
-            : NSColor.white.withAlphaComponent(0.62)
-        dynamicBorderColor = NSColor.separatorColor.withDynamicAlphaComponent(isDark ? 0.16 : 0.45)
+            ? NSColor.white.withAlphaComponent(0.075)
+            : NSColor.white.withAlphaComponent(0.92)
+        dynamicBorderColor = nil
+        layer?.shadowOpacity = isDark ? 0.16 : 0.06
     }
 }
 
@@ -273,20 +276,37 @@ final class SettingsEmptyStateView: NSView {
 
 // MARK: - 按钮样式
 
+private var settingsButtonWidthKey: UInt8 = 0
+
 extension NSButton {
+    /// AppKit 的无边框文字按钮几乎没有左右留白；按当前标题补 11pt。
+    fileprivate func applySettingsHorizontalPadding() {
+        guard !title.isEmpty, imagePosition != .imageOnly else { return }
+        translatesAutoresizingMaskIntoConstraints = false
+        let width: NSLayoutConstraint
+        if let existing = objc_getAssociatedObject(self, &settingsButtonWidthKey) as? NSLayoutConstraint {
+            width = existing
+        } else {
+            width = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+            width.isActive = true
+            objc_setAssociatedObject(self, &settingsButtonWidthKey, width,
+                                     .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+        width.constant = sizeThatFits(NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                              height: CGFloat.greatestFiniteMagnitude)).width + 22
+        setContentHuggingPriority(.required, for: .horizontal)
+    }
+
     /// 主操作按钮：accent 填充 + 圆角 + 白色文字（悬浮阴影提示可点性）
     func applyPrimaryStyle(font: NSFont? = nil) {
         wantsLayer = true
         isBordered = false
-        layer?.cornerRadius = Radius.control + 1
+        layer?.cornerRadius = Radius.settingsButton
         layer?.cornerCurve = .continuous
         // 不能以 window 为前置条件：按钮创建时通常尚未入窗，否则背景永远不生效
         setPrimaryTheme(font: font)
         NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setPrimaryTheme(font: font) }
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
         ) { [weak self] _ in self?.setPrimaryTheme(font: font) }
     }
 
@@ -300,13 +320,14 @@ extension NSButton {
         (cell as? NSTextFieldCell)?.textColor = .white
         contentTintColor = .white
         self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .semibold)
+        applySettingsHorizontalPadding()
     }
 
-    /// 次级按钮：无边框淡底 + 描边，与主按钮形成层级
+    /// 次级按钮：系统灰底、无描边，与主按钮形成层级。
     func applySubtleStyle(font: NSFont? = nil) {
         wantsLayer = true
         isBordered = false
-        layer?.cornerRadius = Radius.control + 1
+        layer?.cornerRadius = Radius.settingsButton
         layer?.cornerCurve = .continuous
         setSubtleTheme(font: font)
         NotificationCenter.default.addObserver(
@@ -316,20 +337,21 @@ extension NSButton {
 
     private func setSubtleTheme(font: NSFont? = nil) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.08)
-                                       : NSColor.white.withAlphaComponent(0.55))
+        layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.10)
+                                       : NSColor(white: 0.914, alpha: 1))
             .resolvedCGColor(for: effectiveAppearance)
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.withDynamicAlphaComponent(dark ? 0.18 : 0.5)
-            .resolvedCGColor(for: effectiveAppearance)
+        layer?.borderWidth = 0
+        (cell as? NSTextFieldCell)?.textColor = NSColor.labelColor
+        contentTintColor = .labelColor
         self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
+        applySettingsHorizontalPadding()
     }
 
-    /// 危险操作按钮（删除等）：淡红底红字
+    /// 危险操作按钮（删除等）：淡红底红字、无描边。
     func applyDangerStyle(font: NSFont? = nil) {
         wantsLayer = true
         isBordered = false
-        layer?.cornerRadius = Radius.control + 1
+        layer?.cornerRadius = Radius.settingsButton
         layer?.cornerCurve = .continuous
         setDangerTheme(font: font)
         NotificationCenter.default.addObserver(
@@ -342,11 +364,11 @@ extension NSButton {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.backgroundColor = red.withDynamicAlphaComponent(dark ? 0.16 : 0.10)
             .resolvedCGColor(for: effectiveAppearance)
-        layer?.borderWidth = 1
-        layer?.borderColor = red.withDynamicAlphaComponent(0.30).resolvedCGColor(for: effectiveAppearance)
+        layer?.borderWidth = 0
         (cell as? NSTextFieldCell)?.textColor = red
         contentTintColor = red
         self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
+        applySettingsHorizontalPadding()
     }
 }
 
@@ -382,5 +404,325 @@ final class SettingsSectionLabel: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+}
+
+// MARK: - 数据行 / 图标 / 徽章
+
+/// 列表行底：普通态为浅灰，选中态为 accent 10% 淡底 + 细边。
+/// 作为 NSTableCellView 的子视图铺满行内容区，避开系统 sourceList 选中蓝底。
+final class SettingsRowBackground: DynamicColorView {
+    var isRowSelected = false { didSet { applyTheme() } }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = Radius.settingsRow
+        layer?.cornerCurve = .continuous
+        applyTheme()
+        NotificationCenter.default.addObserver(
+            forName: .pinbarThemeChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.applyTheme() }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// 背景只负责绘制；点击穿透给 NSTableView，避免整行无法选中。
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyTheme()
+    }
+
+    private func applyTheme() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if isRowSelected {
+            dynamicBackgroundColor = ThemeManager.accent.withDynamicAlphaComponent(dark ? 0.20 : 0.10)
+            dynamicBorderColor = ThemeManager.accent.withDynamicAlphaComponent(0.22)
+        } else {
+            dynamicBackgroundColor = dark
+                ? NSColor.white.withAlphaComponent(0.055)
+                : NSColor(white: 0.965, alpha: 1)
+            dynamicBorderColor = nil
+        }
+        layer?.borderWidth = isRowSelected ? 1 : 0
+    }
+}
+
+/// 渐变首字符图标。颜色由稳定 key 决定，同一服务/脚本重复打开不跳色。
+final class SettingsGradientIcon: NSView {
+    private let label = NSTextField(labelWithString: "")
+    private let gradient = CAGradientLayer()
+
+    init(size: CGFloat = 34, cornerRadius: CGFloat = 9) {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = cornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        gradient.startPoint = CGPoint(x: 0, y: 1)
+        gradient.endPoint = CGPoint(x: 1, y: 0)
+        gradient.frame = CGRect(x: 0, y: 0, width: size, height: size)
+        layer?.insertSublayer(gradient, at: 0)
+
+        label.font = .systemFont(ofSize: size > 30 ? 14 : 12, weight: .bold)
+        label.textColor = .white
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: size),
+            heightAnchor.constraint(equalToConstant: size),
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(title: String, key: String, symbol: String? = nil) {
+        label.stringValue = SiteMonogram.letter(for: title)
+        if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+            let attachment = NSTextAttachment()
+            attachment.image = image.withSymbolConfiguration(
+                .init(pointSize: bounds.width > 30 ? 15 : 12, weight: .semibold))
+            let attributed = NSMutableAttributedString(attachment: attachment)
+            attributed.addAttribute(.foregroundColor, value: NSColor.white,
+                                     range: NSRange(location: 0, length: attributed.length))
+            label.attributedStringValue = attributed
+        }
+        let base = SiteMonogram.color(for: key.isEmpty ? title : key)
+        let end = base.blended(withFraction: 0.28, of: .white) ?? base
+        gradient.colors = [base.cgColor, end.cgColor]
+    }
+}
+
+/// 小徽章：accent 淡底或中性灰底。
+final class SettingsBadge: NSTextField {
+    enum Tone { case accent, neutral }
+
+    private var tone: Tone = .accent
+
+    init(text: String, tone: Tone = .accent) {
+        super.init(frame: .zero)
+        stringValue = text
+        font = Typography.mini(.semibold)
+        alignment = .center
+        isBezeled = false
+        drawsBackground = false
+        isEditable = false
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        layer?.cornerCurve = .continuous
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        heightAnchor.constraint(equalToConstant: 17).isActive = true
+        widthAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
+        apply(tone: tone)
+        NotificationCenter.default.addObserver(
+            forName: .pinbarThemeChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.apply(tone: tone) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func apply(tone: Tone) {
+        self.tone = tone
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        switch tone {
+        case .accent:
+            layer?.backgroundColor = ThemeManager.accent
+                .withDynamicAlphaComponent(dark ? 0.20 : 0.10).resolvedCGColor(for: effectiveAppearance)
+            textColor = ThemeManager.accent
+        case .neutral:
+            layer?.backgroundColor = NSColor.labelColor
+                .withDynamicAlphaComponent(dark ? 0.12 : 0.06).resolvedCGColor(for: effectiveAppearance)
+            textColor = .secondaryLabelColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        apply(tone: tone)
+    }
+}
+
+/// 输入卡底部灰底胶囊按钮。macOS 的 NSButton 没有 contentEdgeInsets，
+/// 因此通过 intrinsicContentSize 增加左右内边距。
+final class SettingsPillButton: NSButton {
+    var horizontalPadding: CGFloat = 10 { didSet { invalidateIntrinsicContentSize() } }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isBordered = false
+        bezelStyle = .inline
+        wantsLayer = true
+        layer?.cornerRadius = 12
+        layer?.cornerCurve = .continuous
+        font = Typography.caption()
+        contentTintColor = .secondaryLabelColor
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var title: String {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
+    override var intrinsicContentSize: NSSize {
+        var size = super.intrinsicContentSize
+        size.width += horizontalPadding * 2
+        size.height = max(size.height, 24)
+        return size
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        layer?.backgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.055)
+            .resolvedCGColor(for: effectiveAppearance)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        layer?.backgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.055)
+            .resolvedCGColor(for: effectiveAppearance)
+    }
+}
+
+/// 灰底滑块分段控件：白色选中块 + accent 选中文字，用于 JS/CSS 与对话/Agent。
+final class SettingsSegmentedControl: DynamicColorView {
+    private let stack = NSStackView()
+    private let selectionView = DynamicColorView()
+    private var buttons: [NSButton] = []
+    private var selectionConstraints: [NSLayoutConstraint] = []
+    private(set) var selectedIndex: Int
+    var onChange: ((Int) -> Void)?
+    var isEnabled = true {
+        didSet { buttons.forEach { $0.isEnabled = isEnabled } }
+    }
+
+    init(items: [String], selectedIndex: Int = 0) {
+        self.selectedIndex = selectedIndex
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        dynamicBackgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.075)
+
+        selectionView.layer?.cornerRadius = 6
+        selectionView.layer?.cornerCurve = .continuous
+        selectionView.layer?.shadowColor = NSColor.black.cgColor
+        selectionView.layer?.shadowOpacity = 0.10
+        selectionView.layer?.shadowRadius = 2
+        selectionView.layer?.shadowOffset = CGSize(width: 0, height: -0.5)
+        selectionView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(selectionView)
+
+        stack.orientation = .horizontal
+        stack.spacing = 2
+        stack.distribution = .fillEqually
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            heightAnchor.constraint(equalToConstant: 30)
+        ])
+
+        for (index, title) in items.enumerated() {
+            let button = NSButton(title: title, target: self, action: #selector(segmentClicked(_:)))
+            button.isBordered = false
+            button.bezelStyle = .inline
+            button.tag = index
+            button.font = .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+            stack.addArrangedSubview(button)
+            buttons.append(button)
+        }
+        select(index: selectedIndex, notify: false, animated: false)
+        NotificationCenter.default.addObserver(
+            forName: .pinbarThemeChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.select(index: self?.selectedIndex ?? 0) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func segmentClicked(_ sender: NSButton) {
+        select(index: sender.tag, notify: true, animated: true)
+    }
+
+    func select(index: Int, notify: Bool = false, animated: Bool = false) {
+        guard buttons.indices.contains(index) else { return }
+        selectedIndex = index
+        for (i, button) in buttons.enumerated() {
+            button.contentTintColor = i == index ? ThemeManager.accent : .secondaryLabelColor
+            button.attributedTitle = NSAttributedString(
+                string: button.title,
+                attributes: [
+                    .foregroundColor: i == index ? ThemeManager.accent : NSColor.secondaryLabelColor,
+                    .font: button.font as Any
+                ])
+        }
+        NSLayoutConstraint.deactivate(selectionConstraints)
+        let selected = buttons[index]
+        selectionConstraints = [
+            selectionView.leadingAnchor.constraint(equalTo: selected.leadingAnchor),
+            selectionView.trailingAnchor.constraint(equalTo: selected.trailingAnchor),
+            selectionView.topAnchor.constraint(equalTo: selected.topAnchor),
+            selectionView.bottomAnchor.constraint(equalTo: selected.bottomAnchor)
+        ]
+        NSLayoutConstraint.activate(selectionConstraints)
+        selectionView.dynamicBackgroundColor = NSColor.white.withDynamicAlphaComponent(
+            effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.20 : 0.97)
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.16
+                context.allowsImplicitAnimation = true
+                layoutSubtreeIfNeeded()
+            }
+        }
+        if notify { onChange?(index) }
+    }
+}
+
+/// 行内状态色点。
+final class SettingsStatusDot: NSView {
+    enum State { case connected, warning, disabled }
+
+    private var state: State = .disabled
+
+    init(state: State) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 3.5
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 7).isActive = true
+        heightAnchor.constraint(equalToConstant: 7).isActive = true
+        update(state: state)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(state: State) {
+        self.state = state
+        let color: NSColor
+        switch state {
+        case .connected: color = .systemGreen
+        case .warning: color = .systemOrange
+        case .disabled: color = .systemGray
+        }
+        layer?.backgroundColor = color.resolvedCGColor(for: effectiveAppearance)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        update(state: state)
     }
 }

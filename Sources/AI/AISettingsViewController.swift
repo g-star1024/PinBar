@@ -23,6 +23,7 @@ final class AISettingsViewController: NSViewController,
     private let pageHeader = SettingsPageHeader(icon: "cpu", title: "", subtitle: "")
     /// provider 列表卡片（列表滚动区嵌入其中）
     private let listCard = SettingsCard(insets: NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6))
+    private var listHeightConstraint: NSLayoutConstraint?
     /// 表单卡片（表单/空态/悬浮开关/安全说明都装在这里）
     private let formCard = SettingsCard()
     private let providersScrollView = NSScrollView()
@@ -37,7 +38,6 @@ final class AISettingsViewController: NSViewController,
     private let baseURLField = NSTextField()
     private let modelField = NSTextField()
     private let apiKeyField = NSSecureTextField()
-    private let defaultButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
 
     private let connectionSpinner = NSProgressIndicator()
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
@@ -137,6 +137,8 @@ final class AISettingsViewController: NSViewController,
 
         let margin: CGFloat = 20
         let cardInset = formCard.insets
+        listHeightConstraint = listCard.heightAnchor.constraint(equalToConstant: 190)
+        listHeightConstraint?.isActive = true
         NSLayoutConstraint.activate([
             pageHeader.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
             pageHeader.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
@@ -145,7 +147,6 @@ final class AISettingsViewController: NSViewController,
             listCard.topAnchor.constraint(equalTo: pageHeader.bottomAnchor, constant: Spacing.l),
             listCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
             listCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
-            listCard.heightAnchor.constraint(equalToConstant: 148),
 
             providersScrollView.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 6),
             providersScrollView.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -6),
@@ -205,11 +206,12 @@ final class AISettingsViewController: NSViewController,
         tableView.dataSource = self
         tableView.delegate = self
         tableView.headerView = nil
-        tableView.rowHeight = 50
-        tableView.intercellSpacing = NSSize(width: 0, height: 2)
+        tableView.rowHeight = 58
+        tableView.intercellSpacing = NSSize(width: 0, height: 4)
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = true
-        tableView.style = .sourceList
+        tableView.style = .plain
+        tableView.selectionHighlightStyle = .none
         tableView.backgroundColor = .clear
         tableView.setAccessibilityLabel(LT("AI", "settings.provider_list"))
 
@@ -233,6 +235,7 @@ final class AISettingsViewController: NSViewController,
         deleteButton.title = LT("AI", "settings.delete")
         deleteButton.target = self
         deleteButton.action = #selector(deleteProvider(_:))
+        deleteButton.applyDangerStyle()
         deleteButton.isEnabled = false
     }
 
@@ -265,10 +268,6 @@ final class AISettingsViewController: NSViewController,
         apiKeyField.delegate = self
         apiKeyField.setAccessibilityLabel(LT("AI", "settings.api_key"))
 
-        defaultButton.title = LT("AI", "settings.set_default")
-        defaultButton.target = self
-        defaultButton.action = #selector(formControlChanged(_:))
-
         // 单列：标签在输入框上方，窄宿主下不挤压、不横向溢出。
         let fieldsStack = NSStackView()
         fieldsStack.orientation = .vertical
@@ -280,9 +279,6 @@ final class AISettingsViewController: NSViewController,
         fieldsStack.addArrangedSubview(makeFieldBlock("settings.base_url", control: baseURLField))
         fieldsStack.addArrangedSubview(makeFieldBlock("settings.model", control: modelField))
         fieldsStack.addArrangedSubview(makeFieldBlock("settings.api_key", control: apiKeyField))
-        let defaultRow = NSStackView(views: [defaultButton])
-        defaultRow.orientation = .horizontal
-        fieldsStack.addArrangedSubview(defaultRow)
         for arranged in fieldsStack.arrangedSubviews {
             arranged.leadingAnchor.constraint(equalTo: fieldsStack.leadingAnchor).isActive = true
             arranged.trailingAnchor.constraint(equalTo: fieldsStack.trailingAnchor).isActive = true
@@ -384,6 +380,7 @@ final class AISettingsViewController: NSViewController,
     private func refreshList(selecting targetID: UUID?) {
         isUpdatingSelection = true
         tableView.reloadData()
+        updateListCardHeight()
 
         let target = targetID.flatMap { id in profiles.first(where: { $0.id == id }) }
             ?? profiles.first(where: \.isDefault)
@@ -456,8 +453,6 @@ final class AISettingsViewController: NSViewController,
         baseURLField.stringValue = profile.baseURL
         modelField.stringValue = profile.model
         apiKeyField.stringValue = ""
-        defaultButton.state = profile.isDefault ? .on : .off
-        defaultButton.isEnabled = !profile.isDefault
         apiKeyField.placeholderString = LT(
             "AI",
             isNew ? "settings.api_key_placeholder_new" : "settings.api_key_placeholder_existing"
@@ -636,6 +631,7 @@ final class AISettingsViewController: NSViewController,
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
+        updateVisibleRowSelection()
         guard !isUpdatingSelection else { return }
         let row = tableView.selectedRow
         guard row >= 0, profiles.indices.contains(row) else {
@@ -690,7 +686,8 @@ final class AISettingsViewController: NSViewController,
             kind: kind,
             baseURL: baseURL,
             model: model,
-            isDefault: defaultButton.state == .on,
+            // 默认状态只由列表星标修改；保存草稿不能重置全局默认服务。
+            isDefault: original?.isDefault ?? profiles.isEmpty,
             createdAt: original?.createdAt ?? Date(),
             updatedAt: original?.updatedAt ?? Date()
         )
@@ -703,7 +700,7 @@ final class AISettingsViewController: NSViewController,
             kind: AIProviderKind.allCases[max(0, kindPopup.indexOfSelectedItem)],
             baseURL: baseURLField.stringValue,
             model: modelField.stringValue,
-            isDefault: defaultButton.state == .on
+            isDefault: baseline.isDefault
         )
         return snapshot != baseline || !apiKeyField.stringValue.isEmpty
     }
@@ -778,6 +775,18 @@ final class AISettingsViewController: NSViewController,
         }
     }
 
+    private func updateListCardHeight() {
+        listHeightConstraint?.constant = min(190, max(76, CGFloat(profiles.count) * 62 + 12))
+    }
+
+    private func updateVisibleRowSelection() {
+        for row in 0..<profiles.count {
+            guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
+                as? ProviderTableCellView else { continue }
+            cell.setRowSelected(row == tableView.selectedRow)
+        }
+    }
+
     // MARK: - Table data source
 
     func numberOfRows(in tableView: NSTableView) -> Int {
@@ -791,76 +800,140 @@ final class AISettingsViewController: NSViewController,
         if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? ProviderTableCellView {
             cell = reused
         } else {
-            cell = ProviderTableCellView(identifier: identifier)
+            cell = ProviderTableCellView(frame: .zero)
+            cell.identifier = identifier
         }
         let profile = profiles[row]
-        cell.nameLabel.stringValue = profile.name
-        cell.defaultLabel.stringValue = profile.isDefault ? LT("AI", "settings.default_badge") : ""
+        cell.configure(profile: profile,
+                       row: row,
+                       subtitle: profile.baseURL,
+                       selected: tableView.selectedRow == row,
+                       target: self,
+                       starAction: #selector(defaultStarClicked(_:)))
         return cell
+    }
+
+    @objc private func defaultStarClicked(_ sender: NSButton) {
+        let row = sender.tag
+        guard profiles.indices.contains(row), !profiles[row].isDefault else { return }
+        let id = profiles[row].id
+        // 切换默认值不应丢弃正在编辑的其他字段：有未保存修改时先确认。
+        confirmDiscardIfNeeded { [weak self] in
+            guard let self else { return }
+            do {
+                try self.configStore.setDefault(id: id)
+                self.profiles = self.configStore.profiles
+                self.refreshList(selecting: self.editingID ?? id)
+                self.onProfilesChanged?()
+            } catch {
+                self.setStatus(self.localizedMessage(for: error), kind: .error)
+            }
+        }
     }
 }
 
 private final class ProviderTableCellView: NSTableCellView {
-    let nameLabel = NSTextField(labelWithString: "")
-    /// 「默认」胶囊徽章：accent 淡底 + accent 文字
-    let defaultLabel = NSTextField(labelWithString: "")
+    private let rowBackground = SettingsRowBackground()
+    private let iconView = SettingsGradientIcon(size: 34)
+    private let nameLabel = NSTextField(labelWithString: "")
+    private let kindBadge = SettingsBadge(text: "")
+    private let subtitleLabel = NSTextField(labelWithString: "")
+    private let starButton = NSButton()
 
-    init(identifier: NSUserInterfaceItemIdentifier) {
-        super.init(frame: .zero)
-        self.identifier = identifier
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
 
-        nameLabel.font = .systemFont(ofSize: Typography.emphasized, weight: .medium)
+        nameLabel.font = Typography.emphasized(.semibold)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        subtitleLabel.font = Typography.caption()
+        subtitleLabel.textColor = .secondaryLabelColor
+        subtitleLabel.lineBreakMode = .byTruncatingTail
+        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        defaultLabel.font = Typography.mini()
-        defaultLabel.alignment = .center
-        defaultLabel.wantsLayer = true
-        defaultLabel.layer?.cornerRadius = Radius.badge
-        defaultLabel.layer?.cornerCurve = .continuous
-        defaultLabel.setContentHuggingPriority(.required, for: .horizontal)
-        defaultLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        starButton.isBordered = false
+        starButton.bezelStyle = .inline
+        starButton.toolTip = LT("AI", "settings.set_default")
+        starButton.translatesAutoresizingMaskIntoConstraints = false
 
-        addSubview(nameLabel)
-        addSubview(defaultLabel)
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        defaultLabel.translatesAutoresizingMaskIntoConstraints = false
+        let titleRow = NSStackView(views: [nameLabel, kindBadge])
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .centerY
+        titleRow.spacing = 7
+        titleRow.translatesAutoresizingMaskIntoConstraints = false
+
+        let textStack = NSStackView(views: [titleRow, subtitleLabel])
+        textStack.orientation = .vertical
+        textRowSetup(textStack)
+
+        rowBackground.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rowBackground)
+        addSubview(iconView)
+        addSubview(textStack)
+        addSubview(starButton)
 
         NSLayoutConstraint.activate([
-            nameLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-            nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: defaultLabel.leadingAnchor, constant: -6),
+            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            rowBackground.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            rowBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
-            defaultLabel.centerYAnchor.constraint(equalTo: nameLabel.centerYAnchor),
-            defaultLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            defaultLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 34),
+            iconView.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 10),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
+            textStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: starButton.leadingAnchor, constant: -8),
+            titleRow.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            titleRow.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            subtitleLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            subtitleLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
 
-            nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -8)
+            starButton.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -10),
+            starButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            starButton.widthAnchor.constraint(equalToConstant: 28),
+            starButton.heightAnchor.constraint(equalToConstant: 28)
         ])
     }
 
-    /// 徽章底色/描边跟随主题与外观（复用时逐行刷新）。
-    override var backgroundStyle: NSView.BackgroundStyle {
-        didSet { applyBadgeTheme() }
+    private func textRowSetup(_ stack: NSStackView) {
+        stack.alignment = .leading
+        stack.spacing = 3
+        stack.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyBadgeTheme()
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(profile: AIProviderProfile,
+                   row: Int,
+                   subtitle: String,
+                   selected: Bool,
+                   target: AnyObject,
+                   starAction: Selector) {
+        nameLabel.stringValue = profile.name.isEmpty ? profile.model : profile.name
+        kindBadge.stringValue = profile.kind.displayName
+        kindBadge.apply(tone: profile.kind == .openAICompatible ? .accent : .neutral)
+        subtitleLabel.stringValue = subtitle
+        iconView.configure(title: profile.name.isEmpty ? profile.model : profile.name,
+                           key: profile.id.uuidString)
+        rowBackground.isRowSelected = selected
+
+        let symbol = profile.isDefault ? "star.fill" : "star"
+        starButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+        starButton.contentTintColor = profile.isDefault ? .systemOrange : .tertiaryLabelColor
+        starButton.isEnabled = !profile.isDefault
+        starButton.target = target
+        starButton.action = starAction
+        starButton.tag = row
     }
 
-    private func applyBadgeTheme() {
-        let accent = ThemeManager.accent
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        defaultLabel.layer?.backgroundColor = accent.withDynamicAlphaComponent(dark ? 0.22 : 0.12)
-            .resolvedCGColor(for: effectiveAppearance)
-        (defaultLabel.cell as? NSTextFieldCell)?.textColor = accent
-        defaultLabel.layer?.borderWidth = 1
-        defaultLabel.layer?.borderColor = accent.withDynamicAlphaComponent(0.28)
-            .resolvedCGColor(for: effectiveAppearance)
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        rowBackground.isRowSelected = false
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+    func setRowSelected(_ selected: Bool) {
+        rowBackground.isRowSelected = selected
     }
 }

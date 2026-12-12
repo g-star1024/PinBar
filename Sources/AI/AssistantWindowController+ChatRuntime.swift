@@ -11,19 +11,40 @@ extension AIAssistantWindowController {
         let profile = configStore.defaultProfile
         let hasProvider = profile != nil
         chatColumn.isHidden = !hasProvider
-        emptyStateContainer.isHidden = hasProvider
+        applyEmptyStateContent(hasProvider: hasProvider)
         agentEmptyContainer.isHidden = hasProvider
         agentMainView.isHidden = !hasProvider
         if let profile {
-            modelLabel.stringValue = LT("Assistant", "assistant.chat.model_format", profile.model, profile.name)
+            // 顶栏空间有限，优先展示真实模型名；提供商名称放侧栏底部。
+            modelLabel.stringValue = profile.model
+            sidebarModelLabel.stringValue = profile.model
+            sidebarModelKindLabel.stringValue = profile.name
+            modelButton.title = profile.model
+            sidebarModelIcon.configure(title: profile.name, key: profile.id.uuidString, symbol: "cpu")
         } else {
-            modelLabel.stringValue = ""
+            modelLabel.stringValue = LT("Assistant", "assistant.chat.model.none")
+            sidebarModelLabel.stringValue = LT("Assistant", "assistant.chat.model.none")
+            sidebarModelKindLabel.stringValue = ""
+            modelButton.title = LT("Assistant", "assistant.chat.model.none")
         }
         if activeRequestID == nil && !chatService.isStreaming && pendingDeleteID == nil {
             statusLabel.stringValue = LT("Assistant", "assistant.chat.status.ready")
         }
         updateControls()
         updateAgentControls()
+    }
+
+    /// 区分「未配置服务」与「已配置但当前会话为空」，避免欢迎建议被设置引导覆盖。
+    func applyEmptyStateContent(hasProvider: Bool) {
+        if hasProvider {
+            emptyTitleLabel.stringValue = LT("Assistant", "assistant.chat.welcome.title")
+            emptyMessageLabel.stringValue = LT("Assistant", "assistant.chat.welcome.message")
+        } else {
+            emptyTitleLabel.stringValue = LT("Assistant", "assistant.empty.title")
+            emptyMessageLabel.stringValue = LT("Assistant", "assistant.empty.message")
+        }
+        emptySettingsButton.isHidden = hasProvider
+        emptySuggestionsStack.isHidden = !hasProvider
     }
 
     // MARK: 控件状态
@@ -38,7 +59,9 @@ extension AIAssistantWindowController {
             && pendingDeleteID == nil
             && currentConversationID != nil
             && !inputIsEmpty
+        stopButton.isHidden = !streaming
         stopButton.isEnabled = streaming
+        sendButton.alphaValue = sendButton.isEnabled ? 1 : 0.45
         newConversationButton.isEnabled = pendingDeleteID == nil
         deleteConversationButton.isEnabled = pendingDeleteID == nil
             && tableView.selectedRow >= 0
@@ -83,6 +106,7 @@ extension AIAssistantWindowController {
             }
             inputTextView.string = ""
             refreshPlaceholder()
+            updateTranscriptEmptyState(messageCount: 1)
         } catch {
             activeRequestID = nil
             loadConversations()
@@ -242,6 +266,10 @@ extension AIAssistantWindowController {
     }
 
     func themeDidChange() {
+        modelLabel.textColor = ThemeManager.accent
+        if activeRequestID == nil {
+            refreshProviderState()
+        }
         // 流式生成中不从磁盘重渲染，避免丢失未落盘的增量文本
         guard activeRequestID == nil else { return }
         if let id = currentConversationID {

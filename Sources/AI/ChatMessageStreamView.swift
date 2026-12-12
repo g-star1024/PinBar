@@ -143,7 +143,11 @@ final class ChatMessageStreamView: NSView {
         hint.alignment = .center
         hint.translatesAutoresizingMaskIntoConstraints = false
         stackView.addArrangedSubview(hint)
-        hint.widthAnchor.constraint(equalTo: stackView.widthAnchor, constant: -Spacing.xl * 2).isActive = true
+        let hintWidth = hint.widthAnchor.constraint(equalTo: stackView.widthAnchor,
+                                                     constant: -Spacing.xl * 2)
+        // 文档初始宽度为 0 时允许临时溢出，避免启动阶段的约束冲突。
+        hintWidth.priority = .defaultHigh
+        hintWidth.isActive = true
     }
 
     private func addBubble(message: AIMessage) {

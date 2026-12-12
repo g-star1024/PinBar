@@ -57,22 +57,26 @@ extension AIAssistantWindowController {
         agentMainView.translatesAutoresizingMaskIntoConstraints = false
         agentContainer.addSubview(agentMainView)
 
-        agentWorkdirTitleLabel.font = Typography.body(.bold)
-        agentWorkdirTitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        agentMainView.addSubview(agentWorkdirTitleLabel)
-
-        agentWorkdirPathLabel.font = .systemFont(ofSize: Typography.caption)
-        agentWorkdirPathLabel.textColor = .secondaryLabelColor
+        agentWorkdirPathLabel.font = .systemFont(ofSize: Typography.caption, weight: .medium)
+        agentWorkdirPathLabel.textColor = .labelColor
         agentWorkdirPathLabel.lineBreakMode = .byTruncatingMiddle
         agentWorkdirPathLabel.translatesAutoresizingMaskIntoConstraints = false
-        agentMainView.addSubview(agentWorkdirPathLabel)
 
-        agentChooseDirButton.bezelStyle = .rounded
-        agentChooseDirButton.controlSize = .small
+        agentChooseDirButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
         agentChooseDirButton.target = self
         agentChooseDirButton.action = #selector(agentChooseDirectoryClicked)
         agentChooseDirButton.translatesAutoresizingMaskIntoConstraints = false
-        agentMainView.addSubview(agentChooseDirButton)
+        agentChooseDirButton.heightAnchor.constraint(equalToConstant: 26).isActive = true
+
+        agentWorkdirTitleLabel.font = .systemFont(ofSize: Typography.caption, weight: .medium)
+        agentWorkdirTitleLabel.textColor = .tertiaryLabelColor
+        agentWorkdirCard.translatesAutoresizingMaskIntoConstraints = false
+        agentMainView.addSubview(agentWorkdirCard)
+        agentWorkdirCard.addSubview(agentWorkdirTitleLabel)
+        agentWorkdirCard.addSubview(agentWorkdirPathLabel)
+        agentWorkdirCard.addSubview(agentChooseDirButton)
+        agentWorkdirTitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        agentWorkdirPathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         agentTimelineScroll.translatesAutoresizingMaskIntoConstraints = false
         agentTimelineScroll.drawsBackground = false
@@ -81,19 +85,31 @@ extension AIAssistantWindowController {
         agentTimelineScroll.borderType = .noBorder
         agentMainView.addSubview(agentTimelineScroll)
 
+        // 时间线使用翻转文档 + 纵向卡片栈；空态仍复用同一个 NSTextView 展示说明。
+        let document = AgentTimelineDocumentView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        agentTimelineScroll.documentView = document
+        agentTimelineStack.orientation = .vertical
+        agentTimelineStack.alignment = .leading
+        agentTimelineStack.spacing = 10
+        agentTimelineStack.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(agentTimelineStack)
+        NSLayoutConstraint.activate([
+            agentTimelineStack.topAnchor.constraint(equalTo: document.topAnchor, constant: 10),
+            agentTimelineStack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 16),
+            agentTimelineStack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -16),
+            agentTimelineStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -10),
+            document.widthAnchor.constraint(equalTo: agentTimelineScroll.widthAnchor)
+        ])
         agentTimelineView.isEditable = false
         agentTimelineView.isSelectable = true
         agentTimelineView.drawsBackground = false
-        agentTimelineView.textContainerInset = NSSize(width: 0, height: Spacing.m)
+        agentTimelineView.textContainerInset = NSSize(width: 4, height: 12)
         agentTimelineView.font = .systemFont(ofSize: Typography.body)
         agentTimelineView.string = LT("Assistant", "assistant.agent.timeline.empty")
-        agentTimelineView.minSize = .zero
-        agentTimelineView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        agentTimelineView.isVerticallyResizable = true
-        agentTimelineView.isHorizontallyResizable = false
-        agentTimelineView.autoresizingMask = [.width]
-        agentTimelineView.textContainer?.widthTracksTextView = true
-        agentTimelineScroll.documentView = agentTimelineView
+        agentTimelineView.translatesAutoresizingMaskIntoConstraints = false
+        agentTimelineStack.addArrangedSubview(agentTimelineView)
+        agentTimelineView.widthAnchor.constraint(equalTo: agentTimelineStack.widthAnchor).isActive = true
 
         // 审批容器：无请求时高度为 0（时间线直接贴近输入框）；
         // AgentApprovalCoordinator 会把审批视图钉在容器四边，容器随之撑开、时间线压缩。
@@ -103,8 +119,11 @@ extension AIAssistantWindowController {
         agentInputCard.wantsLayer = true
         agentInputCard.layer?.cornerRadius = Radius.card
         agentInputCard.layer?.cornerCurve = .continuous
-        agentInputCard.dynamicBackgroundColor = .controlBackgroundColor
-        agentInputCard.dynamicBorderColor = .separatorColor
+        agentInputCard.dynamicBackgroundColor = .textBackgroundColor
+        agentInputCard.dynamicBorderColor = nil
+        agentInputCard.layer?.shadowOpacity = 0.08
+        agentInputCard.layer?.shadowRadius = 8
+        agentInputCard.layer?.shadowOffset = CGSize(width: 0, height: -2)
         agentInputCard.translatesAutoresizingMaskIntoConstraints = false
         agentMainView.addSubview(agentInputCard)
 
@@ -138,13 +157,22 @@ extension AIAssistantWindowController {
         agentInputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
         agentInputCard.addSubview(agentInputPlaceholderLabel)
 
-        agentSendButton.bezelStyle = .rounded
+        agentSendButton.bezelStyle = .inline
+        agentSendButton.isBordered = false
+        agentSendButton.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .bold))
+        agentSendButton.imagePosition = .imageOnly
+        agentSendButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.body, weight: .bold))
+        agentSendButton.layer?.cornerRadius = 15
+        agentSendButton.toolTip = LT("Assistant", "assistant.agent.send")
         agentSendButton.target = self
         agentSendButton.action = #selector(agentSendClicked)
         agentSendButton.translatesAutoresizingMaskIntoConstraints = false
         agentInputCard.addSubview(agentSendButton)
 
-        agentStopButton.bezelStyle = .rounded
+        agentStopButton.bezelStyle = .inline
+        agentStopButton.isBordered = false
+        agentStopButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
         agentStopButton.target = self
         agentStopButton.action = #selector(agentStopClicked)
         agentStopButton.isEnabled = false
@@ -157,17 +185,19 @@ extension AIAssistantWindowController {
             agentMainView.trailingAnchor.constraint(equalTo: agentContainer.trailingAnchor),
             agentMainView.bottomAnchor.constraint(equalTo: agentContainer.bottomAnchor),
 
-            agentWorkdirTitleLabel.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor, constant: Spacing.l),
-            agentWorkdirTitleLabel.centerYAnchor.constraint(equalTo: agentMainView.topAnchor, constant: Spacing.l + 10),
+            agentWorkdirCard.topAnchor.constraint(equalTo: agentMainView.topAnchor, constant: 12),
+            agentWorkdirCard.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor, constant: Spacing.l),
+            agentWorkdirCard.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor, constant: -Spacing.l),
+            agentWorkdirCard.heightAnchor.constraint(equalToConstant: 44),
+            agentWorkdirTitleLabel.leadingAnchor.constraint(equalTo: agentWorkdirCard.leadingAnchor, constant: 13),
+            agentWorkdirTitleLabel.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
+            agentChooseDirButton.trailingAnchor.constraint(equalTo: agentWorkdirCard.trailingAnchor, constant: -10),
+            agentChooseDirButton.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
+            agentWorkdirPathLabel.leadingAnchor.constraint(equalTo: agentWorkdirTitleLabel.trailingAnchor, constant: 10),
+            agentWorkdirPathLabel.trailingAnchor.constraint(lessThanOrEqualTo: agentChooseDirButton.leadingAnchor, constant: -10),
+            agentWorkdirPathLabel.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
 
-            agentChooseDirButton.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor, constant: -Spacing.l),
-            agentChooseDirButton.centerYAnchor.constraint(equalTo: agentWorkdirTitleLabel.centerYAnchor),
-
-            agentWorkdirPathLabel.leadingAnchor.constraint(greaterThanOrEqualTo: agentWorkdirTitleLabel.trailingAnchor, constant: Spacing.m),
-            agentWorkdirPathLabel.trailingAnchor.constraint(lessThanOrEqualTo: agentChooseDirButton.leadingAnchor, constant: -Spacing.m),
-            agentWorkdirPathLabel.centerYAnchor.constraint(equalTo: agentWorkdirTitleLabel.centerYAnchor),
-
-            agentTimelineScroll.topAnchor.constraint(equalTo: agentWorkdirTitleLabel.bottomAnchor, constant: Spacing.m),
+            agentTimelineScroll.topAnchor.constraint(equalTo: agentWorkdirCard.bottomAnchor, constant: 4),
             agentTimelineScroll.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor),
             agentTimelineScroll.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor),
             agentTimelineScroll.bottomAnchor.constraint(equalTo: agentApprovalContainer.topAnchor),
@@ -192,8 +222,8 @@ extension AIAssistantWindowController {
 
             agentSendButton.trailingAnchor.constraint(equalTo: agentInputCard.trailingAnchor, constant: -Spacing.m),
             agentSendButton.bottomAnchor.constraint(equalTo: agentInputCard.bottomAnchor, constant: -Spacing.s + 2),
-            agentSendButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 72),
-            agentSendButton.heightAnchor.constraint(equalToConstant: 26),
+            agentSendButton.widthAnchor.constraint(equalToConstant: 30),
+            agentSendButton.heightAnchor.constraint(equalToConstant: 30),
 
             agentStopButton.trailingAnchor.constraint(equalTo: agentSendButton.leadingAnchor, constant: -Spacing.s),
             agentStopButton.centerYAnchor.constraint(equalTo: agentSendButton.centerYAnchor),
@@ -203,4 +233,9 @@ extension AIAssistantWindowController {
 
         updateAgentControls()
     }
+}
+
+/// 翻转时间线文档，使卡片从顶部开始排列。
+private final class AgentTimelineDocumentView: NSView {
+    override var isFlipped: Bool { true }
 }

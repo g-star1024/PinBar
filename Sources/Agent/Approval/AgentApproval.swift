@@ -89,6 +89,11 @@ final class AgentApprovalView: NSView {
 
     private func setup() {
         wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+        layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.08).cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.22).cgColor
         stackView.orientation = .vertical
         stackView.alignment = .leading
         stackView.spacing = 8
@@ -214,16 +219,14 @@ final class AgentApprovalView: NSView {
         let rejectButton = NSButton(title: LT("Agent", "approval.reject"),
                                     target: nil,
                                     action: nil)
-        rejectButton.bezelStyle = .rounded
-        rejectButton.controlSize = .regular
+        rejectButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
         rejectButton.target = self
         rejectButton.action = #selector(rejectClicked(_:))
 
         let approveButton = NSButton(title: LT("Agent", "approval.approve"),
                                      target: nil,
                                      action: nil)
-        approveButton.bezelStyle = .rounded
-        approveButton.controlSize = .regular
+        approveButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.caption, weight: .semibold))
         approveButton.keyEquivalent = "\r"
         approveButton.target = self
         approveButton.action = #selector(approveClicked(_:))

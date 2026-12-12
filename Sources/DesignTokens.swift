@@ -28,8 +28,14 @@ enum Motion {
 }
 
 enum Radius {
-    /// 卡片/设置分组/大型浮层
+    /// 卡片/大型浮层
     static let card: CGFloat = 14
+    /// 设置中心分组卡片（预览 v2 规范：12pt）
+    static let settingsCard: CGFloat = 12
+    /// 设置列表数据行
+    static let settingsRow: CGFloat = 10
+    /// 设置按钮（非胶囊）
+    static let settingsButton: CGFloat = 7
     /// 小控件（单元格、工具栏控件）——统一此前裸写的 5/6
     static let control: CGFloat = 6
     /// Toast/轻量弹层

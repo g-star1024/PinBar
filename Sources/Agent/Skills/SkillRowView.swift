@@ -5,52 +5,62 @@ import Cocoa
 final class SkillRowView: NSTableCellView {
     static let reuseID = NSUserInterfaceItemIdentifier("SkillRowView")
 
-    private let sourceBadge = NSTextField(labelWithString: "")
+    private let rowBackground = SettingsRowBackground()
+    private let iconView = SettingsGradientIcon(size: 28, cornerRadius: 8)
+    private let sourceBadge = SettingsBadge(text: "")
     private let nameLabel = NSTextField(labelWithString: "")
     private let descriptionLabel = NSTextField(labelWithString: "")
     private let toggle = NSSwitch()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        identifier = Self.reuseID
 
-        sourceBadge.font = .systemFont(ofSize: Typography.mini, weight: .medium)
-        sourceBadge.alignment = .center
-        sourceBadge.wantsLayer = true
-        sourceBadge.layer?.cornerRadius = Radius.control
-        sourceBadge.layer?.cornerCurve = .continuous
-        sourceBadge.translatesAutoresizingMaskIntoConstraints = false
-
-        nameLabel.font = Typography.emphasized(.bold)
+        nameLabel.font = Typography.body(.semibold)
         nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        descriptionLabel.font = .systemFont(ofSize: Typography.caption)
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        descriptionLabel.font = Typography.caption()
         descriptionLabel.textColor = .secondaryLabelColor
         descriptionLabel.lineBreakMode = .byTruncatingTail
-        descriptionLabel.translatesAutoresizingMaskIntoConstraints = false
+        descriptionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         toggle.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(sourceBadge)
-        addSubview(nameLabel)
-        addSubview(descriptionLabel)
+        toggle.controlSize = .small
+
+        let titleRow = NSStackView(views: [nameLabel, sourceBadge])
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .centerY
+        titleRow.spacing = 6
+        titleRow.translatesAutoresizingMaskIntoConstraints = false
+        let textStack = NSStackView(views: [titleRow, descriptionLabel])
+        textStack.orientation = .vertical
+        textStack.alignment = .leading
+        textStack.spacing = 3
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+
+        rowBackground.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rowBackground)
+        addSubview(iconView)
+        addSubview(textStack)
         addSubview(toggle)
 
         NSLayoutConstraint.activate([
-            sourceBadge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.s),
-            sourceBadge.centerYAnchor.constraint(equalTo: centerYAnchor),
-            sourceBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: 34),
-            sourceBadge.heightAnchor.constraint(equalToConstant: 18),
+            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            rowBackground.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            rowBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
-            nameLabel.leadingAnchor.constraint(equalTo: sourceBadge.trailingAnchor, constant: Spacing.s),
-            nameLabel.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.s),
-            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -Spacing.s),
+            iconView.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 9),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 9),
+            textStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -8),
+            titleRow.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            titleRow.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            descriptionLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            descriptionLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
 
-            descriptionLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
-            descriptionLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2),
-            descriptionLabel.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor),
-            descriptionLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.s),
-
-            toggle.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.s),
+            toggle.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -9),
             toggle.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
@@ -61,23 +71,39 @@ final class SkillRowView: NSTableCellView {
 
     func configure(skill: Skill,
                    row: Int,
+                   selected: Bool,
                    target: AnyObject,
                    action: Selector) {
         identifier = Self.reuseID
-        if skill.isBundled {
-            sourceBadge.stringValue = L("skills.source.bundled")
-            sourceBadge.textColor = .white
-            sourceBadge.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-        } else {
-            sourceBadge.stringValue = L("skills.source.user")
-            sourceBadge.textColor = .secondaryLabelColor
-            sourceBadge.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        }
+        sourceBadge.stringValue = skill.isBundled
+            ? L("skills.source.bundled") : L("skills.source.user")
+        sourceBadge.apply(tone: skill.isBundled ? .neutral : .accent)
         nameLabel.stringValue = skill.name
         descriptionLabel.stringValue = skill.description
+        iconView.configure(title: skill.name, key: skill.id,
+                           symbol: Self.symbol(for: skill.name))
+        rowBackground.isRowSelected = selected
         toggle.tag = row
         toggle.state = skill.isEnabled ? .on : .off
         toggle.target = target
         toggle.action = action
+    }
+
+    func setRowSelected(_ selected: Bool) {
+        rowBackground.isRowSelected = selected
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        rowBackground.isRowSelected = false
+    }
+
+    private static func symbol(for name: String) -> String {
+        let lower = name.lowercased()
+        if lower.contains("pdf") { return "doc.richtext" }
+        if lower.contains("xlsx") || lower.contains("sheet") { return "tablecells" }
+        if lower.contains("pptx") || lower.contains("slide") { return "rectangle.on.rectangle" }
+        if lower.contains("docx") || lower.contains("doc") { return "doc.text" }
+        return "sparkles"
     }
 }

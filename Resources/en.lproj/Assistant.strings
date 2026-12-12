@@ -36,6 +36,8 @@
 "assistant.chat.role.user" = "You";
 "assistant.chat.role.assistant" = "AI";
 "assistant.chat.transcript_empty" = "Send your first message to start chatting with AI.";
+"assistant.chat.welcome.title" = "How can I help you?";
+"assistant.chat.welcome.message" = "Start with a suggestion, or type your question below.";
 "assistant.chat.input_placeholder" = "Type a message. Enter to send, Shift+Enter for a new line";
 "assistant.chat.send" = "Send";
 "assistant.chat.stop" = "Stop";

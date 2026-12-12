@@ -7,8 +7,7 @@ extension AIAssistantWindowController {
     func handleAgentEvent(_ event: AgentTimelineEvent) {
         switch event {
         case .roundStarted(let round):
-            appendAgentLine(LT("Assistant", "assistant.agent.round", round),
-                            color: .secondaryLabelColor, bold: true, spacingBefore: 12)
+            beginAgentRound(round)
         case .assistantText(let delta):
             appendAgentText(delta)
         case .toolRequested(let call):
@@ -31,7 +30,6 @@ extension AIAssistantWindowController {
             appendAgentLine(LT("Assistant", "assistant.agent.tool_rejected", name),
                             color: .systemOrange)
         case .finished:
-            // 正文已在流式阶段增量展示，完成事件不重复追加。
             agentRun = nil
             clearAgentApprovalContainer()
             appendAgentLine(LT("Assistant", "assistant.agent.status.done"),
@@ -53,7 +51,15 @@ extension AIAssistantWindowController {
     }
 
     func clearAgentTimeline() {
-        agentTimelineView.textStorage?.setAttributedString(NSAttributedString(string: ""))
+        agentRoundCount = 0
+        agentCurrentRoundCard = nil
+        agentCurrentRoundQueryLabel = nil
+        agentTimelineView.isHidden = false
+        agentTimelineView.string = ""
+        for view in agentTimelineStack.arrangedSubviews where view !== agentTimelineView {
+            agentTimelineStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
     }
 
     func clearAgentApprovalContainer() {
@@ -62,38 +68,123 @@ extension AIAssistantWindowController {
         }
     }
 
+    private func beginAgentRound(_ round: Int) {
+        agentRoundCount = max(agentRoundCount, round)
+        agentTimelineView.isHidden = true
+        let card = SettingsCard()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        let badge = SettingsBadge(text: LT("Assistant", "assistant.agent.round", round))
+        let query = NSTextField(labelWithString: agentUserTaskText)
+        query.font = Typography.caption(.medium)
+        query.textColor = .labelColor
+        query.lineBreakMode = .byTruncatingTail
+        query.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let header = NSStackView(views: [badge, query])
+        header.orientation = .horizontal
+        header.spacing = 8
+        header.alignment = .centerY
+        header.translatesAutoresizingMaskIntoConstraints = false
+        let content = NSStackView(views: [header])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 7
+        content.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(content)
+        agentTimelineStack.addArrangedSubview(card)
+        card.widthAnchor.constraint(equalTo: agentTimelineStack.widthAnchor).isActive = true
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
+            header.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: content.trailingAnchor)
+        ])
+        agentCurrentRoundCard = card
+        agentCurrentRoundQueryLabel = query
+        scrollAgentTimelineToBottom()
+    }
+
     func appendAgentLine(_ text: String,
                          color: NSColor = .labelColor,
                          bold: Bool = false,
                          spacingBefore: CGFloat = 0) {
-        guard let storage = agentTimelineView.textStorage, !text.isEmpty else { return }
-        let style = NSMutableParagraphStyle()
-        style.paragraphSpacingBefore = spacingBefore
-        style.paragraphSpacing = 4
-        storage.append(NSAttributedString(
-            string: text + "\n",
-            attributes: [.font: bold ? NSFont.boldSystemFont(ofSize: Typography.body) : NSFont.systemFont(ofSize: Typography.body),
-                         .foregroundColor: color,
-                         .paragraphStyle: style]
-        ))
+        guard !text.isEmpty else { return }
+        if agentCurrentRoundCard == nil {
+            beginAgentRound(max(1, agentRoundCount + 1))
+        }
+        guard let card = agentCurrentRoundCard,
+              let content = card.subviews.compactMap({ $0 as? NSStackView }).first else { return }
+
+        let isTool = text.hasPrefix(LT("Assistant", "assistant.agent.tool_requested", "", ""))
+            || text.contains(LT("Assistant", "assistant.agent.tool_finished", "", ""))
+        let row = DynamicColorView()
+        row.wantsLayer = true
+        row.layer?.cornerRadius = 8
+        row.layer?.cornerCurve = .continuous
+        row.dynamicBackgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.045)
+        row.translatesAutoresizingMaskIntoConstraints = false
+
+        let dot = SettingsStatusDot(state: color == .systemRed ? .warning :
+                (color == .systemGreen ? .connected : .disabled))
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = bold
+            ? .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold)
+            : .systemFont(ofSize: Typography.caption)
+        label.textColor = color == .labelColor ? .labelColor : color
+        label.isSelectable = true
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(dot)
+        row.addSubview(label)
+        content.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        NSLayoutConstraint.activate([
+            dot.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 10),
+            dot.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 8),
+            label.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -10),
+            label.topAnchor.constraint(equalTo: row.topAnchor, constant: 7),
+            label.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -7)
+        ])
+        dot.isHidden = !isTool && !bold
         scrollAgentTimelineToBottom()
     }
 
-    /// 流式正文增量：不加换行，跟随上一次输出续写。
+    /// 流式正文增量：追加到当前轮次的正文标签，不重建整个时间线。
     func appendAgentText(_ text: String) {
-        guard let storage = agentTimelineView.textStorage, !text.isEmpty else { return }
-        storage.append(NSAttributedString(
-            string: text,
-            attributes: [.font: NSFont.systemFont(ofSize: Typography.emphasized),
-                         .foregroundColor: NSColor.labelColor]
-        ))
+        guard !text.isEmpty else { return }
+        if agentCurrentRoundCard == nil { beginAgentRound(1) }
+        guard let card = agentCurrentRoundCard,
+              let content = card.subviews.compactMap({ $0 as? NSStackView }).first else { return }
+        if let label = content.arrangedSubviews.compactMap({ $0 as? NSTextField }).last(where: {
+            $0.tag == 901
+        }) {
+            label.stringValue += text
+        } else {
+            let label = NSTextField(wrappingLabelWithString: text)
+            label.tag = 901
+            label.font = .systemFont(ofSize: Typography.emphasized)
+            label.textColor = .labelColor
+            label.isSelectable = true
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            content.addArrangedSubview(label)
+            label.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        }
         scrollAgentTimelineToBottom()
     }
 
     func scrollAgentTimelineToBottom() {
-        let length = (agentTimelineView.string as NSString).length
-        guard length > 0 else { return }
-        agentTimelineView.scrollRangeToVisible(NSRange(location: length, length: 0))
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let scroll = self.agentTimelineScroll
+            scroll.documentView?.layoutSubtreeIfNeeded()
+            let documentHeight = scroll.documentView?.bounds.height ?? 0
+            let contentHeight = scroll.contentView.bounds.height
+            let point = NSPoint(x: 0, y: max(0, documentHeight - contentHeight))
+            scroll.contentView.scroll(to: point)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
     }
 
     /// 工具参数的紧凑预览：字符串值截断到 60 字符，非字符串按调试形式展示。

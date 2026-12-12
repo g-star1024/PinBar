@@ -268,10 +268,10 @@ final class UISnapshotTests: XCTestCase {
         controller.close()
     }
 
-    private func firstSegmentedControl(in view: NSView) -> NSSegmentedControl? {
-        if let segment = view as? NSSegmentedControl { return segment }
+    private func firstTabSelector(in view: NSView) -> SettingsSegmentedControl? {
+        if let segment = view as? SettingsSegmentedControl { return segment }
         for subview in view.subviews {
-            if let found = firstSegmentedControl(in: subview) { return found }
+            if let found = firstTabSelector(in: subview) { return found }
         }
         return nil
     }
@@ -287,16 +287,12 @@ final class UISnapshotTests: XCTestCase {
         guard let assistantContent = assistantWindow.contentView else {
             return XCTFail("助手窗口无内容视图")
         }
-        guard let tabBar = firstSegmentedControl(in: assistantContent) else {
-            return XCTFail("助手窗口未找到 tab 分段控件")
+        guard let tabBar = firstTabSelector(in: assistantContent) else {
+            return XCTFail("助手窗口未找到 tab 滑块控件")
         }
-        XCTAssertEqual(tabBar.segmentCount, 2, "助手窗口应有对话/Agent 两个 tab")
         let snapshotNames = ["assistant-chat", "assistant-agent"]
-        for index in 0..<tabBar.segmentCount {
-            tabBar.selectedSegment = index
-            if let action = tabBar.action {
-                NSApp.sendAction(action, to: tabBar.target, from: tabBar)
-            }
+        for index in 0..<snapshotNames.count {
+            tabBar.select(index: index, notify: true)
             assistantContent.layoutSubtreeIfNeeded()
             XCTAssertFalse(assistantContent.hasAmbiguousLayout,
                            "助手 tab \(index) 存在歧义布局")

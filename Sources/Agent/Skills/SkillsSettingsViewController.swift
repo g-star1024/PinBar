@@ -30,6 +30,7 @@ final class SkillsSettingsViewController: NSViewController {
     private let detailTitleLabel = NSTextField(labelWithString: L("skills.detail.empty.title"))
     private let detailMetaLabel = NSTextField(labelWithString: "")
     private let noteLabel = NSTextField(wrappingLabelWithString: L("skills.detail.untrusted_note"))
+    private let detailCodeBox = DynamicColorView()
     private let detailTextView = NSTextView()
     private let deleteButton = NSButton(title: L("skills.delete"), target: nil, action: nil)
 
@@ -88,8 +89,18 @@ final class SkillsSettingsViewController: NSViewController {
         view.addSubview(invalidLabel)
 
         let listScroll = makeTableScrollView()
-        view.addSubview(listScroll)
-        activateTableConstraints(listScroll)
+        let listCard = SettingsCard(insets: NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6))
+        listCard.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(listCard)
+        listScroll.translatesAutoresizingMaskIntoConstraints = false
+        listCard.addSubview(listScroll)
+        NSLayoutConstraint.activate([
+            listScroll.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 6),
+            listScroll.leadingAnchor.constraint(equalTo: listCard.leadingAnchor, constant: 6),
+            listScroll.trailingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: -6),
+            listScroll.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -6)
+        ])
+        activateTableConstraints(listScroll, listCard: listCard)
 
         emptyLabel.font = .systemFont(ofSize: Typography.emphasized)
         emptyLabel.textColor = .secondaryLabelColor
@@ -118,6 +129,13 @@ final class SkillsSettingsViewController: NSViewController {
         noteLabel.translatesAutoresizingMaskIntoConstraints = false
         noteLabel.isHidden = true
         detailCard.addSubview(noteLabel)
+
+        detailCodeBox.wantsLayer = true
+        detailCodeBox.layer?.cornerRadius = Radius.settingsRow
+        detailCodeBox.layer?.cornerCurve = .continuous
+        detailCodeBox.dynamicBackgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.045)
+        detailCodeBox.translatesAutoresizingMaskIntoConstraints = false
+        detailCard.addSubview(detailCodeBox)
 
         let detailScroll = NSScrollView()
         detailScroll.translatesAutoresizingMaskIntoConstraints = false
@@ -162,12 +180,15 @@ final class SkillsSettingsViewController: NSViewController {
             noteLabel.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
             noteLabel.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor,
                                            constant: Spacing.xs),
-            detailScroll.leadingAnchor.constraint(equalTo: detailCard.leadingAnchor, constant: inset.left),
-            detailScroll.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
-            detailScroll.topAnchor.constraint(equalTo: noteLabel.bottomAnchor,
-                                              constant: Spacing.s),
-            detailScroll.bottomAnchor.constraint(equalTo: deleteButton.topAnchor,
-                                                  constant: -Spacing.m),
+            detailCodeBox.leadingAnchor.constraint(equalTo: detailCard.leadingAnchor, constant: inset.left),
+            detailCodeBox.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
+            detailCodeBox.topAnchor.constraint(equalTo: noteLabel.bottomAnchor, constant: Spacing.s),
+            detailCodeBox.bottomAnchor.constraint(equalTo: deleteButton.topAnchor, constant: -Spacing.m),
+
+            detailScroll.leadingAnchor.constraint(equalTo: detailCodeBox.leadingAnchor, constant: Spacing.m),
+            detailScroll.trailingAnchor.constraint(equalTo: detailCodeBox.trailingAnchor, constant: -Spacing.m),
+            detailScroll.topAnchor.constraint(equalTo: detailCodeBox.topAnchor, constant: Spacing.m),
+            detailScroll.bottomAnchor.constraint(equalTo: detailCodeBox.bottomAnchor, constant: -Spacing.m),
             deleteButton.trailingAnchor.constraint(equalTo: detailCard.trailingAnchor, constant: -inset.right),
             deleteButton.bottomAnchor.constraint(equalTo: detailCard.bottomAnchor, constant: -inset.bottom)
         ])

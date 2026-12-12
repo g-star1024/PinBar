@@ -39,6 +39,7 @@ final class MCPSettingsViewController: NSViewController,
     private let addButton = NSButton(title: "", target: nil, action: nil)
     private let deleteButton = NSButton(title: "", target: nil, action: nil)
     private let listEmptyLabel = NSTextField(wrappingLabelWithString: "")
+    private var listHeightConstraint: NSLayoutConstraint?
 
     private let formTitleLabel = NSTextField(labelWithString: "")
     private let nameField = NSTextField()
@@ -100,9 +101,11 @@ final class MCPSettingsViewController: NSViewController,
                                 subtitle: LT("MCP", "mcp.subtitle"))
 
         // 服务器列表（顶部横排占满宽度）
-        tableView.style = .inset
+        tableView.style = .plain
+        tableView.selectionHighlightStyle = .none
         tableView.headerView = nil
-        tableView.rowHeight = 48
+        tableView.rowHeight = 62
+        tableView.intercellSpacing = NSSize(width: 0, height: 4)
         tableView.allowsEmptySelection = true
         tableView.backgroundColor = .clear
         tableView.dataSource = self
@@ -218,6 +221,7 @@ final class MCPSettingsViewController: NSViewController,
 
         let margin: CGFloat = 20
         let cardInset = formCard.insets
+        listHeightConstraint = listCard.heightAnchor.constraint(equalToConstant: 196)
         NSLayoutConstraint.activate([
             pageScroll.topAnchor.constraint(equalTo: view.topAnchor),
             pageScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -237,7 +241,7 @@ final class MCPSettingsViewController: NSViewController,
             pageHeader.trailingAnchor.constraint(equalTo: contentStack.trailingAnchor),
 
             listCard.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
-            listCard.heightAnchor.constraint(equalToConstant: 132),
+            listHeightConstraint!,
             listScroll.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 6),
             listScroll.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -6),
             listScroll.leadingAnchor.constraint(equalTo: listCard.leadingAnchor, constant: 6),
@@ -373,71 +377,22 @@ final class MCPSettingsViewController: NSViewController,
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row >= 0, row < servers.count else { return nil }
+        let identifier = MCPServerRowView.reuseID
+        let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? MCPServerRowView)
+            ?? MCPServerRowView(frame: .zero)
         let server = servers[row]
-
-        let cell = NSTableCellView()
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-
-        let nameLabel = NSTextField(labelWithString: server.name)
-        nameLabel.font = Typography.emphasized()
-        nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let transportText = server.transport == .stdio
-            ? LT("MCP", "mcp.transport.stdio_short")
-            : LT("MCP", "mcp.transport.http_short")
-        let statusText: String
-        if !server.enabled {
-            statusText = LT("MCP", "mcp.status.disabled")
-        } else if manager.isConnected(id: server.id) {
-            statusText = LT("MCP", "mcp.status.connected")
-        } else {
-            statusText = LT("MCP", "mcp.status.disconnected")
-        }
-        let detailLabel = NSTextField(labelWithString: transportText + " · " + statusText)
-        detailLabel.font = Typography.caption()
-        detailLabel.textColor = server.enabled && manager.isConnected(id: server.id)
-            ? .systemGreen
-            : .secondaryLabelColor
-        detailLabel.lineBreakMode = .byTruncatingTail
-        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        // 右侧连接状态色点：绿=已连接、橙=断开、灰=停用
-        let statusDot = NSView()
-        statusDot.wantsLayer = true
-        statusDot.layer?.cornerRadius = 4
-        let dotColor: NSColor
-        if !server.enabled {
-            dotColor = .systemGray
-        } else if manager.isConnected(id: server.id) {
-            dotColor = .systemGreen
-        } else {
-            dotColor = .systemOrange
-        }
-        statusDot.layer?.backgroundColor = dotColor.resolvedCGColor(for: NSApp.effectiveAppearance)
-        statusDot.translatesAutoresizingMaskIntoConstraints = false
-
-        stack.addArrangedSubview(nameLabel)
-        stack.addArrangedSubview(detailLabel)
-        cell.addSubview(stack)
-        cell.addSubview(statusDot)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Spacing.xs),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: statusDot.leadingAnchor, constant: -Spacing.s),
-            stack.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            statusDot.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Spacing.m),
-            statusDot.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            statusDot.widthAnchor.constraint(equalToConstant: 8),
-            statusDot.heightAnchor.constraint(equalToConstant: 8)
-        ])
+        let connected = manager.isConnected(id: server.id)
+        cell.configure(server: server,
+                       row: row,
+                       connected: connected,
+                       selected: tableView.selectedRow == row,
+                       target: self,
+                       toggleAction: #selector(serverSwitchChanged(_:)))
         return cell
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
+        updateVisibleRowSelection()
         guard !isUpdatingSelection else { return }
         let row = tableView.selectedRow
         guard row >= 0, row < servers.count else {
@@ -450,6 +405,46 @@ final class MCPSettingsViewController: NSViewController,
         updateControls()
     }
 
+    private func updateVisibleRowSelection() {
+        for row in 0..<servers.count {
+            (tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? MCPServerRowView)?
+                .setRowSelected(row == tableView.selectedRow)
+        }
+    }
+
+    /// 行内开关：直接启用并连接，或停用并断开；失败后恢复配置列表中的状态。
+    @objc private func serverSwitchChanged(_ sender: NSSwitch) {
+        guard !isBusy, servers.indices.contains(sender.tag) else { return }
+        let server = servers[sender.tag]
+        let enabled = sender.state == .on
+        setBusy(true)
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            do {
+                if enabled {
+                    try self.manager.enable(id: server.id)
+                    let tools = try? self.manager.refreshTools(id: server.id)
+                    if let tools {
+                        DispatchQueue.main.async { self.toolsByServerID[server.id] = tools }
+                    }
+                } else {
+                    try self.manager.disable(id: server.id)
+                }
+                DispatchQueue.main.async {
+                    if !enabled { self.toolsByServerID.removeValue(forKey: server.id) }
+                    self.onConfigChanged?()
+                    self.refreshServers(selecting: self.selectedServerID ?? server.id)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.setStatus(self.localizedMessage(for: error), kind: .error)
+                    self.refreshServers(selecting: server.id)
+                }
+            }
+            DispatchQueue.main.async { self.setBusy(false) }
+        }
+    }
+
     // MARK: - 数据加载
 
     /// 后台从 MCPManager 读取配置快照，回主线程刷新列表。
@@ -459,6 +454,7 @@ final class MCPSettingsViewController: NSViewController,
             let loaded = (try? self.manager.loadServers()) ?? []
             DispatchQueue.main.async {
                 self.servers = loaded
+                self.listHeightConstraint?.constant = min(196, max(82, CGFloat(loaded.count) * 66 + 12))
                 self.isUpdatingSelection = true
                 self.tableView.reloadData()
                 if let id = selecting ?? self.selectedServerID,
@@ -794,6 +790,114 @@ final class MCPSettingsViewController: NSViewController,
     /// 其余用调试描述兜底（不包含服务器响应正文）。
     private func localizedMessage(for error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+    }
+}
+
+/// MCP 服务行：渐变首字符 + 名称/传输徽章 + 命令或 URL 副行 + 状态点/开关。
+private final class MCPServerRowView: NSTableCellView {
+    static let reuseID = NSUserInterfaceItemIdentifier("MCPServerRowView")
+
+    private let rowBackground = SettingsRowBackground()
+    private let iconView = SettingsGradientIcon(size: 34)
+    private let nameLabel = NSTextField(labelWithString: "")
+    private let transportBadge = SettingsBadge(text: "")
+    private let detailLabel = NSTextField(labelWithString: "")
+    private let statusDot = SettingsStatusDot(state: .disabled)
+    private let toggle = NSSwitch()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        identifier = Self.reuseID
+
+        nameLabel.font = Typography.emphasized(.semibold)
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detailLabel.font = Typography.caption()
+        detailLabel.textColor = .secondaryLabelColor
+        detailLabel.lineBreakMode = .byTruncatingTail
+        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        toggle.translatesAutoresizingMaskIntoConstraints = false
+        toggle.controlSize = .small
+
+        let titleRow = NSStackView(views: [nameLabel, transportBadge])
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .centerY
+        titleRow.spacing = 7
+        titleRow.translatesAutoresizingMaskIntoConstraints = false
+        let textStack = NSStackView(views: [titleRow, detailLabel])
+        textStack.orientation = .vertical
+        textStack.alignment = .leading
+        textStack.spacing = 3
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+
+        rowBackground.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rowBackground)
+        addSubview(iconView)
+        addSubview(textStack)
+        addSubview(statusDot)
+        addSubview(toggle)
+
+        NSLayoutConstraint.activate([
+            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            rowBackground.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            rowBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+
+            iconView.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 10),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
+            textStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: statusDot.leadingAnchor, constant: -8),
+            titleRow.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            titleRow.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            detailLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            detailLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+
+            toggle.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -10),
+            toggle.centerYAnchor.constraint(equalTo: centerYAnchor),
+            statusDot.trailingAnchor.constraint(equalTo: toggle.leadingAnchor, constant: -10),
+            statusDot.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(server: MCPServerConfig,
+                   row: Int,
+                   connected: Bool,
+                   selected: Bool,
+                   target: AnyObject,
+                   toggleAction: Selector) {
+        nameLabel.stringValue = server.name
+        transportBadge.stringValue = server.transport == .stdio
+            ? LT("MCP", "mcp.transport.stdio_short")
+            : LT("MCP", "mcp.transport.http_short")
+        transportBadge.apply(tone: server.transport == .stdio ? .accent : .neutral)
+        let subtitle = server.transport == .stdio
+            ? ([server.command] + server.arguments).joined(separator: " ")
+            : server.url
+        detailLabel.stringValue = subtitle.isEmpty ? LT("MCP", "mcp.list.empty") : subtitle
+        iconView.configure(title: server.name, key: server.id.uuidString,
+                           symbol: server.transport == .stdio ? "terminal" : "network")
+        rowBackground.isRowSelected = selected
+        statusDot.update(state: !server.enabled ? .disabled : (connected ? .connected : .warning))
+        statusDot.toolTip = !server.enabled
+            ? LT("MCP", "mcp.status.disabled")
+            : (connected ? LT("MCP", "mcp.status.connected") : LT("MCP", "mcp.status.disconnected"))
+        toggle.state = server.enabled ? .on : .off
+        toggle.tag = row
+        toggle.target = target
+        toggle.action = toggleAction
+        toggle.isEnabled = true
+    }
+
+    func setRowSelected(_ selected: Bool) {
+        rowBackground.isRowSelected = selected
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        rowBackground.isRowSelected = false
     }
 }
 

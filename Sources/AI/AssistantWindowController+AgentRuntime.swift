@@ -102,6 +102,7 @@ extension AIAssistantWindowController {
         agentChooseDirButton.isEnabled = false
         agentInputPlaceholderLabel.isHidden = true
         clearAgentTimeline()
+        agentUserTaskText = text
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
@@ -181,7 +182,9 @@ extension AIAssistantWindowController {
     func updateAgentControls() {
         let running = agentRun != nil
         agentSendButton.isEnabled = !running && canSendAgentTask()
+        agentStopButton.isHidden = !running
         agentStopButton.isEnabled = running
+        agentSendButton.alphaValue = agentSendButton.isEnabled ? 1 : 0.45
         agentInputTextView.isEditable = !running
         agentChooseDirButton.isEnabled = !running
         agentInputPlaceholderLabel.isHidden = running || !agentInputTextView.string.isEmpty

@@ -11,7 +11,6 @@ final class ScriptEditorWindowController: NSWindowController {
     private var listTable: NSTableView!
     private var nameField: NSTextField!
     private var sourceField: NSTextField!
-    private var enabledSwitch: NSSwitch!
     private var runAtPopup: NSPopUpButton!
     private var matchField: NSTextField!
     private var jsText: NSTextView!
@@ -21,9 +20,10 @@ final class ScriptEditorWindowController: NSWindowController {
     private var metadataButton: NSButton!
     private var saveButton: NSButton!
     private var deleteButton: NSButton!
-    private var enableSelectedButton: NSButton!
-    private var disableSelectedButton: NSButton!
     private var selectionLabel: NSTextField!
+    private var codeTabs: SettingsSegmentedControl!
+    private var jsScrollView: NSScrollView!
+    private var cssScrollView: NSScrollView!
     private var selectedID: UUID?
     private var loadedDraft: Draft?
     private var isProgrammaticSelection = false
@@ -97,190 +97,206 @@ final class ScriptEditorWindowController: NSWindowController {
         let root = editorRootView
         window.contentView = root
 
-        // ---- 左列：列表 + 工具条 ----
+        // ---- 顶部工具条：URL 安装与全部管理动作 ----
         let table = NSTableView()
         table.headerView = nil
-        table.rowHeight = 32
-        table.intercellSpacing = NSSize(width: 0, height: 2)
+        table.rowHeight = 56
+        table.intercellSpacing = NSSize(width: 0, height: 3)
+        table.selectionHighlightStyle = .none
+        table.style = .plain
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("main"))
-        column.width = 200
+        column.width = 260
         table.addTableColumn(column)
         table.delegate = self
         table.dataSource = self
         table.allowsEmptySelection = true
         table.allowsMultipleSelection = true
+        listTable = table
 
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
-        scroll.wantsLayer = true
-        scroll.layer?.cornerRadius = Radius.control + 2
-        scroll.layer?.cornerCurve = .continuous
-        scroll.layer?.borderWidth = 1
-        scroll.layer?.borderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.45)
-            .resolvedCGColor(for: NSApp.effectiveAppearance)
         scroll.translatesAutoresizingMaskIntoConstraints = false
-        listTable = table
+
+        let listCard = SettingsCard()
+        listCard.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(listCard)
+        listCard.addSubview(scroll)
 
         let newButton = NSButton(title: L("script.new"), target: self, action: #selector(newScript))
-        newButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
+        newButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .medium))
         let installFieldLocal = NSTextField()
         installFieldLocal.placeholderString = L("script.url.placeholder")
         installFieldLocal.font = Typography.caption()
+        installFieldLocal.controlSize = .small
         installField = installFieldLocal
         let installButton = NSButton(title: L("script.install"), target: self,
                                      action: #selector(installFromURL))
-        installButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
+        installButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold))
         let delete = NSButton(title: L("script.delete_selected"), target: self,
                               action: #selector(deleteScript))
-        delete.applyDangerStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
+        delete.applyDangerStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .medium))
         delete.isEnabled = false
         deleteButton = delete
         let updateButton = NSButton(title: L("script.update_all"), target: self,
                                     action: #selector(updateAll))
-        updateButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
-        let enableSelected = NSButton(title: L("script.enable_selected"), target: self,
-                                      action: #selector(enableSelectedScripts))
-        enableSelected.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
-        enableSelected.isEnabled = false
-        enableSelectedButton = enableSelected
-        let disableSelected = NSButton(title: L("script.disable_selected"), target: self,
-                                       action: #selector(disableSelectedScripts))
-        disableSelected.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
-        disableSelected.isEnabled = false
-        disableSelectedButton = disableSelected
+        updateButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .medium))
         let zipButton = NSButton(title: scriptLocalized("script.zip.button", fallback: "导入 ZIP"),
                                  target: self, action: #selector(importZIP))
-        zipButton.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
+        zipButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .medium))
 
-        let installRow = NSStackView(views: [installFieldLocal, installButton])
-        installRow.orientation = .horizontal
-        installRow.spacing = 4
-        installFieldLocal.setContentHuggingPriority(.defaultLow, for: .horizontal)
-
-        let toolRow = NSStackView(views: [newButton, deleteButton, updateButton])
-        toolRow.orientation = .horizontal
-        toolRow.spacing = 6
-        let batchRow = NSStackView(views: [enableSelectedButton, disableSelectedButton])
-        batchRow.orientation = .horizontal
-        batchRow.spacing = 6
-        batchRow.distribution = .fillEqually
         let selection = NSTextField(labelWithString: "")
         selection.font = Typography.caption()
-        selection.textColor = .secondaryLabelColor
+        selection.textColor = .tertiaryLabelColor
         selection.lineBreakMode = .byTruncatingTail
         selectionLabel = selection
-        let archiveRow = NSStackView(views: [zipButton])
-        archiveRow.orientation = .horizontal
-        archiveRow.spacing = 6
 
-        let leftColumn = NSStackView(views: [scroll, installRow, toolRow, batchRow, selectionLabel, archiveRow])
-        leftColumn.orientation = .vertical
-        leftColumn.spacing = 8
-        leftColumn.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(leftColumn)
+        let toolbar = NSStackView(views: [installFieldLocal, installButton, newButton,
+                                          zipButton, updateButton, delete])
+        toolbar.orientation = .horizontal
+        toolbar.spacing = 7
+        toolbar.alignment = .centerY
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        installFieldLocal.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        installFieldLocal.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        root.addSubview(toolbar)
 
         // ---- 右列：编辑区 ----
         nameField = NSTextField()
         nameField.placeholderString = L("script.name")
         sourceField = NSTextField()
         sourceField.placeholderString = L("script.source")
-        enabledSwitch = NSSwitch()
-        enabledSwitch.target = self
-        enabledSwitch.action = #selector(enabledChanged)
-        let enabledLabel = NSTextField(labelWithString: L("script.enabled"))
-        enabledLabel.font = Typography.caption()
-
         runAtPopup = NSPopUpButton(frame: .zero, pullsDown: false)
         runAtPopup.addItems(withTitles: [L("script.runat.end"), L("script.runat.start")])
         runAtPopup.target = self
         runAtPopup.action = #selector(runAtChanged)
+        matchField = NSTextField()
+        matchField.placeholderString = L("script.match") + " · *://example.com/*"
 
-        let metaRow = NSStackView(views: [nameField, enabledLabel, enabledSwitch])
+        let metaRow = NSStackView(views: [nameField, matchField, runAtPopup])
         metaRow.orientation = .horizontal
         metaRow.spacing = 8
+        metaRow.alignment = .centerY
         nameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let sourceRow = NSStackView(views: [sourceField, runAtPopup])
-        sourceRow.orientation = .horizontal
-        sourceRow.spacing = 8
-        sourceField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        matchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        runAtPopup.setContentHuggingPriority(.required, for: .horizontal)
+        runAtPopup.setContentCompressionResistancePriority(.required, for: .horizontal)
+        nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
+        matchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 140).isActive = true
+        runAtPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 104).isActive = true
 
-        let matchHint = NSTextField(labelWithString: L("script.match.hint"))
-        matchHint.font = Typography.mini()
-        matchHint.textColor = .tertiaryLabelColor
-        matchField = NSTextField()
-        matchField.placeholderString = "*://example.com/*"
-        let matchLabel = NSTextField(labelWithString: L("script.match"))
+        sourceField.placeholderString = L("script.source")
+        sourceField.font = Typography.caption()
 
-        let jsLabel = sectionLabel(L("script.js"))
         let (jsScroll, jsView) = makeTextView()
         jsText = jsView
-        let cssLabel = sectionLabel(L("script.css"))
+        jsScrollView = jsScroll
         let (cssScroll, cssView) = makeTextView()
         cssText = cssView
+        cssScrollView = cssScroll
+        cssScroll.isHidden = true
+
+        let codeBox = DynamicColorView()
+        codeBox.wantsLayer = true
+        codeBox.layer?.cornerRadius = Radius.settingsRow
+        codeBox.layer?.cornerCurve = .continuous
+        codeBox.dynamicBackgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.045)
+        codeBox.translatesAutoresizingMaskIntoConstraints = false
+        codeBox.addSubview(jsScroll)
+        codeBox.addSubview(cssScroll)
+
+        codeTabs = SettingsSegmentedControl(items: [L("script.js"), L("script.css")])
+        codeTabs.onChange = { [weak self] index in
+            self?.jsScrollView.isHidden = index != 0
+            self?.cssScrollView.isHidden = index != 1
+            if index == 0 { self?.jsText.window?.makeFirstResponder(self?.jsText) }
+            else { self?.cssText.window?.makeFirstResponder(self?.cssText) }
+        }
 
         statusLabel = NSTextField(labelWithString: "")
         statusLabel.font = Typography.micro()
         statusLabel.textColor = .secondaryLabelColor
+        statusLabel.lineBreakMode = .byTruncatingTail
 
         let save = NSButton(title: L("script.save"), target: self, action: #selector(saveScript))
-        save.applyPrimaryStyle(font: .systemFont(ofSize: Typography.body, weight: .semibold))
+        save.applyPrimaryStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold))
         save.keyEquivalent = "s"
         save.keyEquivalentModifierMask = .command
         saveButton = save
 
         let metadata = NSButton(title: scriptLocalized("script.metadata.button", fallback: "元数据与权限"),
                                 target: self, action: #selector(editMetadata))
-        metadata.applySubtleStyle(font: .systemFont(ofSize: Typography.body, weight: .medium))
+        metadata.applySubtleStyle(font: .systemFont(ofSize: Typography.caption + 0.5, weight: .medium))
         metadataButton = metadata
 
-        let bottomRow = NSStackView(views: [statusLabel, NSView(), metadata, saveButton])
+        let bottomRow = NSStackView(views: [selectionLabel, statusLabel, NSView(), metadata, save])
         bottomRow.orientation = .horizontal
         bottomRow.spacing = 8
+        bottomRow.alignment = .centerY
         bottomRow.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        selectionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let editColumn = NSStackView(views: [metaRow, sourceRow,
-                                             matchLabel, matchField, matchHint,
-                                             jsLabel, jsScroll,
-                                             cssLabel, cssScroll])
+        let editorCard = SettingsCard()
+        editorCard.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(editorCard)
+        let sourceRow = NSStackView(views: [sourceField])
+        sourceRow.orientation = .horizontal
+        let editColumn = NSStackView(views: [metaRow, sourceRow, codeTabs, codeBox, bottomRow])
         editColumn.orientation = .vertical
-        editColumn.spacing = 6
+        editColumn.spacing = 10
+        editColumn.alignment = .leading
         editColumn.translatesAutoresizingMaskIntoConstraints = false
-
-        root.addSubview(editColumn)
-        root.addSubview(bottomRow)
+        editorCard.addSubview(editColumn)
 
         NSLayoutConstraint.activate([
-            leftColumn.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            leftColumn.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            leftColumn.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-            leftColumn.widthAnchor.constraint(equalToConstant: 240),
+            toolbar.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
+            toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            toolbar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -16),
+            installFieldLocal.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
 
-            scroll.heightAnchor.constraint(equalTo: leftColumn.heightAnchor, multiplier: 0.62),
+            listCard.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 12),
+            listCard.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            listCard.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),
+            listCard.widthAnchor.constraint(equalToConstant: 280),
+            scroll.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 7),
+            scroll.leadingAnchor.constraint(equalTo: listCard.leadingAnchor, constant: 7),
+            scroll.trailingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: -7),
+            scroll.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -7),
 
-            editColumn.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            editColumn.leadingAnchor.constraint(equalTo: leftColumn.trailingAnchor, constant: 16),
-            editColumn.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            editColumn.bottomAnchor.constraint(equalTo: bottomRow.topAnchor, constant: -8),
+            editorCard.topAnchor.constraint(equalTo: listCard.topAnchor),
+            editorCard.leadingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: 14),
+            editorCard.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+            editorCard.bottomAnchor.constraint(equalTo: listCard.bottomAnchor),
+            editColumn.topAnchor.constraint(equalTo: editorCard.topAnchor, constant: 14),
+            editColumn.leadingAnchor.constraint(equalTo: editorCard.leadingAnchor, constant: 16),
+            editColumn.trailingAnchor.constraint(equalTo: editorCard.trailingAnchor, constant: -16),
+            editColumn.bottomAnchor.constraint(equalTo: editorCard.bottomAnchor, constant: -13),
 
+            metaRow.leadingAnchor.constraint(equalTo: editColumn.leadingAnchor),
+            metaRow.trailingAnchor.constraint(equalTo: editColumn.trailingAnchor),
+            sourceRow.leadingAnchor.constraint(equalTo: editColumn.leadingAnchor),
+            sourceRow.trailingAnchor.constraint(equalTo: editColumn.trailingAnchor),
+            sourceField.widthAnchor.constraint(equalTo: sourceRow.widthAnchor),
+            codeBox.leadingAnchor.constraint(equalTo: editColumn.leadingAnchor),
+            codeBox.trailingAnchor.constraint(equalTo: editColumn.trailingAnchor),
             bottomRow.leadingAnchor.constraint(equalTo: editColumn.leadingAnchor),
             bottomRow.trailingAnchor.constraint(equalTo: editColumn.trailingAnchor),
-            bottomRow.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
 
-            jsScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 130),
-            cssScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 90)
+            jsScroll.topAnchor.constraint(equalTo: codeBox.topAnchor, constant: 10),
+            jsScroll.leadingAnchor.constraint(equalTo: codeBox.leadingAnchor, constant: 12),
+            jsScroll.trailingAnchor.constraint(equalTo: codeBox.trailingAnchor, constant: -12),
+            jsScroll.bottomAnchor.constraint(equalTo: codeBox.bottomAnchor, constant: -10),
+            cssScroll.topAnchor.constraint(equalTo: jsScroll.topAnchor),
+            cssScroll.leadingAnchor.constraint(equalTo: jsScroll.leadingAnchor),
+            cssScroll.trailingAnchor.constraint(equalTo: jsScroll.trailingAnchor),
+            cssScroll.bottomAnchor.constraint(equalTo: jsScroll.bottomAnchor)
         ])
+        codeBox.setContentHuggingPriority(.defaultLow, for: .vertical)
+        codeBox.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         loadSelection()
-    }
-
-    private func sectionLabel(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text)
-        l.font = Typography.caption(.semibold)
-        l.textColor = .secondaryLabelColor
-        return l
     }
 
     private func makeTextView() -> (NSScrollView, NSTextView) {
@@ -296,12 +312,6 @@ final class ScriptEditorWindowController: NSWindowController {
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
         scroll.drawsBackground = false
-        scroll.wantsLayer = true
-        scroll.layer?.cornerRadius = Radius.control + 2
-        scroll.layer?.cornerCurve = .continuous
-        scroll.layer?.borderWidth = 1
-        scroll.layer?.borderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.45)
-            .resolvedCGColor(for: NSApp.effectiveAppearance)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         return (scroll, view)
     }
@@ -370,9 +380,14 @@ final class ScriptEditorWindowController: NSWindowController {
         let count = selectedScriptIDs.count
         let hasSelection = count > 0
         deleteButton.isEnabled = hasSelection
-        enableSelectedButton.isEnabled = hasSelection
-        disableSelectedButton.isEnabled = hasSelection
         selectionLabel.stringValue = L("script.selected_count", count)
+    }
+
+    private func updateVisibleRowSelection() {
+        for row in 0..<ScriptStore.shared.scripts.count {
+            (listTable.view(atColumn: 0, row: row, makeIfNecessary: false) as? ScriptRowView)?
+                .setRowSelected(listTable.selectedRowIndexes.contains(row))
+        }
     }
 
     private func loadSelection() {
@@ -384,7 +399,6 @@ final class ScriptEditorWindowController: NSWindowController {
             matchField.stringValue = ""
             jsText.string = ""
             cssText.string = ""
-            enabledSwitch.state = .off
             runAtPopup.selectItem(at: 0)
             loadedDraft = nil
             setFieldsEnabled(false)
@@ -396,14 +410,13 @@ final class ScriptEditorWindowController: NSWindowController {
         matchField.stringValue = script.matchPatterns.joined(separator: ", ")
         jsText.string = script.js
         cssText.string = script.css
-        enabledSwitch.state = script.enabled ? .on : .off
         runAtPopup.selectItem(at: script.runAtStart ? 1 : 0)
         loadedDraft = Draft(script: script)
     }
 
     private func setFieldsEnabled(_ on: Bool) {
         [nameField, sourceField, matchField, runAtPopup].forEach { $0.isEnabled = on }
-        enabledSwitch.isEnabled = on
+        codeTabs.isEnabled = on
         metadataButton.isEnabled = on
         saveButton.isEnabled = on
         jsText.isEditable = on
@@ -418,7 +431,10 @@ final class ScriptEditorWindowController: NSWindowController {
         current.matchPatterns = matchField.stringValue
         current.js = jsText.string
         current.css = cssText.string
-        current.enabled = enabledSwitch.state == .on
+        if let selectedID,
+           let script = ScriptStore.shared.scripts.first(where: { $0.id == selectedID }) {
+            current.enabled = script.enabled
+        }
         current.runAtStart = runAtPopup.indexOfSelectedItem == 1
         return current
     }
@@ -503,21 +519,21 @@ final class ScriptEditorWindowController: NSWindowController {
         return ids.isEmpty ? nil : ids
     }
 
-    @objc private func enableSelectedScripts() {
-        setSelectedEnabled(true)
-    }
-
-    @objc private func disableSelectedScripts() {
-        setSelectedEnabled(false)
-    }
-
-    private func setSelectedEnabled(_ enabled: Bool) {
-        guard let ids = confirmedSelectedIDs() else { return }
-        ScriptStore.shared.setEnabled(enabled, for: ids)
-        reloadList(selectingIDs: ids, confirmsDiscardChanges: false)
-        statusLabel.stringValue = enabled
-            ? L("script.enabled_count", ids.count)
-            : L("script.disabled_count", ids.count)
+    /// 行内开关即时启停，不影响当前文本编辑草稿，也不触发切换确认。
+    @objc private func scriptSwitchChanged(_ sender: NSSwitch) {
+        let scripts = ScriptStore.shared.scripts
+        guard scripts.indices.contains(sender.tag) else { return }
+        let id = scripts[sender.tag].id
+        let enabled = sender.state == .on
+        ScriptStore.shared.setEnabled(enabled, for: [id])
+        if selectedID == id {
+            loadedDraft?.enabled = enabled
+            if let index = scripts.firstIndex(where: { $0.id == id }) {
+                listTable.reloadData(forRowIndexes: IndexSet(integer: index), columnIndexes: [0])
+                updateVisibleRowSelection()
+            }
+        }
+        statusLabel.stringValue = enabled ? L("script.enabled_count", 1) : L("script.disabled_count", 1)
     }
 
     @objc private func deleteScript() {
@@ -563,10 +579,6 @@ final class ScriptEditorWindowController: NSWindowController {
         }
     }
 
-    @objc private func enabledChanged() {
-        statusLabel.stringValue = ""
-    }
-
     @objc private func runAtChanged() {
         statusLabel.stringValue = ""
     }
@@ -584,7 +596,8 @@ final class ScriptEditorWindowController: NSWindowController {
         script.name = nameField.stringValue.isEmpty ? "Script" : nameField.stringValue
         nameField.stringValue = script.name
         script.sourceURL = sourceField.stringValue.isEmpty ? nil : sourceField.stringValue
-        script.enabled = enabledSwitch.state == .on
+        // 启停由列表行内开关即时持久化；保存文本时沿用最新状态。
+        script.enabled = ScriptStore.shared.scripts[index].enabled
         script.runAtStart = runAtPopup.indexOfSelectedItem == 1
         script.matchPatterns = matchField.stringValue
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
@@ -594,8 +607,10 @@ final class ScriptEditorWindowController: NSWindowController {
         script.css = cssText.string
         ScriptStore.shared.upsert(script)
         loadedDraft = Draft(script: script)
-        if let cell = listTable.view(atColumn: 0, row: index, makeIfNecessary: false) as? NSTableCellView {
-            cell.textField?.stringValue = script.name
+        if let cell = listTable.view(atColumn: 0, row: index, makeIfNecessary: false) as? ScriptRowView {
+            cell.configure(script: script, row: index,
+                           selected: listTable.selectedRowIndexes.contains(index),
+                           target: self, toggleAction: #selector(scriptSwitchChanged(_:)))
         }
         return script
     }
@@ -782,30 +797,14 @@ extension ScriptEditorWindowController: NSTableViewDataSource, NSTableViewDelega
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let script = ScriptStore.shared.scripts[row]
-        let cell = NSTableCellView()
-        let dot = NSView()
-        dot.wantsLayer = true
-        dot.layer?.backgroundColor = script.enabled
-            ? NSColor.systemGreen.cgColor : NSColor.tertiaryLabelColor.cgColor
-        dot.layer?.cornerRadius = 3
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        let label = NSTextField(labelWithString: script.name)
-        label.font = Typography.body()
-        label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-        cell.textField = label
-        cell.addSubview(dot)
-        cell.addSubview(label)
-        NSLayoutConstraint.activate([
-            dot.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
-            dot.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            dot.widthAnchor.constraint(equalToConstant: 6),
-            dot.heightAnchor.constraint(equalToConstant: 6),
-            label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
-        ])
+        let scripts = ScriptStore.shared.scripts
+        guard scripts.indices.contains(row) else { return nil }
+        let identifier = ScriptRowView.reuseID
+        let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? ScriptRowView)
+            ?? ScriptRowView(frame: .zero)
+        cell.configure(script: scripts[row], row: row,
+                       selected: tableView.selectedRowIndexes.contains(row),
+                       target: self, toggleAction: #selector(scriptSwitchChanged(_:)))
         return cell
     }
 
@@ -820,6 +819,7 @@ extension ScriptEditorWindowController: NSTableViewDataSource, NSTableViewDelega
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
+        updateVisibleRowSelection()
         guard !isProgrammaticSelection else { return }
         let ids = selectedScriptIDs
         let newID = ids.count == 1 ? ids.first : nil
@@ -829,5 +829,84 @@ extension ScriptEditorWindowController: NSTableViewDataSource, NSTableViewDelega
         } else {
             updateSelectionState()
         }
+    }
+}
+
+/// 脚本行：渐变图标、名称、版本/更新时间与行内开关。
+private final class ScriptRowView: NSTableCellView {
+    static let reuseID = NSUserInterfaceItemIdentifier("ScriptRowView")
+
+    private let rowBackground = SettingsRowBackground()
+    private let iconView = SettingsGradientIcon(size: 28, cornerRadius: 8)
+    private let nameLabel = NSTextField(labelWithString: "")
+    private let detailLabel = NSTextField(labelWithString: "")
+    private let toggle = NSSwitch()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        identifier = Self.reuseID
+        nameLabel.font = Typography.caption(.semibold)
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detailLabel.font = Typography.micro()
+        detailLabel.textColor = .tertiaryLabelColor
+        detailLabel.lineBreakMode = .byTruncatingTail
+        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        toggle.controlSize = .small
+        toggle.translatesAutoresizingMaskIntoConstraints = false
+
+        let textStack = NSStackView(views: [nameLabel, detailLabel])
+        textStack.orientation = .vertical
+        textStack.alignment = .leading
+        textStack.spacing = 3
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+        rowBackground.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rowBackground)
+        addSubview(iconView)
+        addSubview(textStack)
+        addSubview(toggle)
+
+        NSLayoutConstraint.activate([
+            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            rowBackground.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            rowBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+            iconView.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 9),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 9),
+            textStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -8),
+            nameLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            nameLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            detailLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            detailLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            toggle.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -9),
+            toggle.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(script: UserScript, row: Int, selected: Bool,
+                   target: AnyObject, toggleAction: Selector) {
+        nameLabel.stringValue = script.name
+        var parts: [String] = []
+        if let version = script.version, !version.isEmpty { parts.append("v\(version)") }
+        if !script.enabled {
+            parts.append(L("script.disabled"))
+        } else if let updated = script.updatedAt {
+            parts.append(RelativeDateTimeFormatter().localizedString(for: updated, relativeTo: Date()))
+        }
+        detailLabel.stringValue = parts.joined(separator: " · ")
+        iconView.configure(title: script.name, key: script.id.uuidString, symbol: "chevron.left.forwardslash.chevron.right")
+        rowBackground.isRowSelected = selected
+        toggle.state = script.enabled ? .on : .off
+        toggle.tag = row
+        toggle.target = target
+        toggle.action = toggleAction
+    }
+
+    func setRowSelected(_ selected: Bool) {
+        rowBackground.isRowSelected = selected
     }
 }
