@@ -20,8 +20,11 @@ final class AISettingsViewController: NSViewController,
     private var connectionToken: UUID?
     private var baseline: FormSnapshot?
 
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
+    private let pageHeader = SettingsPageHeader(icon: "cpu", title: "", subtitle: "")
+    /// provider 列表卡片（列表滚动区嵌入其中）
+    private let listCard = SettingsCard(insets: NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6))
+    /// 表单卡片（表单/空态/悬浮开关/安全说明都装在这里）
+    private let formCard = SettingsCard()
     private let providersScrollView = NSScrollView()
     private let tableView = NSTableView()
     private let addButton = NSButton(title: "", target: nil, action: nil)
@@ -42,9 +45,7 @@ final class AISettingsViewController: NSViewController,
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
     private let saveButton = NSButton(title: "", target: nil, action: nil)
 
-    private let emptyStateView = NSStackView()
-    private let emptyTitleLabel = NSTextField(labelWithString: "")
-    private let emptyMessageLabel = NSTextField(wrappingLabelWithString: "")
+    private let emptyStateView = SettingsEmptyStateView(icon: "cpu", title: "", message: "")
     private let emptyAddButton = NSButton(title: "", target: nil, action: nil)
     private let securityNoteLabel = NSTextField(wrappingLabelWithString: "")
     /// 访问窗右下角 AI 悬浮按钮开关
@@ -80,7 +81,9 @@ final class AISettingsViewController: NSViewController,
     }
 
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 600))
+        // 必须用 flipped 根视图：settings 内容宿主是 flipped 文档视图，
+        // 普通 NSView 装进去后内部布局会上下镜像（曾把页头排到页面底部）。
+        view = FlippedPaneView(frame: NSRect(x: 0, y: 0, width: 600, height: 600))
     }
 
     override func viewDidLoad() {
@@ -92,54 +95,30 @@ final class AISettingsViewController: NSViewController,
     // MARK: - Interface
 
     private func buildInterface() {
-        titleLabel.stringValue = LT("AI", "settings.title")
-        titleLabel.font = Typography.title()
+        pageHeader.setAndRender(icon: "cpu",
+                                title: LT("AI", "settings.title"),
+                                subtitle: LT("AI", "settings.subtitle"))
+        view.addSubview(pageHeader)
 
-        subtitleLabel.stringValue = LT("AI", "settings.subtitle")
-        subtitleLabel.font = .systemFont(ofSize: NSFont.systemFontSize)
-        subtitleLabel.textColor = .secondaryLabelColor
-        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // 单列布局：provider 列表卡片在顶部，表单卡片在下方，适配设置中心窄宿主。
+        buildProviderList()   // 滚动区已嵌入 listCard
+        view.addSubview(listCard)
 
-        let headerStack = NSStackView(views: [titleLabel, subtitleLabel])
-        headerStack.orientation = .vertical
-        headerStack.alignment = .leading
-        headerStack.spacing = 4
-        headerStack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(headerStack)
-
-        // 单列布局：profile 列表在顶部占满宽度，表单在下方，适配设置中心窄宿主。
-        buildProviderList()
-        providersScrollView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(providersScrollView)
-
-        let listButtons = NSStackView(views: [addButton, deleteButton])
+        let listButtons = NSStackView(views: [deleteButton, addButton])
         listButtons.orientation = .horizontal
-        listButtons.spacing = 8
+        listButtons.spacing = Spacing.s
         listButtons.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(listButtons)
+        pageHeader.addTrailingView(listButtons)
 
         buildForm()
         formStack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(formStack)
+        formCard.addSubview(formStack)
+        emptyStateView.isHidden = true
+        formCard.addSubview(emptyStateView)
 
-        emptyStateView.orientation = .vertical
-        emptyStateView.alignment = .centerX
-        emptyStateView.spacing = 10
-        emptyStateView.translatesAutoresizingMaskIntoConstraints = false
-        emptyTitleLabel.stringValue = LT("AI", "settings.empty_title")
-        emptyTitleLabel.font = Typography.subhead(.bold)
-        emptyMessageLabel.stringValue = LT("AI", "settings.empty_message")
-        emptyMessageLabel.textColor = .secondaryLabelColor
-        emptyMessageLabel.alignment = .center
-        emptyMessageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        emptyAddButton.title = LT("AI", "settings.add")
-        emptyAddButton.bezelStyle = .rounded
-        emptyAddButton.target = self
-        emptyAddButton.action = #selector(addProvider(_:))
-        emptyStateView.addArrangedSubview(emptyTitleLabel)
-        emptyStateView.addArrangedSubview(emptyMessageLabel)
-        emptyStateView.addArrangedSubview(emptyAddButton)
-        view.addSubview(emptyStateView)
+        // 修复：formCard 必须挂进视图树，否则跨卡约束激活会抛
+        // 「no common ancestor」异常（此前被 AppKit 吞掉，表现为 pane 内容不切换）。
+        view.addSubview(formCard)
 
         floatingButtonToggle.title = LT("AI", "settings.float_button")
         floatingButtonToggle.font = .systemFont(ofSize: Typography.emphasized)
@@ -147,52 +126,74 @@ final class AISettingsViewController: NSViewController,
         floatingButtonToggle.target = self
         floatingButtonToggle.action = #selector(floatingButtonToggled(_:))
         floatingButtonToggle.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(floatingButtonToggle)
+        formCard.addSubview(floatingButtonToggle)
 
         securityNoteLabel.stringValue = LT("AI", "settings.security_note")
         securityNoteLabel.font = Typography.caption()
         securityNoteLabel.textColor = .secondaryLabelColor
         securityNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         securityNoteLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(securityNoteLabel)
+        formCard.addSubview(securityNoteLabel)
 
-        let contentMargin: CGFloat = 20
+        let margin: CGFloat = 20
+        let cardInset = formCard.insets
         NSLayoutConstraint.activate([
-            headerStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 18),
-            headerStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
-            headerStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
+            pageHeader.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
+            pageHeader.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
+            pageHeader.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
 
-            providersScrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 14),
-            providersScrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
-            providersScrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
-            providersScrollView.heightAnchor.constraint(equalToConstant: 132),
+            listCard.topAnchor.constraint(equalTo: pageHeader.bottomAnchor, constant: Spacing.l),
+            listCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
+            listCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            listCard.heightAnchor.constraint(equalToConstant: 148),
 
-            listButtons.topAnchor.constraint(equalTo: providersScrollView.bottomAnchor, constant: 8),
-            listButtons.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
+            providersScrollView.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 6),
+            providersScrollView.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -6),
+            providersScrollView.leadingAnchor.constraint(equalTo: listCard.leadingAnchor, constant: 6),
+            providersScrollView.trailingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: -6),
 
-            formStack.topAnchor.constraint(equalTo: listButtons.bottomAnchor, constant: 16),
-            formStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
-            formStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
+            formCard.topAnchor.constraint(equalTo: listCard.bottomAnchor, constant: Spacing.m),
+            formCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
+            formCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            // 垂直链必须闭合到 pane 底部，否则 header/listCard/formCard 高度悬空，
+            // 求解器给出不可预测的布局（曾把 header 撑到 514pt 把卡片挤出窗外）。
+            formCard.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            emptyStateView.topAnchor.constraint(equalTo: listButtons.bottomAnchor, constant: 28),
-            emptyStateView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            emptyStateView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: contentMargin),
-            emptyStateView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -contentMargin),
-            emptyMessageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 360),
+            formStack.topAnchor.constraint(equalTo: formCard.topAnchor, constant: cardInset.top),
+            formStack.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
+            formStack.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
 
-            floatingButtonToggle.topAnchor.constraint(greaterThanOrEqualTo: formStack.bottomAnchor,
-                                                       constant: 14),
-            floatingButtonToggle.leadingAnchor.constraint(equalTo: view.leadingAnchor,
-                                                           constant: contentMargin),
-            floatingButtonToggle.trailingAnchor.constraint(equalTo: view.trailingAnchor,
-                                                           constant: -contentMargin),
+            emptyStateView.topAnchor.constraint(equalTo: formCard.topAnchor, constant: cardInset.top),
+            emptyStateView.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
+            emptyStateView.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
 
-            securityNoteLabel.topAnchor.constraint(equalTo: floatingButtonToggle.bottomAnchor,
-                                                    constant: 10),
-            securityNoteLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentMargin),
-            securityNoteLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentMargin),
-            securityNoteLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
+            securityNoteLabel.bottomAnchor.constraint(equalTo: formCard.bottomAnchor, constant: -cardInset.bottom),
+            securityNoteLabel.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
+            securityNoteLabel.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
+
+            // 等式锚定：若用 ≥ 下界，formStack 与底部行之间的间隙无上界，
+            // formCard 高度歧义会把整条垂直链拉出窗外。
+            floatingButtonToggle.topAnchor.constraint(equalTo: formStack.bottomAnchor,
+                                                      constant: Spacing.l),
+            floatingButtonToggle.bottomAnchor.constraint(equalTo: securityNoteLabel.topAnchor,
+                                                         constant: -Spacing.s),
+            floatingButtonToggle.leadingAnchor.constraint(equalTo: formCard.leadingAnchor,
+                                                          constant: cardInset.left),
+            floatingButtonToggle.trailingAnchor.constraint(equalTo: formCard.trailingAnchor,
+                                                            constant: -cardInset.right)
         ])
+
+        emptyStateView.setActionButton(emptyAddButton)
+        emptyAddButton.title = LT("AI", "settings.add")
+        emptyAddButton.target = self
+        emptyAddButton.action = #selector(addProvider(_:))
+        emptyAddButton.applyPrimaryStyle()
+        emptyStateView.setAndRender(icon: "cpu",
+                                    title: LT("AI", "settings.empty_title"),
+                                    message: LT("AI", "settings.empty_message"))
+
+        // 表单卡至少占一段可视高度，避免空态被压扁
+        formCard.heightAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
     }
 
     @objc private func floatingButtonToggled(_ sender: NSButton) {
@@ -204,7 +205,7 @@ final class AISettingsViewController: NSViewController,
         tableView.dataSource = self
         tableView.delegate = self
         tableView.headerView = nil
-        tableView.rowHeight = 44
+        tableView.rowHeight = 50
         tableView.intercellSpacing = NSSize(width: 0, height: 2)
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = true
@@ -222,14 +223,14 @@ final class AISettingsViewController: NSViewController,
         providersScrollView.hasVerticalScroller = true
         providersScrollView.autohidesScrollers = true
         providersScrollView.translatesAutoresizingMaskIntoConstraints = false
+        listCard.addSubview(providersScrollView)
 
         addButton.title = LT("AI", "settings.add")
-        addButton.bezelStyle = .rounded
         addButton.target = self
         addButton.action = #selector(addProvider(_:))
+        addButton.applyPrimaryStyle()
 
         deleteButton.title = LT("AI", "settings.delete")
-        deleteButton.bezelStyle = .rounded
         deleteButton.target = self
         deleteButton.action = #selector(deleteProvider(_:))
         deleteButton.isEnabled = false
@@ -241,7 +242,7 @@ final class AISettingsViewController: NSViewController,
         formStack.spacing = 10
 
         formTitleLabel.stringValue = LT("AI", "settings.provider_details")
-        formTitleLabel.font = Typography.emphasized(.bold)
+        formTitleLabel.font = Typography.subhead(.bold)
 
         nameField.placeholderString = LT("AI", "settings.name_placeholder")
         nameField.delegate = self
@@ -304,21 +305,21 @@ final class AISettingsViewController: NSViewController,
         statusRow.translatesAutoresizingMaskIntoConstraints = false
 
         testButton.title = LT("AI", "settings.test")
-        testButton.bezelStyle = .rounded
         testButton.target = self
         testButton.action = #selector(testConnection(_:))
+        testButton.applySubtleStyle()
 
         cancelButton.title = LT("AI", "settings.cancel")
-        cancelButton.bezelStyle = .rounded
         cancelButton.target = self
         cancelButton.action = #selector(cancelDraft(_:))
         cancelButton.isHidden = true
+        cancelButton.applySubtleStyle()
 
         saveButton.title = LT("AI", "settings.save")
-        saveButton.bezelStyle = .rounded
         saveButton.keyEquivalent = "\r"
         saveButton.target = self
         saveButton.action = #selector(saveProvider(_:))
+        saveButton.applyPrimaryStyle()
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -361,7 +362,7 @@ final class AISettingsViewController: NSViewController,
 
     private func makeFieldLabel(_ key: String) -> NSTextField {
         let label = NSTextField(labelWithString: LT("AI", key))
-        label.font = .systemFont(ofSize: NSFont.systemFontSize)
+        label.font = .systemFont(ofSize: Typography.body, weight: .medium)
         label.textColor = .secondaryLabelColor
         return label
     }
@@ -801,19 +802,24 @@ final class AISettingsViewController: NSViewController,
 
 private final class ProviderTableCellView: NSTableCellView {
     let nameLabel = NSTextField(labelWithString: "")
+    /// 「默认」胶囊徽章：accent 淡底 + accent 文字
     let defaultLabel = NSTextField(labelWithString: "")
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
 
-        nameLabel.font = .systemFont(ofSize: NSFont.systemFontSize)
+        nameLabel.font = .systemFont(ofSize: Typography.emphasized, weight: .medium)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         defaultLabel.font = Typography.mini()
-        defaultLabel.textColor = .secondaryLabelColor
+        defaultLabel.alignment = .center
+        defaultLabel.wantsLayer = true
+        defaultLabel.layer?.cornerRadius = Radius.badge
+        defaultLabel.layer?.cornerCurve = .continuous
         defaultLabel.setContentHuggingPriority(.required, for: .horizontal)
+        defaultLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         addSubview(nameLabel)
         addSubview(defaultLabel)
@@ -821,15 +827,37 @@ private final class ProviderTableCellView: NSTableCellView {
         defaultLabel.translatesAutoresizingMaskIntoConstraints = false
 
         NSLayoutConstraint.activate([
-            nameLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            nameLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: defaultLabel.leadingAnchor, constant: -6),
 
             defaultLabel.centerYAnchor.constraint(equalTo: nameLabel.centerYAnchor),
-            defaultLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            defaultLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            defaultLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 34),
 
-            nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -6)
+            nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -8)
         ])
+    }
+
+    /// 徽章底色/描边跟随主题与外观（复用时逐行刷新）。
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { applyBadgeTheme() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyBadgeTheme()
+    }
+
+    private func applyBadgeTheme() {
+        let accent = ThemeManager.accent
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        defaultLabel.layer?.backgroundColor = accent.withDynamicAlphaComponent(dark ? 0.22 : 0.12)
+            .resolvedCGColor(for: effectiveAppearance)
+        (defaultLabel.cell as? NSTextFieldCell)?.textColor = accent
+        defaultLabel.layer?.borderWidth = 1
+        defaultLabel.layer?.borderColor = accent.withDynamicAlphaComponent(0.28)
+            .resolvedCGColor(for: effectiveAppearance)
     }
 
     required init?(coder: NSCoder) {
