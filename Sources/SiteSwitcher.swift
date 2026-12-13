@@ -246,22 +246,33 @@ final class HomeGridView: NSVisualEffectView {
 
     let searchBar = HomeSearchBar()
     private let scroll = NSScrollView()
-    private let column = NSStackView()
+    private let column = FlippedDocumentView()
     /// flipped 文档视图：原点在左上角，分类展开时内容向下增长，保持上方分类位置不动。
     private let documentContainer = FlippedDocumentView()
     private var gridColumnCount = 4
     private var pendingColumnCount: Int?
     private var expandedCategoryIDs = Set(Preferences.expandedNavCategories)
     private var categoryTiles: [String: [NSView]] = [:]
-    private var categoryGrids: [String: NSStackView] = [:]
-    /// v0.6.2：每个分类按完整展开态预建的全部行，切换时只做显隐，不再销毁重建
-    private var categoryRows: [String: [NSStackView]] = [:]
+    private var customTilesByBookmarkID: [UUID: NSView] = [:]
+    private var customBookmarksByID: [UUID: Bookmark] = [:]
+    private var customAddTile: NSView?
+    private var categorySiteCounts: [String: Int] = [:]
+    private var categorySiteProviders: [String: (Int, Int) -> [NSView]] = [:]
+    private var activeCategoryIDs: Set<String> = []
+    private var categoryGrids: [String: FlippedDocumentView] = [:]
+    private var categoryGridWidths: [String: CGFloat] = [:]
     /// 分类裁剪容器：展开/收起只动画容器高度（masksToBounds 裁剪溢出行），
     /// 行本身不做 alpha 淡出，从机制上消除淡出行与新布局内容的叠影「阴影」。
     private var categoryClipViews: [String: NSView] = [:]
-    private var categoryHeightConstraints: [String: NSLayoutConstraint] = [:]
+    private var categoryHeights: [String: CGFloat] = [:]
+    private var categoryAnimations: [String: CategoryHeightAnimation] = [:]
     /// tile 单元格固定高度（badge 44 + 标题 + 间距），行高与裁剪高度计算的单一来源。
     private static let tileRowHeight: CGFloat = 74
+    private static let columnInsets = NSEdgeInsets(top: 4, left: Spacing.l - 2,
+                                                   bottom: 28, right: Spacing.l - 2)
+    private let categorySpacing: CGFloat = 12
+    private let categoryHeaderHeight: CGFloat = 28
+    private var categoryOrder: [String] = []
     private var categoryChevrons: [String: NSImageView] = [:]
     private var categoryToggleLabels: [String: NSTextField] = [:]
     private var categoryHeaders: [String: ClosureControl] = [:]
@@ -270,6 +281,7 @@ final class HomeGridView: NSVisualEffectView {
     /// 模糊外扩约束（高斯边缘漏底补偿），随 blur 半径动态调常量
     private var backgroundOverflow: [NSLayoutConstraint] = []
     private var backgroundObserver: NSObjectProtocol?
+    private var scrollObserver: NSObjectProtocol?
     /// 上次背景渲染尺寸，壁纸模式下尺寸变化时按新尺寸重渲
     private var lastBackgroundSize: NSSize = .zero
     /// 网格脏标记：书签增删等数据变化时置位，回首页只在脏时重建网格，
@@ -379,6 +391,14 @@ final class HomeGridView: NSVisualEffectView {
         scroll.autohidesScrollers = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: scroll.contentView,
+            queue: .main
+        ) { [weak self] _ in
+            self?.ensureVisibleCategoryTiles()
+        }
 
         searchBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(searchBar, positioned: .above, relativeTo: scroll)
@@ -403,13 +423,7 @@ final class HomeGridView: NSVisualEffectView {
         documentContainer.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = documentContainer
 
-        column.orientation = .vertical
-        column.spacing = 12
-        column.alignment = .leading
-        column.detachesHiddenViews = true
-        column.edgeInsets = NSEdgeInsets(top: 4, left: Spacing.l - 2, bottom: 28,
-                                         right: Spacing.l - 2)
-        column.translatesAutoresizingMaskIntoConstraints = false
+        column.translatesAutoresizingMaskIntoConstraints = true
         documentContainer.addSubview(column)
 
         NSLayoutConstraint.activate([
@@ -428,11 +442,6 @@ final class HomeGridView: NSVisualEffectView {
             backgroundShade.trailingAnchor.constraint(equalTo: trailingAnchor),
             backgroundShade.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            column.topAnchor.constraint(equalTo: documentContainer.topAnchor),
-            column.leadingAnchor.constraint(equalTo: documentContainer.leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: documentContainer.trailingAnchor),
-            column.bottomAnchor.constraint(equalTo: documentContainer.bottomAnchor),
-            column.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
         ])
 
         // 背景层四边外扩约束：模糊半径变化时只改常量，避免反复重建约束。
@@ -452,6 +461,7 @@ final class HomeGridView: NSVisualEffectView {
 
     deinit {
         if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
     }
 
     override func layout() {
@@ -464,6 +474,14 @@ final class HomeGridView: NSVisualEffectView {
             applyBackground()
         }
         let columns = responsiveColumnCount(width: bounds.width)
+        let viewportWidth = scroll.contentView.bounds.width
+        if viewportWidth > 0, column.frame.width != viewportWidth {
+            layoutCategories()
+        }
+        for id in categoryOrder where categoryGridWidths[id] != categoryClipViews[id]?.bounds.width {
+            layoutCategoryTiles(id)
+        }
+        ensureVisibleCategoryTiles()
         // 不能在 -layout 中增删 arrangedSubviews，否则会触发布局递归。
         guard columns != gridColumnCount, pendingColumnCount == nil else { return }
         pendingColumnCount = columns
@@ -487,7 +505,7 @@ final class HomeGridView: NSVisualEffectView {
     }
 
     private func responsiveColumnCount(width: CGFloat) -> Int {
-        let contentWidth = max(0, width - column.edgeInsets.left - column.edgeInsets.right)
+        let contentWidth = max(0, width - Self.columnInsets.left - Self.columnInsets.right)
         let spacing: CGFloat = 8
         return max(4, Int(ceil((contentWidth + spacing) / (92 + spacing))))
     }
@@ -631,16 +649,62 @@ final class HomeGridView: NSVisualEffectView {
         gridNeedsRebuild = true
     }
 
+    /// 书签只影响置顶的自定义分区；内置站点及其他分类无需销毁重建。
+    func refreshCustomBookmarks(force: Bool = false) {
+        guard force || !gridNeedsRebuild else { return }
+        let bookmarks = BookmarkManager.shared.bookmarks
+        var tiles: [NSView] = []
+        tiles.reserveCapacity(bookmarks.count + 1)
+        var previousIDs = Set(customTilesByBookmarkID.keys)
+        for bookmark in bookmarks {
+            if let tile = customTilesByBookmarkID[bookmark.id],
+               customBookmarksByID[bookmark.id] == bookmark {
+                tile.menu = tileMenuProvider?(bookmark)
+                tiles.append(tile)
+            } else {
+                customTilesByBookmarkID[bookmark.id]?.removeFromSuperview()
+                let tile = self.tile(for: bookmark)
+                customTilesByBookmarkID[bookmark.id] = tile
+                tiles.append(tile)
+            }
+            customBookmarksByID[bookmark.id] = bookmark
+            previousIDs.remove(bookmark.id)
+        }
+        for id in previousIDs {
+            customTilesByBookmarkID.removeValue(forKey: id)?.removeFromSuperview()
+            customBookmarksByID.removeValue(forKey: id)
+        }
+        if customAddTile == nil { customAddTile = addCustomTile() }
+        tiles.append(customAddTile!)
+        categoryTiles["custom"] = tiles
+        categorySiteCounts["custom"] = tiles.count
+        activeCategoryIDs.insert("custom")
+        reloadCategoryGrid("custom")
+    }
+
     /// 全量重建网格骨架（不含背景）：自定义书签置顶，随后是各分类内置站点。
     private func rebuildGrid() {
         isBulkBuilding = true
         defer { isBulkBuilding = false }
-        column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for animation in categoryAnimations.values {
+            animation.onUpdate = nil
+            animation.onFinish = nil
+            animation.stop()
+        }
+        categoryAnimations.removeAll()
+        categoryOrder.removeAll()
+        column.subviews.forEach { $0.removeFromSuperview() }
         categoryTiles.removeAll()
+        customTilesByBookmarkID.removeAll()
+        customBookmarksByID.removeAll()
+        customAddTile = nil
+        categorySiteCounts.removeAll()
+        categorySiteProviders.removeAll()
+        activeCategoryIDs.removeAll()
         categoryGrids.removeAll()
-        categoryRows.removeAll()
+        categoryGridWidths.removeAll()
         categoryClipViews.removeAll()
-        categoryHeightConstraints.removeAll()
+        categoryHeights.removeAll()
         categoryChevrons.removeAll()
         categoryToggleLabels.removeAll()
         categoryHeaders.removeAll()
@@ -648,13 +712,13 @@ final class HomeGridView: NSVisualEffectView {
         for cat in SiteNav.categories {
             addSection(cat)
         }
-        // 批量构建结束后统一求解一次约束（替代此前每分区一次的全树求解）
-        column.layoutSubtreeIfNeeded()
+        layoutCategories()
+        for id in categoryOrder where activeCategoryIDs.contains(id) { layoutCategoryTiles(id) }
+        ensureVisibleCategoryTiles()
     }
 
     /// flipped 文档视图的坐标原点在顶部，重新进入首页时显式回到顶部（y = 0）。
     func scrollToTop() {
-        layoutSubtreeIfNeeded()
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
@@ -678,118 +742,156 @@ final class HomeGridView: NSVisualEffectView {
 
     private func addCustomSection() {
         addSectionHeader(id: "custom", title: L("nav.custom"), symbol: "star.fill")
-        var tiles: [NSView] = BookmarkManager.shared.bookmarks.map { tile(for: $0) }
-        tiles.append(addCustomTile())
-        addGrid(with: tiles, categoryID: "custom")
+        categorySiteCounts["custom"] = BookmarkManager.shared.bookmarks.count + 1
+        categorySiteProviders["custom"] = { _, _ in [] }
+        addGrid(categoryID: "custom")
+        refreshCustomBookmarks(force: true)
     }
 
     private func addSection(_ cat: NavCategory) {
         addSectionHeader(id: cat.id, title: L(cat.titleKey), symbol: cat.symbol)
-        let tiles = cat.sites.map { tile(for: $0) }
-        addGrid(with: tiles, categoryID: cat.id)
+        categorySiteCounts[cat.id] = cat.sites.count
+        categorySiteProviders[cat.id] = { [weak self] offset, count in
+            guard let self else { return [] }
+            return cat.sites[offset..<min(offset + count, cat.sites.count)].map {
+                self.tile(for: $0, categoryID: cat.id)
+            }
+        }
+        addGrid(categoryID: cat.id)
     }
 
-    private func addGrid(with tiles: [NSView], categoryID: String) {
-        categoryTiles[categoryID] = tiles
-        let grid = NSStackView()
-        grid.orientation = .vertical
-        grid.alignment = .leading
-        grid.spacing = Spacing.m
-        grid.translatesAutoresizingMaskIntoConstraints = false
+    private func addGrid(categoryID: String) {
+        let total = categorySiteCounts[categoryID] ?? 0
+        categoryTiles[categoryID] = []
+        if categoryID == "custom" || expandedCategoryIDs.contains(categoryID) {
+            activeCategoryIDs.insert(categoryID)
+            ensureCategoryTiles(categoryID, count: total)
+        }
+        let grid = FlippedDocumentView()
+        grid.translatesAutoresizingMaskIntoConstraints = true
         categoryGrids[categoryID] = grid
 
-        // 裁剪容器：grid 只钉 top/leading/trailing（不钉 bottom），
-        // 容器高度独立约束，超出部分被 layer 裁剪。收起动画 = 动高度常量。
-        let clip = NSView()
+        // 裁剪容器与文档统一使用顶部原点，收起时始终显示每个分类的前两行。
+        let clip = FlippedDocumentView()
         clip.wantsLayer = true
         clip.layer?.masksToBounds = true
-        clip.translatesAutoresizingMaskIntoConstraints = false
+        clip.setAccessibilityIdentifier("pinbar.home.categoryClip.\(categoryID)")
+        clip.translatesAutoresizingMaskIntoConstraints = true
         clip.addSubview(grid)
         categoryClipViews[categoryID] = clip
-        column.addArrangedSubview(clip)
-        clip.widthAnchor.constraint(
-            equalTo: column.widthAnchor,
-            constant: -(column.edgeInsets.left + column.edgeInsets.right)
-        ).isActive = true
-        let heightConstraint = clip.heightAnchor.constraint(equalToConstant: 0)
-        heightConstraint.isActive = true
-        categoryHeightConstraints[categoryID] = heightConstraint
+        categoryOrder.append(categoryID)
+        column.addSubview(clip)
+        categoryHeights[categoryID] = 0
 
-        NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: clip.topAnchor),
-            grid.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            grid.trailingAnchor.constraint(equalTo: clip.trailingAnchor)
-        ])
         buildCategoryRows(categoryID)
         updateCategoryDisclosure(categoryID)
         applyCategoryVisibility(categoryID, animated: false)
     }
 
-    /// 一次性按完整展开态预建全部行并缓存；折叠/展开仅切换行的 isHidden，避免视图销毁重建造成的跳变。
+    /// 只物化视口前后一屏内的折叠分类，避免首屏为所有分类创建站点。
+    private func ensureVisibleCategoryTiles() {
+        guard !categoryOrder.isEmpty, scroll.contentView.bounds.height > 0 else { return }
+        let viewport = scroll.contentView.bounds.insetBy(dx: 0, dy: -scroll.contentView.bounds.height)
+        for id in categoryOrder where id != "custom" && !activeCategoryIDs.contains(id) {
+            guard let clip = categoryClipViews[id] else { continue }
+            let frame = clip.frame
+            let expanded = expandedCategoryIDs.contains(id)
+            if frame.maxY < viewport.minY || frame.minY > viewport.maxY { continue }
+            activeCategoryIDs.insert(id)
+            let total = categorySiteCounts[id] ?? 0
+            ensureCategoryTiles(id, count: expanded ? total : min(total, gridColumnCount * 2))
+            buildCategoryRows(id)
+            layoutCategoryTiles(id)
+        }
+    }
+
+    private func ensureCategoryTiles(_ id: String, count requested: Int) {
+        guard let provider = categorySiteProviders[id] else { return }
+        let total = categorySiteCounts[id] ?? 0
+        let target = min(total, max(categoryTiles[id]?.count ?? 0, requested))
+        let existing = categoryTiles[id]?.count ?? 0
+        guard target > existing else { return }
+        categoryTiles[id, default: []].append(contentsOf: provider(existing, target - existing))
+    }
+
+    /// tile 直接按行列摆放；只有 tile 内部仍使用约束。
     private func buildCategoryRows(_ id: String) {
         guard let grid = categoryGrids[id], let tiles = categoryTiles[id] else { return }
-        grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        guard !tiles.isEmpty else { categoryRows[id] = []; return }
-
-        let columns = gridColumnCount
-        var rows: [NSStackView] = []
-        stride(from: 0, to: tiles.count, by: columns).forEach { offset in
-            let end = min(offset + columns, tiles.count)
-            var rowViews = Array(tiles[offset..<end])
-            if rowViews.count < columns {
-                rowViews.append(contentsOf: (rowViews.count..<columns).map { _ in NSView() })
-            }
-            let row = NSStackView(views: rowViews)
-            row.orientation = .horizontal
-            row.distribution = .fillEqually
-            row.spacing = Spacing.s
-            row.translatesAutoresizingMaskIntoConstraints = false
-            grid.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
-            rows.append(row)
+        grid.subviews.forEach { $0.removeFromSuperview() }
+        for tile in tiles {
+            tile.translatesAutoresizingMaskIntoConstraints = true
+            grid.addSubview(tile)
         }
-        categoryRows[id] = rows
+    }
+
+    private func layoutCategoryTiles(_ id: String) {
+        guard let grid = categoryGrids[id],
+              let width = categoryClipViews[id]?.bounds.width,
+              width > 0,
+              let tiles = categoryTiles[id] else { return }
+        categoryGridWidths[id] = width
+        let columns = gridColumnCount
+        let gap = Spacing.s
+        let tileWidth = max(0, (width - CGFloat(columns - 1) * gap) / CGFloat(columns))
+        for (index, tile) in tiles.enumerated() {
+            let row = index / columns
+            let column = index % columns
+            tile.frame = NSRect(x: CGFloat(column) * (tileWidth + gap),
+                                 y: CGFloat(row) * (Self.tileRowHeight + Spacing.m),
+                                 width: tileWidth,
+                                 height: Self.tileRowHeight)
+        }
+        let rows = tiles.isEmpty ? 0 : Int(ceil(Double(tiles.count) / Double(columns)))
+        grid.frame = NSRect(x: 0, y: 0, width: width,
+                            height: CGFloat(rows) * Self.tileRowHeight
+                                + CGFloat(max(0, rows - 1)) * Spacing.m)
     }
 
     /// 依据当前折叠态设置分类裁剪容器高度；animated 时对高度做 spring 补间。
     /// 行保持完整渲染，溢出部分由容器 masksToBounds 裁剪——不做 alpha 淡出，
     /// 因此淡出行与新布局内容不会在中间帧叠影（旧方案「阴影」的根因）。
     private func applyCategoryVisibility(_ id: String, animated: Bool) {
-        guard let heightConstraint = categoryHeightConstraints[id],
-              let grid = categoryGrids[id] else { return }
-        let tiles = categoryTiles[id] ?? []
+        guard let grid = categoryGrids[id] else { return }
+        let total = categorySiteCounts[id] ?? categoryTiles[id]?.count ?? 0
         let expanded = expandedCategoryIDs.contains(id)
         let visibleCount = HomeGridLayout.visibleCount(
-            total: tiles.count, columns: gridColumnCount, expanded: expanded)
-        let visibleRows = tiles.isEmpty ? 0
+            total: total, columns: gridColumnCount, expanded: expanded)
+        let visibleRows = total == 0 ? 0
             : Int(ceil(Double(visibleCount) / Double(max(1, gridColumnCount))))
         let rowHeight = Self.tileRowHeight
-        let spacing = grid.spacing
+        let spacing = Spacing.m
         let targetHeight = visibleRows > 0
             ? CGFloat(visibleRows) * rowHeight + CGFloat(visibleRows - 1) * spacing
             : 0
+        let oldHeight = categoryClipViews[id]?.frame.height
+            ?? categoryHeights[id] ?? targetHeight
+        layoutCategoryTiles(id)
 
-        // 行保持可见（历史状态可能设置过 isHidden/alpha，这里复位一次）。
-        for row in categoryRows[id] ?? [] {
-            row.isHidden = false
-            row.alphaValue = 1
-        }
-
-        guard animated, !Motion.reduceMotion else {
-            heightConstraint.constant = targetHeight
-            if !isBulkBuilding {
-                column.layoutSubtreeIfNeeded()
-            }
+        guard animated, !Motion.reduceMotion, !isBulkBuilding else {
+            categoryHeights[id] = targetHeight
+            if !isBulkBuilding { layoutCategories() }
             return
         }
 
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.base
-            context.timingFunction = Motion.easeSpring
-            context.allowsImplicitAnimation = true
-            heightConstraint.animator().constant = targetHeight
-            self.column.layoutSubtreeIfNeeded()
+        if let previous = categoryAnimations.removeValue(forKey: id) {
+            previous.onUpdate = nil
+            previous.onFinish = nil
+            previous.stop()
         }
+        let animation = CategoryHeightAnimation(from: oldHeight, to: targetHeight)
+        animation.onUpdate = { [weak self] height in
+            guard let self else { return }
+            self.categoryHeights[id] = height
+            self.layoutCategories()
+        }
+        animation.onFinish = { [weak self, weak animation] in
+            guard let self, let animation, self.categoryAnimations[id] === animation else { return }
+            self.categoryAnimations.removeValue(forKey: id)
+            self.categoryHeights[id] = targetHeight
+            self.layoutCategories()
+        }
+        categoryAnimations[id] = animation
+        animation.start()
     }
 
     private func addSectionHeader(id: String, title: String, symbol: String) {
@@ -797,6 +899,7 @@ final class HomeGridView: NSVisualEffectView {
         // 分类标题不画 hover 背景条，避免看起来像错位的分段控件。
         header.hoverBackground = false
         header.setAccessibilityRole(.button)
+        header.setAccessibilityIdentifier("pinbar.home.category.\(id)")
         header.setAccessibilityLabel(title)
         header.onTap = { [weak self] in self?.toggleCategory(id) }
         categoryHeaders[id] = header
@@ -841,20 +944,42 @@ final class HomeGridView: NSVisualEffectView {
             chevron.heightAnchor.constraint(equalToConstant: 10)
         ])
 
-        column.addArrangedSubview(header)
-        header.widthAnchor.constraint(
-            equalTo: column.widthAnchor,
-            constant: -(column.edgeInsets.left + column.edgeInsets.right)
-        ).isActive = true
+        header.translatesAutoresizingMaskIntoConstraints = true
+        column.addSubview(header)
+    }
+
+    /// 手动顺序布局分类，避免单个分区高度变化触发整列 Auto Layout 求解。
+    private func layoutCategories() {
+        let width = scroll.contentView.bounds.width > 0
+            ? scroll.contentView.bounds.width : column.bounds.width
+        let contentWidth = max(0, width - Self.columnInsets.left - Self.columnInsets.right)
+        var y = Self.columnInsets.top
+        for id in categoryOrder {
+            guard let header = categoryHeaders[id], let clip = categoryClipViews[id] else { continue }
+            header.frame = NSRect(x: Self.columnInsets.left, y: y,
+                                  width: contentWidth, height: categoryHeaderHeight)
+            y += categoryHeaderHeight + 4
+            let height = categoryHeights[id] ?? 0
+            clip.frame = NSRect(x: Self.columnInsets.left, y: y,
+                                width: contentWidth, height: height)
+            y += height + categorySpacing
+        }
+        y += Self.columnInsets.bottom - categorySpacing
+        column.frame = NSRect(x: 0, y: 0, width: scroll.contentView.bounds.width,
+                              height: max(0, y))
+        if let document = scroll.documentView {
+            document.frame = NSRect(x: 0, y: 0, width: scroll.contentView.bounds.width,
+                                    height: max(y, scroll.contentView.bounds.height))
+        }
     }
 
     private func updateCategoryDisclosure(_ id: String) {
-        guard let tiles = categoryTiles[id],
-              let header = categoryHeaders[id],
+        let total = categorySiteCounts[id] ?? categoryTiles[id]?.count ?? 0
+        guard let header = categoryHeaders[id],
               let toggleLabel = categoryToggleLabels[id],
               let chevron = categoryChevrons[id] else { return }
 
-        let canExpand = HomeGridLayout.canExpand(total: tiles.count, columns: gridColumnCount)
+        let canExpand = HomeGridLayout.canExpand(total: total, columns: gridColumnCount)
         let expanded = expandedCategoryIDs.contains(id)
         toggleLabel.isHidden = !canExpand
         chevron.isHidden = !canExpand
@@ -874,10 +999,16 @@ final class HomeGridView: NSVisualEffectView {
     }
 
     private func toggleCategory(_ id: String) {
-        guard let tiles = categoryTiles[id],
-              HomeGridLayout.canExpand(total: tiles.count, columns: gridColumnCount) else { return }
+        let total = categorySiteCounts[id] ?? categoryTiles[id]?.count ?? 0
+        guard HomeGridLayout.canExpand(total: total, columns: gridColumnCount) else { return }
 
         let willExpand = !expandedCategoryIDs.contains(id)
+        if willExpand {
+            activeCategoryIDs.insert(id)
+            ensureCategoryTiles(id, count: total)
+            buildCategoryRows(id)
+            layoutCategoryTiles(id)
+        }
         let clipView = scroll.contentView
         let oldOffset = clipView.bounds.origin.y
 
@@ -913,12 +1044,19 @@ final class HomeGridView: NSVisualEffectView {
     /// hover 只保留徽章放大，不画灰色底（滚动时 tracking 残留灰块，观感像错位）
     private func makeTile(title: String, url: String, menu: NSMenu?,
                           customIconData: Data? = nil) -> ClosureControl {
+        makeTile(title: title, url: url, menu: menu, customIconData: customIconData,
+                 identifier: "pinbar.home.tile.builtin")
+    }
+
+    private func makeTile(title: String, url: String, menu: NSMenu?,
+                          customIconData: Data? = nil, identifier: String) -> ClosureControl {
         let cell = ClosureControl()
         cell.hoverBackground = true
         // 6% labelColor 圆角底：深浅色与自定义背景下都能提供克制的 hover 反馈
         cell.hoverColor = homeLabelColor.withAlphaComponent(0.06)
         cell.layer?.cornerRadius = Radius.control
         cell.toolTip = url
+        cell.setAccessibilityIdentifier(identifier)
         cell.setAccessibilityLabel(title)
         cell.setAccessibilityValue(url)
 
@@ -984,12 +1122,14 @@ final class HomeGridView: NSVisualEffectView {
     private func tile(for bookmark: Bookmark) -> NSControl {
         makeTile(title: bookmark.title, url: bookmark.url,
                  menu: tileMenuProvider?(bookmark),
-                 customIconData: bookmark.customIconData)
+                 customIconData: bookmark.customIconData,
+                 identifier: "pinbar.home.bookmark.\(bookmark.id.uuidString)")
     }
 
-    private func tile(for site: NavSite) -> NSControl {
+    private func tile(for site: NavSite, categoryID: String) -> NSControl {
         makeTile(title: site.title, url: site.url,
-                 menu: builtinMenuProvider?(site))
+                 menu: builtinMenuProvider?(site),
+                 identifier: "pinbar.home.tile.\(categoryID)")
     }
 
     /// 自定义区末尾的「+ 添加」tile（与站点 tile 同宽保证对齐）
@@ -997,6 +1137,7 @@ final class HomeGridView: NSVisualEffectView {
         let cell = ClosureControl()
         cell.hoverBackground = false
         cell.toolTip = L("nav.add_hint")
+        cell.setAccessibilityIdentifier("pinbar.home.add-custom")
         cell.setAccessibilityLabel(L("a11y.add_custom_tile"))
 
         // 虚线圆角描边容器：与站点 tile 徽章同尺寸，视觉上是“可添加的空位”
@@ -1033,6 +1174,42 @@ final class HomeGridView: NSVisualEffectView {
 /// 首页滚动文档容器：flipped 坐标（原点在左上），保证分类展开时内容向下增长。
 private final class FlippedDocumentView: NSView {
     override var isFlipped: Bool { true }
+}
+
+private final class CategoryHeightAnimation: NSAnimation, NSAnimationDelegate {
+    let fromHeight: CGFloat
+    let toHeight: CGFloat
+    var onUpdate: ((CGFloat) -> Void)?
+    var onFinish: (() -> Void)?
+    private var didFinish = false
+
+    init(from: CGFloat, to: CGFloat) {
+        fromHeight = from
+        toHeight = to
+        super.init(duration: Motion.base, animationCurve: .easeInOut)
+        animationBlockingMode = .nonblocking
+        delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var currentProgress: NSAnimation.Progress {
+        didSet {
+            let height = fromHeight + (toHeight - fromHeight) * CGFloat(currentProgress)
+            onUpdate?(height)
+        }
+    }
+
+    func animationDidEnd(_ animation: NSAnimation) { finishOnce() }
+
+    func animationDidStop(_ animation: NSAnimation) { finishOnce() }
+
+    private func finishOnce() {
+        guard !didFinish else { return }
+        didFinish = true
+        onFinish?()
+    }
 }
 
 /// 「+ 添加」tile 的虚线圆角占位视图：布局完成后按实际 bounds 生成虚线路径。

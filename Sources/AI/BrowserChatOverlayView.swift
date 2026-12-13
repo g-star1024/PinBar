@@ -192,7 +192,7 @@ final class BrowserChatOverlayView: DynamicColorView {
 
         let button = NSButton(title: LT("Assistant", "assistant.empty.open_settings"),
                               target: self, action: #selector(settingsClicked))
-        button.bezelStyle = .rounded
+        button.applyPrimaryStyle()
 
         emptyStateStack.addArrangedSubview(icon)
         emptyStateStack.addArrangedSubview(title)

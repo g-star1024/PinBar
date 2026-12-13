@@ -89,14 +89,14 @@ final class BrowserChatInputCard: DynamicColorView, NSTextViewDelegate {
         addSubview(placeholderLabel)
 
         sendButton.title = LT("Assistant", "assistant.chat.send")
-        sendButton.bezelStyle = .rounded
+        sendButton.applyPrimaryStyle()
         sendButton.target = self
         sendButton.action = #selector(sendClicked)
         sendButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(sendButton)
 
         stopButton.title = LT("Assistant", "assistant.chat.stop")
-        stopButton.bezelStyle = .rounded
+        stopButton.applySubtleStyle()
         stopButton.target = self
         stopButton.action = #selector(stopClicked)
         stopButton.translatesAutoresizingMaskIntoConstraints = false

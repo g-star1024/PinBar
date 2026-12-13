@@ -287,10 +287,13 @@ private final class PageAlertOverlayView: NSView {
             NSSize(width: messageWidth, height: max(0, bounds.height - 160)))
         let messageHeight = ceil(messageFit.height)
 
-        let buttonHeight: CGFloat = 30
+        let buttonHeight: CGFloat = 28
         let buttonSpacing: CGFloat = 8
-        let buttonWidths = buttons.map {
-            ceil($0.sizeThatFits(NSSize(width: 1000, height: buttonHeight)).width + 8)
+        let buttonWidths = buttons.map { button -> CGFloat in
+            // 与共享胶囊的左右 14pt 留白保持一致。
+            let textWidth = button.sizeThatFits(
+                NSSize(width: 1000, height: buttonHeight)).width
+            return ceil(max(button.fittingSize.width, textWidth + 28))
         }
         let horizontalButtonsWidth = buttonWidths.reduce(0, +)
             + CGFloat(max(0, buttons.count - 1)) * buttonSpacing
@@ -380,10 +383,13 @@ private final class PageAlertOverlayView: NSView {
             button.tag = index
             button.target = self
             button.action = #selector(buttonClicked(_:))
-            button.bezelStyle = .rounded
             button.controlSize = .small
-            button.font = Typography.body()
-            if index == 0 { button.keyEquivalent = "\r" }
+            if index == 0 {
+                button.applyPrimaryStyle(font: Typography.body())
+                button.keyEquivalent = "\r"
+            } else {
+                button.applySubtleStyle(font: Typography.body())
+            }
             card.addSubview(button)
             return button
         }

@@ -83,10 +83,11 @@ final class ScriptMetadataWindowController: NSWindowController {
         let cancel = NSButton(title: scriptLocalized("script.cancel", fallback: "取消"),
                              target: self, action: #selector(cancelPressed))
         cancel.keyEquivalent = "\u{1b}"
+        cancel.applySubtleStyle()
         let save = NSButton(title: scriptLocalized("script.save", fallback: "保存"),
                             target: self, action: #selector(savePressed))
         save.keyEquivalent = "\r"
-        save.bezelStyle = .rounded
+        save.applyPrimaryStyle()
         let bottom = NSStackView(views: [cancel, save])
         bottom.orientation = .horizontal
         bottom.spacing = 10

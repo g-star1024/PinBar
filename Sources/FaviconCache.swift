@@ -19,12 +19,23 @@ final class FaviconCache {
     private var session: URLSession
     private let diskDirectory: URL?
     private var fetching: Set<String> = []
+    private var diskLoading: Set<String> = []
+    private var failedAt: [String: Date] = [:]
     private var pending: [String: [(NSImage?) -> Void]] = [:]
+    private let diskIOQueue = DispatchQueue(label: "com.pinbar.favicon.disk", qos: .utility)
+    private struct QueuedRequest {
+        let url: URL
+        let completion: (Data?, URLResponse?, Error?) -> Void
+    }
+    private var queuedRequests: [QueuedRequest] = []
+    private var activeRequestCount = 0
+    private let maxConcurrentRequests = 8
+    private let failureRetryInterval: TimeInterval = 10 * 60
 
     private init() {
         // Intel 稳定档内存预算减半（蓝图 §05）
         memory.totalCostLimit = Perf.tier == .performance ? 64 * 1024 * 1024 : 32 * 1024 * 1024
-        memory.countLimit = 200
+        memory.countLimit = 600
 
         let config = ProxySettings.makeURLSessionConfiguration(ephemeral: true)
         config.timeoutIntervalForRequest = 8
@@ -58,6 +69,7 @@ final class FaviconCache {
                     + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
             ]
             self?.session = URLSession(configuration: config)
+            self?.failedAt.removeAll()
         }
     }
 
@@ -67,23 +79,80 @@ final class FaviconCache {
     func cached(for urlString: String) -> NSImage? {
         guard let host = Self.host(of: urlString) else { return nil }
         if let image = memory.object(forKey: host as NSString) { return image }
-        guard let url = diskURL(for: host), let image = NSImage(contentsOf: url) else { return nil }
-        memory.setObject(image, forKey: host as NSString, cost: Self.cost(of: image))
+        let image = diskURL(for: host).flatMap { NSImage(contentsOf: $0) }
+        if let image { memory.setObject(image, forKey: host as NSString, cost: Self.cost(of: image)) }
         return image
     }
 
-    /// 异步加载：命中缓存立即回调；否则抓取（同一 host 并发请求自动合并）
+    /// 异步加载：内存立即回调，磁盘后台解码，网络请求合并。
     func load(for urlString: String, completion: @escaping (NSImage?) -> Void) {
         guard let host = Self.host(of: urlString) else { completion(nil); return }
-        if let image = cached(for: urlString) { completion(image); return }
-
-        if fetching.contains(host) {
-            pending[host, default: []].append(completion)
+        if let image = memory.object(forKey: host as NSString) {
+            completion(image)
             return
         }
+
+        pending[host, default: []].append(completion)
+        if let failed = failedAt[host],
+           Date().timeIntervalSince(failed) < failureRetryInterval {
+            let completions = pending.removeValue(forKey: host) ?? []
+            completions.forEach { $0(nil) }
+            return
+        }
+        guard !fetching.contains(host), !diskLoading.contains(host) else { return }
+        diskLoading.insert(host)
+        guard let url = diskURL(for: host) else {
+            diskLoading.remove(host)
+            beginNetworkFetch(host: host, pageURLString: urlString)
+            return
+        }
+
+        diskIOQueue.async { [weak self] in
+            let image = NSImage(contentsOf: url)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.diskLoading.remove(host)
+                if let image {
+                    self.memory.setObject(image, forKey: host as NSString,
+                                          cost: Self.cost(of: image))
+                    let completions = self.pending.removeValue(forKey: host) ?? []
+                    completions.forEach { $0(image) }
+                } else {
+                    self.beginNetworkFetch(host: host, pageURLString: urlString)
+                }
+            }
+        }
+    }
+
+    private func beginNetworkFetch(host: String, pageURLString: String) {
+        guard !fetching.contains(host) else { return }
         fetching.insert(host)
-        pending[host] = [completion]
-        startFetch(host: host, pageURLString: urlString)
+        startFetch(host: host, pageURLString: pageURLString)
+    }
+
+    private func dataTask(with url: URL,
+                          completion: @escaping (Data?, URLResponse?, Error?) -> Void) {
+        DispatchQueue.main.async {
+            self.queuedRequests.append(QueuedRequest(url: url, completion: completion))
+            self.drainRequestQueue()
+        }
+    }
+
+    private func drainRequestQueue() {
+        while activeRequestCount < maxConcurrentRequests, !queuedRequests.isEmpty {
+            let request = queuedRequests.removeFirst()
+            activeRequestCount += 1
+            var urlRequest = URLRequest(url: request.url)
+            urlRequest.timeoutInterval = 8
+            session.dataTask(with: urlRequest) { [weak self] data, response, error in
+                request.completion(data, response, error)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.activeRequestCount -= 1
+                    self.drainRequestQueue()
+                }
+            }.resume()
+        }
     }
 
     /// 仅预热缓存，不关心结果（用于页面加载完成、状态栏图标首次渲染）
@@ -149,7 +218,7 @@ final class FaviconCache {
 
         for (index, url) in candidates.enumerated() {
             group.enter()
-            session.dataTask(with: url) { data, response, _ in
+            dataTask(with: url) { data, response, _ in
                 defer { group.leave() }
                 guard let data, data.count <= 2_000_000,
                       let http = response as? HTTPURLResponse,
@@ -158,7 +227,7 @@ final class FaviconCache {
                 lock.lock()
                 images[index] = image
                 lock.unlock()
-            }.resume()
+            }
         }
 
         group.notify(queue: .global(qos: .userInitiated)) {
@@ -216,9 +285,7 @@ final class FaviconCache {
             completion([])
             return
         }
-        var request = URLRequest(url: pageURL)
-        request.timeoutInterval = 8
-        session.dataTask(with: request) { [weak self] data, _, _ in
+        dataTask(with: pageURL) { [weak self] data, _, _ in
             guard let data, !data.isEmpty else { completion([]); return }
             // 只解析前 400KB，避免大页面浪费内存
             let text = String(decoding: data.prefix(400_000), as: UTF8.self)
@@ -227,16 +294,14 @@ final class FaviconCache {
                 completion(icons)
                 return
             }
-            var manifestRequest = URLRequest(url: manifestURL)
-            manifestRequest.timeoutInterval = 6
-            self?.session.dataTask(with: manifestRequest) { manifestData, _, _ in
+            self?.dataTask(with: manifestURL) { manifestData, _, _ in
                 guard let manifestData, manifestData.count <= 1_000_000 else {
                     completion(icons)
                     return
                 }
                 completion(icons + Self.parseManifestIcons(manifestData, base: manifestURL))
-            }.resume()
-        }.resume()
+            }
+        }
     }
 
     static func parseIconLinks(_ html: String, base: URL) -> [URL] {
@@ -310,10 +375,17 @@ final class FaviconCache {
     private func finish(host: String, image: NSImage?) {
         DispatchQueue.main.async {
             self.fetching.remove(host)
+            if image == nil {
+                self.failedAt[host] = Date()
+            } else {
+                self.failedAt.removeValue(forKey: host)
+            }
             let completions = self.pending.removeValue(forKey: host) ?? []
             if let image {
                 self.memory.setObject(image, forKey: host as NSString, cost: Self.cost(of: image))
-                if let url = self.diskURL(for: host) { Self.writePNG(image, to: url) }
+                if let url = self.diskURL(for: host) {
+                    self.diskIOQueue.async { Self.writePNG(image, to: url) }
+                }
                 NotificationCenter.default.post(name: .pinbarFaviconLoaded, object: host)
             }
             completions.forEach { $0(image) }

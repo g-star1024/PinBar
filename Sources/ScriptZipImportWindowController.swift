@@ -86,11 +86,12 @@ final class ScriptZipImportWindowController: NSWindowController, NSTableViewData
         let cancelButton = NSButton(title: scriptLocalized("script.cancel", fallback: "取消"),
                                     target: self, action: #selector(cancelImport))
         cancelButton.keyEquivalent = "\u{1b}"
+        cancelButton.applySubtleStyle()
         importButton.title = scriptLocalized("script.zip.import", fallback: "导入所选")
         importButton.target = self
         importButton.action = #selector(importSelected)
         importButton.keyEquivalent = "\r"
-        importButton.bezelStyle = .rounded
+        importButton.applyPrimaryStyle()
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)

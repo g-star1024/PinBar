@@ -340,8 +340,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         ) { [weak self] _ in
             guard let self else { return }
             if self.homeGridVisible {
-                self.homeGrid.configure()
-                self.updateToolbarAppearance()
+                self.homeGrid.refreshCustomBookmarks()
             } else {
                 self.homeGrid.markGridDirty()
             }
@@ -1235,7 +1234,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             } else {
                 load(tabs[currentTabIndex].url)
             }
-            updateTabBarUI()
+            if tabs.count > 1 { updateTabBarUI() }
             return
         }
         if hasPendingTabImport {
@@ -1251,7 +1250,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         } else {
             load(homeURL)
         }
-        updateTabBarUI()
     }
 
     // MARK: - 多标签（对标 MenubarX ⌘N / ⇧⌘W）
@@ -1574,18 +1572,20 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         savedURLForDestroy = nil
         savedInteractionStateForDestroy = nil
 
+        var tabDidChange = false
         if tabs.indices.contains(currentTabIndex) {
             let tabID = tabs[currentTabIndex].id
             forgetTabInteractionState(tabID)
+            tabDidChange = !tabs[currentTabIndex].url.isEmpty || !tabs[currentTabIndex].title.isEmpty
             tabs[currentTabIndex].url = ""
             tabs[currentTabIndex].title = ""
         }
         toolbar.syncURL("")
         showHomeGrid()
-        // 通知状态栏恢复默认图钉图标（主面板浏览网站时图标已切换为该站 favicon）。
-        onPageInfoChange?("", "")
-        updateTabBarUI()
-        saveTabs()
+        if tabDidChange {
+            updateTabBarUI()
+            saveTabs()
+        }
     }
 
     private func restoreCurrentTab(force: Bool) {
@@ -1627,6 +1627,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     func updateTabBarUI() {
         let show = showsInternalTabBar && tabs.count > 1
+        guard show || tabBarHeightConstraint.constant != 0 || !tabBar.isHidden else {
+            tabBar.configure(tabs: tabs, current: currentTabIndex)
+            return
+        }
         // 标签条动效（蓝图 W2）：高度 0↔28 + 透明度过渡（Motion.base）
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.base
@@ -1955,9 +1959,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             finalTitle = t
         }
         BookmarkManager.shared.add(title: finalTitle, url: u)
-        if homeGridVisible {
-            homeGrid.configure()
-        } else {
+        if !homeGridVisible {
             homeGrid.markGridDirty()
         }
     }

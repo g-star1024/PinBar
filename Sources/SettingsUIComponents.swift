@@ -277,98 +277,208 @@ final class SettingsEmptyStateView: NSView {
 // MARK: - 按钮样式
 
 private var settingsButtonWidthKey: UInt8 = 0
+private var settingsButtonHeightKey: UInt8 = 0
+private var settingsButtonStateKey: UInt8 = 0
+
+private enum SettingsButtonTone {
+    case primary, subtle, danger
+}
+
+/// 统一管理胶囊按钮的主题、悬停与禁用态；状态对象通过 associated object 跟随按钮。
+private final class SettingsButtonState: NSObject {
+    weak var button: NSButton?
+    var tone: SettingsButtonTone
+    var font: NSFont
+    var hovering = false
+    private var themeTokens: [NSObjectProtocol] = []
+    private var enabledObservation: NSKeyValueObservation?
+    private var titleObservation: NSKeyValueObservation?
+    private var frameObservation: NSKeyValueObservation?
+    private var appearanceObservation: NSKeyValueObservation?
+    private var isRendering = false
+
+    init(button: NSButton, tone: SettingsButtonTone, font: NSFont) {
+        self.button = button
+        self.tone = tone
+        self.font = font
+        super.init()
+
+        let tracking = NSTrackingArea(
+            rect: .zero,
+            options: [.inVisibleRect, .mouseEnteredAndExited, .activeAlways],
+            owner: self,
+            userInfo: nil)
+        button.addTrackingArea(tracking)
+
+        themeTokens.append(NotificationCenter.default.addObserver(
+            forName: .pinbarThemeChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.render() })
+        appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.render() }
+        }
+        enabledObservation = button.observe(\.isEnabled, options: [.new]) { [weak self] _, _ in
+            self?.render()
+        }
+        titleObservation = button.observe(\.title, options: [.new]) { [weak self] _, _ in
+            guard let self, let button = self.button else { return }
+            button.applySettingsMetrics()
+            self.render()
+        }
+        frameObservation = button.observe(\.frame, options: [.new]) { [weak button] _, _ in
+            guard let button, button.bounds.height > 0 else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            button.layer?.cornerRadius = button.bounds.height / 2
+            CATransaction.commit()
+        }
+    }
+
+    deinit {
+        themeTokens.forEach { NotificationCenter.default.removeObserver($0) }
+        enabledObservation?.invalidate()
+        titleObservation?.invalidate()
+        frameObservation?.invalidate()
+        appearanceObservation?.invalidate()
+    }
+
+    @objc private func mouseEntered(with event: NSEvent) {
+        hovering = true
+        render()
+    }
+
+    @objc private func mouseExited(with event: NSEvent) {
+        hovering = false
+        render()
+    }
+
+    func render() {
+        guard let button, !isRendering else { return }
+        isRendering = true
+        defer { isRendering = false }
+        let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let enabled = button.isEnabled
+        let emphasizedHover = hovering && enabled
+
+        let background: NSColor
+        let foreground: NSColor
+        switch tone {
+        case .primary:
+            let accent = ThemeManager.accent
+            background = emphasizedHover
+                ? (accent.blended(withFraction: dark ? 0.16 : 0.10, of: .white) ?? accent)
+                : accent
+            foreground = .white
+            button.layer?.shadowColor = accent.resolvedCGColor(for: button.effectiveAppearance)
+            button.layer?.shadowOpacity = enabled ? (dark ? 0.0 : 0.22) : 0
+            button.layer?.shadowRadius = 4
+            button.layer?.shadowOffset = CGSize(width: 0, height: 1)
+        case .subtle:
+            if dark {
+                background = NSColor.white.withAlphaComponent(emphasizedHover ? 0.16 : 0.10)
+            } else {
+                background = NSColor(white: emphasizedHover ? 0.865 : 0.914, alpha: 1)
+            }
+            foreground = .labelColor
+            button.layer?.shadowOpacity = 0
+        case .danger:
+            background = NSColor.systemRed.withAlphaComponent(
+                dark ? (emphasizedHover ? 0.22 : 0.16) : (emphasizedHover ? 0.16 : 0.10))
+            foreground = .systemRed
+            button.layer?.shadowOpacity = 0
+        }
+
+        let resolvedBackground = enabled ? background : background.withDynamicAlphaComponent(0.42)
+        button.layer?.backgroundColor = resolvedBackground
+            .resolvedCGColor(for: button.effectiveAppearance)
+        let textColor = enabled ? foreground : foreground.withDynamicAlphaComponent(0.55)
+        button.contentTintColor = textColor
+        button.font = font
+        if !button.title.isEmpty {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            button.attributedTitle = NSAttributedString(string: button.title, attributes: [
+                .font: font,
+                .foregroundColor: textColor,
+                .paragraphStyle: paragraph
+            ])
+        }
+    }
+}
 
 extension NSButton {
-    /// AppKit 的无边框文字按钮几乎没有左右留白；按当前标题补 11pt。
-    fileprivate func applySettingsHorizontalPadding() {
-        guard !title.isEmpty, imagePosition != .imageOnly else { return }
+    /// AppKit 的无边框文字按钮几乎没有左右留白；按当前标题补 14pt/侧。
+    /// 高度使用 750 优先级：AI 输入区等已有的 22/26/30pt 显式约束仍可覆盖。
+    fileprivate func applySettingsMetrics() {
         translatesAutoresizingMaskIntoConstraints = false
-        let width: NSLayoutConstraint
-        if let existing = objc_getAssociatedObject(self, &settingsButtonWidthKey) as? NSLayoutConstraint {
-            width = existing
+
+        if !title.isEmpty && imagePosition != .imageOnly {
+            let width: NSLayoutConstraint
+            if let existing = objc_getAssociatedObject(self, &settingsButtonWidthKey) as? NSLayoutConstraint {
+                width = existing
+            } else {
+                width = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+                width.isActive = true
+                objc_setAssociatedObject(self, &settingsButtonWidthKey, width,
+                                         .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            }
+            width.constant = sizeThatFits(NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                                  height: CGFloat.greatestFiniteMagnitude)).width + 28
+            setContentHuggingPriority(.required, for: .horizontal)
+        }
+
+        let height: NSLayoutConstraint
+        if let existing = objc_getAssociatedObject(self, &settingsButtonHeightKey) as? NSLayoutConstraint {
+            height = existing
         } else {
-            width = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
-            width.isActive = true
-            objc_setAssociatedObject(self, &settingsButtonWidthKey, width,
+            height = heightAnchor.constraint(equalToConstant: 28)
+            height.priority = .defaultHigh
+            height.isActive = true
+            objc_setAssociatedObject(self, &settingsButtonHeightKey, height,
                                      .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
-        width.constant = sizeThatFits(NSSize(width: CGFloat.greatestFiniteMagnitude,
-                                              height: CGFloat.greatestFiniteMagnitude)).width + 22
-        setContentHuggingPriority(.required, for: .horizontal)
+        height.constant = 28
     }
 
-    /// 主操作按钮：accent 填充 + 圆角 + 白色文字（悬浮阴影提示可点性）
+    fileprivate func installSettingsButtonStyle(tone: SettingsButtonTone, font: NSFont) {
+        wantsLayer = true
+        isBordered = false
+        layer?.cornerRadius = 14
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0
+        self.font = font
+        applySettingsMetrics()
+
+        if let state = objc_getAssociatedObject(self, &settingsButtonStateKey) as? SettingsButtonState {
+            state.tone = tone
+            state.font = font
+            state.render()
+        } else {
+            let state = SettingsButtonState(button: self, tone: tone, font: font)
+            objc_setAssociatedObject(self, &settingsButtonStateKey, state,
+                                     .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            state.render()
+        }
+    }
+
+    /// 主操作：accent 填充、白色文字与完整胶囊外形。
     func applyPrimaryStyle(font: NSFont? = nil) {
-        wantsLayer = true
-        isBordered = false
-        layer?.cornerRadius = Radius.settingsButton
-        layer?.cornerCurve = .continuous
-        // 不能以 window 为前置条件：按钮创建时通常尚未入窗，否则背景永远不生效
-        setPrimaryTheme(font: font)
-        NotificationCenter.default.addObserver(
-            forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setPrimaryTheme(font: font) }
+        installSettingsButtonStyle(
+            tone: .primary,
+            font: font ?? .systemFont(ofSize: Typography.emphasized, weight: .semibold))
     }
 
-    private func setPrimaryTheme(font: NSFont? = nil) {
-        layer?.backgroundColor = ThemeManager.accent.resolvedCGColor(for: effectiveAppearance)
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.shadowColor = ThemeManager.accent.resolvedCGColor(for: effectiveAppearance)
-        layer?.shadowOpacity = dark ? 0.0 : 0.25
-        layer?.shadowRadius = 4
-        layer?.shadowOffset = CGSize(width: 0, height: 1)
-        (cell as? NSTextFieldCell)?.textColor = .white
-        contentTintColor = .white
-        self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .semibold)
-        applySettingsHorizontalPadding()
-    }
-
-    /// 次级按钮：系统灰底、无描边，与主按钮形成层级。
+    /// 次级操作：浅灰／深灰底胶囊，无描边。
     func applySubtleStyle(font: NSFont? = nil) {
-        wantsLayer = true
-        isBordered = false
-        layer?.cornerRadius = Radius.settingsButton
-        layer?.cornerCurve = .continuous
-        setSubtleTheme(font: font)
-        NotificationCenter.default.addObserver(
-            forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setSubtleTheme(font: font) }
+        installSettingsButtonStyle(
+            tone: .subtle,
+            font: font ?? .systemFont(ofSize: Typography.emphasized, weight: .medium))
     }
 
-    private func setSubtleTheme(font: NSFont? = nil) {
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.10)
-                                       : NSColor(white: 0.914, alpha: 1))
-            .resolvedCGColor(for: effectiveAppearance)
-        layer?.borderWidth = 0
-        (cell as? NSTextFieldCell)?.textColor = NSColor.labelColor
-        contentTintColor = .labelColor
-        self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
-        applySettingsHorizontalPadding()
-    }
-
-    /// 危险操作按钮（删除等）：淡红底红字、无描边。
+    /// 危险操作：淡红底红字胶囊；禁用时自动降低视觉权重。
     func applyDangerStyle(font: NSFont? = nil) {
-        wantsLayer = true
-        isBordered = false
-        layer?.cornerRadius = Radius.settingsButton
-        layer?.cornerCurve = .continuous
-        setDangerTheme(font: font)
-        NotificationCenter.default.addObserver(
-            forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.setDangerTheme(font: font) }
-    }
-
-    private func setDangerTheme(font: NSFont? = nil) {
-        let red = NSColor.systemRed
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.backgroundColor = red.withDynamicAlphaComponent(dark ? 0.16 : 0.10)
-            .resolvedCGColor(for: effectiveAppearance)
-        layer?.borderWidth = 0
-        (cell as? NSTextFieldCell)?.textColor = red
-        contentTintColor = red
-        self.font = font ?? NSFont.systemFont(ofSize: Typography.emphasized, weight: .medium)
-        applySettingsHorizontalPadding()
+        installSettingsButtonStyle(
+            tone: .danger,
+            font: font ?? .systemFont(ofSize: Typography.emphasized, weight: .medium))
     }
 }
 
@@ -560,7 +670,7 @@ final class SettingsPillButton: NSButton {
         isBordered = false
         bezelStyle = .inline
         wantsLayer = true
-        layer?.cornerRadius = 12
+        layer?.cornerRadius = Radius.settingsButton
         layer?.cornerCurve = .continuous
         font = Typography.caption()
         contentTintColor = .secondaryLabelColor
@@ -577,6 +687,11 @@ final class SettingsPillButton: NSButton {
         size.width += horizontalPadding * 2
         size.height = max(size.height, 24)
         return size
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
     }
 
     override func viewDidChangeEffectiveAppearance() {

@@ -416,7 +416,7 @@ final class ShortcutsWindowController: NSWindowController {
 
         let reset = NSButton(title: L("shortcuts.reset_global"), target: self,
                              action: #selector(resetGlobal))
-        reset.bezelStyle = .rounded
+        reset.applySubtleStyle()
         reset.translatesAutoresizingMaskIntoConstraints = false
         window?.contentView?.addSubview(reset)
 
@@ -478,7 +478,7 @@ final class ShortcutsWindowController: NSWindowController {
         let record = NSButton(title: row.shortcut?.displayString ?? L("shortcuts.record"),
                               target: self, action: #selector(recordShortcut(_:)))
         record.tag = index
-        record.bezelStyle = .rounded
+        record.applySubtleStyle()
         record.translatesAutoresizingMaskIntoConstraints = false
         let clear = NSButton(title: L("shortcuts.clear"), target: self,
                              action: #selector(clearShortcut(_:)))

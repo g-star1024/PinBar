@@ -750,8 +750,9 @@ extension BrowserViewController: NSMenuDelegate {
         guard let raw = sender.representedObject as? String,
               let id = UUID(uuidString: raw) else { return }
         BookmarkManager.shared.remove(id: id)
-        homeGridVisible = true
-        showHomeGrid()
+        if !homeGridVisible {
+            showHomeGrid()
+        }
     }
 
     // MARK: - 内置站点 tile 右键

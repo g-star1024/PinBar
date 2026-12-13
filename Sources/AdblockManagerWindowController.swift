@@ -134,7 +134,7 @@ final class AdblockManagerWindowController: NSWindowController {
             target: self,
             action: #selector(updateAllSubscriptions)
         )
-        updateAllButton.bezelStyle = .rounded
+        updateAllButton.applySubtleStyle(font: Typography.caption())
         updateAllButton.controlSize = .small
 
         updateAllStatusLabel = NSTextField(labelWithString: "")
@@ -167,7 +167,7 @@ final class AdblockManagerWindowController: NSWindowController {
             target: self,
             action: #selector(addCustomSubscription)
         )
-        addButton.bezelStyle = .rounded
+        addButton.applySubtleStyle(font: Typography.caption())
         addButton.controlSize = .small
 
         let form = makeFormRow(views: [urlLabel, subscriptionURLField, addButton])
@@ -200,7 +200,7 @@ final class AdblockManagerWindowController: NSWindowController {
             target: self,
             action: #selector(addDomainRule)
         )
-        addButton.bezelStyle = .rounded
+        addButton.applySubtleStyle(font: Typography.caption())
         addButton.controlSize = .small
 
         let form = makeFormRow(views: [domainLabel, domainField, addButton])
@@ -237,7 +237,7 @@ final class AdblockManagerWindowController: NSWindowController {
             target: self,
             action: #selector(addCSSRule)
         )
-        addButton.bezelStyle = .rounded
+        addButton.applySubtleStyle(font: Typography.caption())
         addButton.controlSize = .small
 
         let form = makeFormRow(views: [
@@ -315,7 +315,7 @@ final class AdblockManagerWindowController: NSWindowController {
             target: self,
             action: #selector(addScriptletRule)
         )
-        addButton.bezelStyle = .rounded
+        addButton.applySubtleStyle(font: Typography.caption())
         addButton.controlSize = .small
 
         let secondForm = makeFormRow(views: [scriptletPathField, scriptletValueField, addButton])
@@ -827,14 +827,14 @@ private final class SubscriptionRowView: NSView {
         spinner.setContentHuggingPriority(.required, for: .horizontal)
 
         updateButton.title = L("adblock.manager.update")
-        updateButton.bezelStyle = .rounded
+        updateButton.applySubtleStyle(font: Typography.caption())
         updateButton.controlSize = .small
         updateButton.target = self
         updateButton.action = #selector(updateTapped)
         updateButton.setContentHuggingPriority(.required, for: .horizontal)
 
         deleteButton.title = L("adblock.manager.delete")
-        deleteButton.bezelStyle = .rounded
+        deleteButton.applySubtleStyle(font: Typography.caption())
         deleteButton.controlSize = .small
         deleteButton.target = self
         deleteButton.action = #selector(deleteTapped)
@@ -999,7 +999,7 @@ private final class UserRuleRowView: NSView {
         selectorLabel.isHidden = !showsSelector
 
         deleteButton.title = L("adblock.manager.delete")
-        deleteButton.bezelStyle = .rounded
+        deleteButton.applySubtleStyle(font: Typography.caption())
         deleteButton.controlSize = .small
         deleteButton.target = self
         deleteButton.action = #selector(deleteTapped)

@@ -137,7 +137,7 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
             target: self,
             action: #selector(clearSearch)
         )
-        clearButton.bezelStyle = .rounded
+        clearButton.applySubtleStyle()
         noResultsCard.addAction(clearButton)
         noResultsCard.isHidden = true
         contentStack.addArrangedSubview(noResultsCard)

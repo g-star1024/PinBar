@@ -195,7 +195,7 @@ extension SettingsWindowController {
 
     private func actionButton(_ key: String, _ action: Selector) -> NSButton {
         let b = NSButton(title: L(key), target: self, action: action)
-        b.bezelStyle = .rounded
+        b.applySubtleStyle()
         return b
     }
 
@@ -432,10 +432,10 @@ extension SettingsWindowController {
 
         let homeButton = NSButton(title: "GitHub", target: self,
                                   action: #selector(openGitHub))
-        homeButton.bezelStyle = .rounded
+        homeButton.applySubtleStyle()
         let websiteButton = NSButton(title: "menubarx.app（对标项目）", target: self,
                                      action: #selector(openReferenceSite))
-        websiteButton.bezelStyle = .rounded
+        websiteButton.applySubtleStyle()
 
         let copyright = NSTextField(labelWithString: "Copyright © 2026 PinBar · 学习项目，Clean-room 复刻自 MenubarX")
         copyright.font = Typography.mini()

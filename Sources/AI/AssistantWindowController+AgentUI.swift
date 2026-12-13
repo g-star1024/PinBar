@@ -32,7 +32,7 @@ extension AIAssistantWindowController {
         message.preferredMaxLayoutWidth = 360
 
         let button = NSButton(title: LT("Assistant", "assistant.empty.open_settings"), target: nil, action: nil)
-        button.bezelStyle = .rounded
+        button.applyPrimaryStyle()
         button.target = self
         button.action = #selector(openAISettingsClicked)
         button.keyEquivalent = "\r"

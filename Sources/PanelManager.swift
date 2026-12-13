@@ -10,6 +10,7 @@ final class PanelManager {
     private(set) var mainPanel: StatusItemController!
     private var sitePanels: [UUID: StatusItemController] = [:]
     private var temporaryPanels: [UUID: StatusItemController] = [:]
+    private var lastSyncedPinnedBookmarks: [Bookmark] = []
     private var observer: NSObjectProtocol?
     private var faviconObserver: NSObjectProtocol?
     private var preferencesImportObserver: NSObjectProtocol?
@@ -45,7 +46,9 @@ final class PanelManager {
         prepareNewTabHandler(mainPanel)
         mainPanel.install()
 
-        BookmarkManager.shared.pinnedBookmarks.forEach { addSitePanel($0) }
+        let pinned = BookmarkManager.shared.pinnedBookmarks
+        pinned.forEach { addSitePanel($0) }
+        lastSyncedPinnedBookmarks = pinned
 
         observer = NotificationCenter.default.addObserver(
             forName: .pinbarBookmarksChanged, object: nil, queue: .main
@@ -84,7 +87,12 @@ final class PanelManager {
     }
 
     private func syncPinned() {
-        let pinnedIDs = Set(BookmarkManager.shared.pinnedBookmarks.map { $0.id })
+        let pinned = BookmarkManager.shared.pinnedBookmarks
+        let pinnedIDs = Set(pinned.map { $0.id })
+        let previousPinned = lastSyncedPinnedBookmarks
+        let shouldRefreshIcons = previousPinned != pinned
+        guard shouldRefreshIcons || pinnedIDs != Set(sitePanels.keys) else { return }
+        lastSyncedPinnedBookmarks = pinned
 
         for (id, panel) in sitePanels where !pinnedIDs.contains(id) {
             panel.uninstallAndClose()

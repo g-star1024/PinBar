@@ -97,7 +97,7 @@ final class DownloadManagerWindowController: NSWindowController {
             action: #selector(showDownloadsFolder)
         )
         folderButton.translatesAutoresizingMaskIntoConstraints = false
-        folderButton.bezelStyle = .rounded
+        folderButton.applySubtleStyle(font: Typography.caption())
         folderButton.controlSize = .small
 
         let clearButton = NSButton(
@@ -106,7 +106,7 @@ final class DownloadManagerWindowController: NSWindowController {
             action: #selector(clearHistory)
         )
         clearButton.translatesAutoresizingMaskIntoConstraints = false
-        clearButton.bezelStyle = .rounded
+        clearButton.applySubtleStyle(font: Typography.caption())
         clearButton.controlSize = .small
         self.clearButton = clearButton
 
@@ -394,7 +394,7 @@ private final class DownloadRowView: NSTableCellView {
     private static func makeButton(_ title: String, action: DownloadRowAction) -> NSButton {
         let button = NSButton(title: title, target: nil, action: nil)
         button.tag = action.rawValue
-        button.bezelStyle = .rounded
+        button.applySubtleStyle(font: Typography.caption())
         button.controlSize = .small
         button.font = Typography.caption()
         return button

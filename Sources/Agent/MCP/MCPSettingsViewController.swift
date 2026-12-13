@@ -342,28 +342,28 @@ final class MCPSettingsViewController: NSViewController,
         enabledCheckbox.target = self
         enabledCheckbox.action = #selector(enabledCheckboxChanged)
 
-        saveButton.bezelStyle = .rounded
+        saveButton.applyPrimaryStyle()
         saveButton.title = LT("MCP", "mcp.save")
         saveButton.target = self
         saveButton.action = #selector(saveClicked)
         saveButton.keyEquivalent = "\r"
 
-        cancelButton.bezelStyle = .rounded
+        cancelButton.applySubtleStyle()
         cancelButton.title = LT("MCP", "mcp.cancel")
         cancelButton.target = self
         cancelButton.action = #selector(cancelClicked)
 
-        connectButton.bezelStyle = .rounded
+        connectButton.applyPrimaryStyle()
         connectButton.title = LT("MCP", "mcp.connect")
         connectButton.target = self
         connectButton.action = #selector(connectClicked)
 
-        disconnectButton.bezelStyle = .rounded
+        disconnectButton.applySubtleStyle()
         disconnectButton.title = LT("MCP", "mcp.disconnect")
         disconnectButton.target = self
         disconnectButton.action = #selector(disconnectClicked)
 
-        refreshToolsButton.bezelStyle = .rounded
+        refreshToolsButton.applySubtleStyle()
         refreshToolsButton.title = LT("MCP", "mcp.refresh_tools")
         refreshToolsButton.target = self
         refreshToolsButton.action = #selector(refreshToolsClicked)

@@ -5,6 +5,12 @@ import CoreGraphics
 
 /// 离屏真实 AppKit 渲染验证：在测试宿主（PinBar.app 进程）中实例化关键视图，
 /// 强制布局后截图并断言几何关系。PNG 输出到 /tmp/pinbar-snapshots/ 供人工复核。
+private extension NSView {
+    func descendants() -> [NSView] {
+        subviews.flatMap { [$0] + $0.descendants() }
+    }
+}
+
 final class UISnapshotTests: XCTestCase {
 
     private var container: NSView!
@@ -105,6 +111,75 @@ final class UISnapshotTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(frame.minX, -0.5, "控件越出左边界: \(frame)")
         }
         teardown(toolbar)
+    }
+
+    func testCapsuleButtonsUsePinBarGeometry() {
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.spacing = 10
+        let primary = NSButton(title: "保存", target: nil, action: nil)
+        primary.keyEquivalent = "\r"
+        primary.applyPrimaryStyle()
+        let secondary = NSButton(title: "元数据与权限", target: nil, action: nil)
+        secondary.applySubtleStyle()
+        let danger = NSButton(title: "删除所选", target: nil, action: nil)
+        danger.applyDangerStyle()
+        danger.isEnabled = false
+        stack.addArrangedSubview(primary)
+        stack.addArrangedSubview(secondary)
+        stack.addArrangedSubview(danger)
+        layoutAndSnapshot(stack, name: "button-capsules")
+        captureOnscreenWindow(window, name: "button-capsules-onscreen")
+
+        for button in [primary, secondary, danger] {
+            XCTAssertEqual(button.frame.height, 28, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(button.layer?.cornerRadius ?? 0,
+                                        button.frame.height / 2 - 0.5)
+            XCTAssertNotNil(button.layer?.backgroundColor)
+            let textWidth = button.sizeThatFits(
+                NSSize(width: CGFloat.greatestFiniteMagnitude,
+                       height: CGFloat.greatestFiniteMagnitude)).width
+            XCTAssertGreaterThanOrEqual(button.frame.width, textWidth + 28 - 0.5)
+        }
+    }
+
+    func testScriptsSettingsWindowShowsCapsuleToolbar() {
+        let controller = SettingsWindowController.shared
+        controller.showSettings(pane: "scripts")
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.4))
+        guard let settingsWindow = controller.window else {
+            return XCTFail("设置窗口未创建")
+        }
+        settingsWindow.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertFalse(settingsWindow.contentView!.hasAmbiguousLayout,
+                       "脚本设置页存在歧义布局")
+
+        var buttons: [NSButton] = []
+        func collectButtons(_ view: NSView) {
+            if let button = view as? NSButton { buttons.append(button) }
+            view.subviews.forEach(collectButtons)
+        }
+        collectButtons(settingsWindow.contentView!)
+        for title in ["URL 安装", "新建", "导入 ZIP", "全部更新", "删除所选",
+                      "元数据与权限", "保存"] {
+            guard let button = buttons.first(where: { $0.title == title }) else {
+                XCTFail("缺少按钮 \(title)")
+                continue
+            }
+            let frame = button.convert(button.bounds, to: settingsWindow.contentView)
+            XCTAssertGreaterThanOrEqual(frame.minX, -0.5, "\(title) 左侧越界: \(frame)")
+            XCTAssertLessThanOrEqual(frame.maxX, settingsWindow.contentView!.bounds.width + 0.5,
+                                     "\(title) 右侧越界: \(frame)")
+            XCTAssertEqual(frame.height, 28, accuracy: 0.5, "\(title) 高度不统一")
+        }
+
+        captureOnscreenWindow(settingsWindow, name: "settings-scripts-capsules")
+        settingsWindow.appearance = NSAppearance(named: .aqua)
+        settingsWindow.contentView?.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        captureOnscreenWindow(settingsWindow, name: "settings-scripts-capsules-light")
+        settingsWindow.appearance = nil
+        controller.close()
     }
 
     func testAISettingsViewRenders() {
@@ -351,6 +426,95 @@ final class UISnapshotTests: XCTestCase {
         streaming.endStreaming()
         streaming.render(conversation: Self.sampleConversation)
         teardown(streaming)
+    }
+
+    func testHomeCategoryLazyCreationExpansionAndBookmarkDiff() {
+        let savedCategories = Preferences.expandedNavCategories
+        defer { Preferences.expandedNavCategories = savedCategories }
+        Preferences.expandedNavCategories = []
+
+        let grid = HomeGridView(frame: container.bounds)
+        grid.configure()
+        layoutAndSnapshot(grid, name: "home-lazy-categories")
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+
+        func header(_ id: String) -> ClosureControl? {
+            grid.descendants().first {
+                $0.accessibilityIdentifier() == "pinbar.home.category.\(id)"
+            } as? ClosureControl
+        }
+        func clip(_ id: String) -> NSView? {
+            grid.descendants().first {
+                $0.accessibilityIdentifier() == "pinbar.home.categoryClip.\(id)"
+            }
+        }
+        func categoryTiles(_ id: String) -> [NSView] {
+            grid.descendants().filter {
+                $0.accessibilityIdentifier() == "pinbar.home.tile.\(id)"
+                    || (id == "custom" && ($0.accessibilityIdentifier().hasPrefix(
+                        "pinbar.home.bookmark.")
+                        || $0.accessibilityIdentifier() == "pinbar.home.add-custom"))
+            }
+        }
+
+        guard let featured = SiteNav.categories.first(where: { $0.id == "featured" }) else {
+            return XCTFail("缺少精选分类")
+        }
+        XCTAssertFalse(categoryTiles("featured").isEmpty, "临近首屏的分类应创建前两行")
+        XCTAssertLessThan(categoryTiles("featured").count, featured.sites.count)
+        XCTAssertTrue(categoryTiles("custom").contains {
+            $0.accessibilityIdentifier() == "pinbar.home.add-custom"
+        }, "自定义添加入口必须始终存在")
+
+        header("featured")?.onTap?()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.45))
+        XCTAssertEqual(categoryTiles("featured").count, featured.sites.count,
+                       "展开后必须能访问全部站点")
+        XCTAssertTrue(categoryTiles("featured").allSatisfy {
+            $0.superview != nil && $0.bounds.width > 0 && $0.bounds.height > 0
+        })
+        let expandedHeight = clip("featured")?.bounds.height ?? 0
+        XCTAssertGreaterThan(expandedHeight, 160)
+        header("featured")?.onTap?()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.45))
+        let collapsedClip = clip("featured")
+        XCTAssertLessThan(collapsedClip?.bounds.height ?? 0, expandedHeight)
+        let firstTile = categoryTiles("featured").first
+        XCTAssertEqual(firstTile?.frame.minY ?? -1, 0, accuracy: 0.5,
+                       "收起后应从第一行开始显示")
+
+        let manager = BookmarkManager.shared
+        let original = manager.bookmarks
+        let defaults = UserDefaults.standard
+        let originalData = defaults.data(forKey: "pinbar.bookmarks.v1")
+        defer {
+            manager.replaceForBackup(original)
+            if let originalData { defaults.set(originalData, forKey: "pinbar.bookmarks.v1") }
+        }
+        let existingTiles = categoryTiles("custom")
+        let existingIDs = Set(existingTiles.map { $0.accessibilityIdentifier() })
+        let temporaryURL = "https://diff-temporary-\(UUID().uuidString).invalid"
+        let added = manager.add(title: "Diff Temporary", url: temporaryURL)
+        XCTAssertEqual(manager.bookmarks.count, original.count + 1)
+        grid.refreshCustomBookmarks()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        let afterAdd = categoryTiles("custom")
+        XCTAssertEqual(afterAdd.count, original.count + 2,
+                       "书签数 \(manager.bookmarks.count)，tile 数 \(afterAdd.count)")
+        for tile in existingTiles where tile.accessibilityIdentifier() != "pinbar.home.add-custom" {
+            XCTAssertTrue(afterAdd.contains(tile), "未变化的书签 tile 应复用")
+        }
+        manager.remove(id: added.id)
+        grid.refreshCustomBookmarks()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        let afterRemove = categoryTiles("custom")
+        XCTAssertEqual(afterRemove.count, original.count + 1)
+        XCTAssertFalse(afterRemove.contains {
+            $0.accessibilityIdentifier() == "pinbar.home.bookmark.\(added.id.uuidString)"
+        })
+        let remainingIDs = Set(afterRemove.map { $0.accessibilityIdentifier() })
+        XCTAssertEqual(remainingIDs.intersection(existingIDs).count, existingIDs.count)
+        teardown(grid)
     }
 
     private static let sampleConversation: Conversation = {

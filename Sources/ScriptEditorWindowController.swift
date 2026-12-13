@@ -160,7 +160,8 @@ final class ScriptEditorWindowController: NSWindowController {
         toolbar.alignment = .centerY
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         installFieldLocal.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        installFieldLocal.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        installFieldLocal.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        installFieldLocal.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
         root.addSubview(toolbar)
 
         // ---- 右列：编辑区 ----
@@ -255,7 +256,7 @@ final class ScriptEditorWindowController: NSWindowController {
             toolbar.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
             toolbar.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             toolbar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -16),
-            installFieldLocal.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
+            installFieldLocal.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
 
             listCard.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 12),
             listCard.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
