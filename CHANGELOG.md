@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.9 — 2026-12-13
+
+### 性能与修复 / Performance & Fixes
+- **修复首次打开首页、添加和删除自定义网址时的秒级卡顿。** 书签变化只增量刷新自定义分区，未变化的站点按 ID 复用；删除后不再重复返回首页、滚顶和重建。分类与 tile 改用轻量手动顺序布局，避免单个分区高度变化触发整棵首页约束求解。
+- **首屏仅创建临近可视区域的分类内容，滚动和展开时按需补齐。** favicon 改为后台磁盘解码、内存缓存扩容至 600，并限制全站网络并发、增加失败退避，消除图标请求风暴与重复读盘。
+- **统一胶囊按钮的高度、圆角、内边距和状态样式。** 保留既有视觉语言，修复小窗口下按钮挤压和标题不显示的问题。
+- **Fixed multi-second stalls when opening the home grid, adding bookmarks and deleting them.** Bookmark changes now update only the custom section and reuse unchanged tiles. Category and tile layout no longer solves the entire home-tree constraint graph. Offscreen sections materialize on demand, favicon disk decoding is asynchronous, and network work is bounded.
+- **Unified capsule button geometry and states across Settings, Scripts, Downloads and related windows.**
+
 ## v0.9.8 — 2026-12-12
 
 ### 界面重设计 / Redesign
