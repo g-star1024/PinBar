@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.10.0 — 2026-12-14
+
+### 界面与交互 / Interface & Interaction
+- **设置中心新增搜索和分组导航。** 11 个设置分栏归入「常用、浏览与自动化、智能能力、支持」，可按名称快速定位；原有分栏、缓存和特殊页面保持不变。
+- **统一悬浮对话、独立助手和 Agent 输入卡。** 保留会话持久化、模型／技能切换、流式停止与 Agent 审批操作；修复独立助手空态遮挡、「新建会话」按钮标题和空白区域拦截点击的问题，未配置模型时直接显示设置引导。
+- **AI 悬浮按钮支持任意位置拖动。** 位置自动保存并纳入备份，窗口缩放时重新钳制到安全区域；点击、键盘操作、拖动取消和无障碍标签均保留。
+- **首页站点去除整块灰色 hover 底和 logo 投影，仅保留轻微放大反馈。** 滚动、分类重建、重排和视图移除时主动清除 hover，修复灰块及放大状态残留。
+- **Settings gains search and grouped navigation**, organizing all 11 panes into Common, Browsing & Automation, Intelligence, and Support without changing their existing behavior.
+- **Floating chat, the standalone assistant, and Agent share a unified composer.** Conversation persistence, model/skill selection, streaming controls and approvals are preserved; empty-state hit testing, the new-conversation icon and unconfigured-provider guidance are fixed.
+- **The AI floating button can now be dragged anywhere.** Its normalized position is persisted, included in backups and clamped after window resizing, while click, keyboard, cancel-drag and accessibility behavior remain intact.
+- **Home tiles no longer draw a gray hover background or logo shadow.** Only a subtle scale effect remains, and hover state is reset during scrolling, rebuilding, relayout and view removal to prevent stale gray blocks or enlarged badges.
+
 ## v0.9.9 — 2026-12-13
 
 ### 性能与修复 / Performance & Fixes
