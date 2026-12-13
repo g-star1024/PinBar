@@ -662,3 +662,10 @@ v0.1.0
 "skills.detail.disabled.body" = "该技能已停用，启用后可查看完整说明。";
 "skills.detail.loading" = "正在加载技能说明…";
 "skills.dir.format" = "目录：%@";
+
+/* 设置侧边栏 */
+"settings.sidebar.search_placeholder" = "搜索设置";
+"settings.sidebar.group.common" = "常用";
+"settings.sidebar.group.automation" = "浏览与自动化";
+"settings.sidebar.group.intelligence" = "智能能力";
+"settings.sidebar.group.support" = "支持";

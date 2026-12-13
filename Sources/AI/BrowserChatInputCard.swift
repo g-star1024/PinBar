@@ -13,8 +13,8 @@ final class OverlayInputTextView: NSTextView {
     }
 }
 
-/// 覆盖层底部输入卡：多行输入框 + 占位提示 + 发送/停止按钮。
-final class BrowserChatInputCard: DynamicColorView, NSTextViewDelegate {
+/// 覆盖层底部输入卡：共享 AIComposerCard 视觉，保留原有控制器接口。
+final class BrowserChatInputCard: AIComposerCard, NSTextViewDelegate {
 
     let sendButton = NSButton()
     let stopButton = NSButton()
@@ -24,7 +24,7 @@ final class BrowserChatInputCard: DynamicColorView, NSTextViewDelegate {
     var onStop: (() -> Void)?
     var onTextChange: (() -> Void)?
 
-    private let scrollView = NSScrollView()
+    private let inputScroll = NSScrollView()
     private let placeholderLabel = NSTextField(labelWithString: "")
 
     var inputText: String {
@@ -35,14 +35,16 @@ final class BrowserChatInputCard: DynamicColorView, NSTextViewDelegate {
         }
     }
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    convenience init() {
+        self.init(style: .overlay)
+    }
+
+    override init(style: AIComposerCard.Style) {
+        super.init(style: style)
         buildInterface()
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func updateControls(hasProvider: Bool, streaming: Bool) {
         let inputIsEmpty = inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -51,19 +53,10 @@ final class BrowserChatInputCard: DynamicColorView, NSTextViewDelegate {
     }
 
     private func buildInterface() {
-        wantsLayer = true
-        layer?.cornerRadius = Radius.card
-        layer?.cornerCurve = .continuous
-        dynamicBackgroundColor = .controlBackgroundColor
-        dynamicBorderColor = .separatorColor
-        translatesAutoresizingMaskIntoConstraints = false
-
-        scrollView.drawsBackground = false
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.borderType = .noBorder
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(scrollView)
+        inputScroll.drawsBackground = false
+        inputScroll.hasVerticalScroller = true
+        inputScroll.autohidesScrollers = true
+        inputScroll.borderType = .noBorder
 
         inputTextView.isRichText = false
         inputTextView.drawsBackground = false
@@ -79,58 +72,29 @@ final class BrowserChatInputCard: DynamicColorView, NSTextViewDelegate {
         inputTextView.autoresizingMask = [.width]
         inputTextView.textContainer?.widthTracksTextView = true
         inputTextView.textContainerInset = NSSize(width: 0, height: Spacing.s)
-        scrollView.documentView = inputTextView
+        inputScroll.documentView = inputTextView
 
         placeholderLabel.stringValue = LT("Assistant", "assistant.chat.input_placeholder")
         placeholderLabel.font = .systemFont(ofSize: Typography.emphasized)
         placeholderLabel.textColor = .tertiaryLabelColor
         placeholderLabel.lineBreakMode = .byTruncatingTail
-        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(placeholderLabel)
 
-        sendButton.title = LT("Assistant", "assistant.chat.send")
-        sendButton.applyPrimaryStyle()
         sendButton.target = self
         sendButton.action = #selector(sendClicked)
-        sendButton.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(sendButton)
-
+        sendButton.setAccessibilityLabel(LT("Assistant", "assistant.chat.send"))
         stopButton.title = LT("Assistant", "assistant.chat.stop")
-        stopButton.applySubtleStyle()
         stopButton.target = self
         stopButton.action = #selector(stopClicked)
-        stopButton.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stopButton)
 
-        NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.s),
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.m),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.m),
-            scrollView.bottomAnchor.constraint(equalTo: sendButton.topAnchor, constant: -Spacing.s),
-
-            placeholderLabel.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor, constant: 6),
-            placeholderLabel.topAnchor.constraint(equalTo: scrollView.topAnchor,
-                                                  constant: Spacing.s + 2),
-            placeholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor,
-                                                       constant: -Spacing.m),
-
-            sendButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.m),
-            sendButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.s),
-            sendButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
-            sendButton.heightAnchor.constraint(equalToConstant: 26),
-
-            stopButton.trailingAnchor.constraint(equalTo: sendButton.leadingAnchor, constant: -Spacing.s),
-            stopButton.centerYAnchor.constraint(equalTo: sendButton.centerYAnchor),
-            stopButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
-            stopButton.heightAnchor.constraint(equalToConstant: 26)
-        ])
+        install(inputScroll: inputScroll,
+                placeholder: placeholderLabel,
+                send: sendButton,
+                stop: stopButton)
     }
 
     private func refreshPlaceholder() {
         placeholderLabel.isHidden = !inputTextView.string.isEmpty
     }
-
-    // MARK: NSTextViewDelegate
 
     func textDidChange(_ notification: Notification) {
         refreshPlaceholder()

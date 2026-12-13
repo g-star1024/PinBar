@@ -59,6 +59,9 @@ enum Preferences {
         case scriptToolbarButton = "pinbar.scriptToolbarButton"
         // v0.9.7 悬浮 AI 聊天会话记忆：跨打开周期保留上次会话
         case aiOverlayConversation = "pinbar.aiOverlayConversation"
+        // 可拖动 AI 入口：归一化宿主坐标（0...1），避免不同面板尺寸下写死右下角。
+        case aiFloatingPositionX = "pinbar.aiFloatingPosition.x"
+        case aiFloatingPositionY = "pinbar.aiFloatingPosition.y"
     }
 
     static func string(_ key: Key) -> String? {
@@ -166,7 +169,7 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.mobileOptimize.rawValue) }
     }
 
-    /// 访问窗右下角 AI 助手悬浮按钮（默认开）
+    /// 访问窗 AI 助手悬浮按钮（默认开，位置可拖动）
     static var aiFloatingButtonEnabled: Bool {
         get {
             guard defaults.object(forKey: Key.aiFloatingButton.rawValue) != nil else { return true }
@@ -182,6 +185,20 @@ enum Preferences {
             return bool(.scriptToolbarButton)
         }
         set { set(newValue, for: .scriptToolbarButton) }
+    }
+
+    /// 悬浮入口中心在宿主 bounds 中的归一化位置；nil 表示历史默认右下角。
+    static var aiFloatingButtonPosition: CGPoint? {
+        get {
+            guard defaults.object(forKey: Key.aiFloatingPositionX.rawValue) != nil,
+                  defaults.object(forKey: Key.aiFloatingPositionY.rawValue) != nil else { return nil }
+            return CGPoint(x: defaults.double(forKey: Key.aiFloatingPositionX.rawValue),
+                           y: defaults.double(forKey: Key.aiFloatingPositionY.rawValue))
+        }
+        set {
+            defaults.set(newValue?.x, forKey: Key.aiFloatingPositionX.rawValue)
+            defaults.set(newValue?.y, forKey: Key.aiFloatingPositionY.rawValue)
+        }
     }
 
     /// 悬浮 AI 聊天上次会话 ID：跨打开周期缓存历史；nil 表示下次打开为全新对话。

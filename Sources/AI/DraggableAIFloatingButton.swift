@@ -1,0 +1,155 @@
+import AppKit
+
+/// 悬浮 AI 入口的安全区域与归一化位置换算。
+enum FloatingButtonPlacement {
+    static let size: CGFloat = 36
+    static let margin: CGFloat = 12
+
+    /// 内容区避开顶部标签栏和底部工具栏；坐标与宿主 bounds 一致。
+    static func safeBounds(in bounds: NSRect, flipped: Bool) -> NSRect {
+        guard bounds.width > 0, bounds.height > 0 else { return .zero }
+        var safe = bounds
+        if flipped {
+            safe.origin.y += Metrics.tabbarHeight
+            safe.size.height -= Metrics.tabbarHeight + Metrics.toolbarHeight
+        } else {
+            safe.origin.y += Metrics.toolbarHeight
+            safe.size.height -= Metrics.tabbarHeight + Metrics.toolbarHeight
+        }
+        return safe.insetBy(dx: margin, dy: margin)
+    }
+
+    static func clampedOrigin(for proposed: NSPoint,
+                              in bounds: NSRect,
+                              flipped: Bool) -> NSPoint {
+        let safe = safeBounds(in: bounds, flipped: flipped)
+        guard safe.width >= size, safe.height >= size else {
+            return NSPoint(x: bounds.midX - size / 2, y: bounds.midY - size / 2)
+        }
+        return NSPoint(
+            x: min(max(proposed.x, safe.minX), safe.maxX - size),
+            y: min(max(proposed.y, safe.minY), safe.maxY - size)
+        )
+    }
+
+    static func defaultOrigin(in bounds: NSRect, flipped: Bool) -> NSPoint {
+        let safe = safeBounds(in: bounds, flipped: flipped)
+        return clampedOrigin(
+            for: NSPoint(x: safe.maxX - size,
+                         y: flipped ? safe.maxY - size : safe.minY),
+            in: bounds,
+            flipped: flipped)
+    }
+
+    static func normalizedCenter(for origin: NSPoint, in bounds: NSRect) -> CGPoint {
+        guard bounds.width > 0, bounds.height > 0 else { return .zero }
+        return CGPoint(x: (origin.x + size / 2) / bounds.width,
+                       y: (origin.y + size / 2) / bounds.height)
+    }
+
+    static func origin(for normalized: CGPoint, in bounds: NSRect, flipped: Bool) -> NSPoint {
+        let center = NSPoint(x: normalized.x * bounds.width, y: normalized.y * bounds.height)
+        return clampedOrigin(for: NSPoint(x: center.x - size / 2,
+                                          y: center.y - size / 2),
+                             in: bounds,
+                             flipped: flipped)
+    }
+}
+
+/// 悬浮 AI 入口：单击打开，拖动改变位置。
+/// click 必须等待 pan 失败，因此拖动结束不会误触发打开。
+final class DraggableAIFloatingButton: NSView {
+    private let button = NSImageView()
+    let panRecognizer = NSPanGestureRecognizer()
+    private let clickRecognizer = NSClickGestureRecognizer()
+
+    var onOpen: (() -> Void)?
+    var onPan: ((NSPanGestureRecognizer) -> Void)?
+
+    var accessibilityLabel: String? {
+        didSet {
+            button.setAccessibilityLabel(accessibilityLabel)
+            setAccessibilityLabel(accessibilityLabel)
+        }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = FloatingButtonPlacement.size / 2
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = false
+
+        button.isEditable = false
+        button.imageScaling = .scaleProportionallyDown
+        button.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 16, weight: .semibold))
+        button.contentTintColor = .white
+        button.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(button)
+
+        clickRecognizer.target = self
+        clickRecognizer.action = #selector(handleClick(_:))
+        clickRecognizer.delegate = self
+        addGestureRecognizer(clickRecognizer)
+
+        panRecognizer.target = self
+        panRecognizer.action = #selector(handlePan(_:))
+        panRecognizer.delegate = self
+        addGestureRecognizer(panRecognizer)
+
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: trailingAnchor),
+            button.topAnchor.constraint(equalTo: topAnchor),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        layer?.backgroundColor = ThemeManager.accent.resolvedCGColor(for: effectiveAppearance)
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.20
+        layer?.shadowRadius = 8
+        layer?.shadowOffset = CGSize(width: 0, height: -2)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        layout()
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 49 || event.keyCode == 36 {
+            onOpen?()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    @objc private func handleClick(_ recognizer: NSClickGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        window?.makeFirstResponder(self)
+        onOpen?()
+    }
+
+    @objc private func handlePan(_ recognizer: NSPanGestureRecognizer) {
+        onPan?(recognizer)
+    }
+}
+
+extension DraggableAIFloatingButton: NSGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer,
+                           shouldRequireFailureOf otherGestureRecognizer: NSGestureRecognizer) -> Bool {
+        gestureRecognizer === clickRecognizer && otherGestureRecognizer === panRecognizer
+    }
+}

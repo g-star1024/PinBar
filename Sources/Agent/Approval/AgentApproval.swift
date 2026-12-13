@@ -71,7 +71,7 @@ protocol AgentApprovalHandling: AnyObject {
 
 /// 审批视图：展示路径 / diff / 命令 / 警告，提供批准与拒绝按钮。
 /// 不自行弹独立窗口——宿主把它嵌入自己的面板或页面即可。
-final class AgentApprovalView: NSView {
+final class AgentApprovalView: DynamicColorView {
     /// 用户点击批准/拒绝后的回调（主线程触发），视图随后应被宿主移除。
     var onDecision: ((AgentApprovalDecision) -> Void)?
 
@@ -89,11 +89,11 @@ final class AgentApprovalView: NSView {
 
     private func setup() {
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = Radius.card
         layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.systemOrange.withAlphaComponent(0.08).cgColor
+        dynamicBackgroundColor = NSColor.systemOrange.withAlphaComponent(0.075)
+        dynamicBorderColor = NSColor.systemOrange.withAlphaComponent(0.24)
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.22).cgColor
         stackView.orientation = .vertical
         stackView.alignment = .leading
         stackView.spacing = 8

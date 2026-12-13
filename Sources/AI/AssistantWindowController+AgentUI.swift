@@ -116,23 +116,12 @@ extension AIAssistantWindowController {
         agentApprovalContainer.translatesAutoresizingMaskIntoConstraints = false
         agentMainView.addSubview(agentApprovalContainer)
 
-        agentInputCard.wantsLayer = true
-        agentInputCard.layer?.cornerRadius = Radius.card
-        agentInputCard.layer?.cornerCurve = .continuous
-        agentInputCard.dynamicBackgroundColor = .textBackgroundColor
-        agentInputCard.dynamicBorderColor = nil
-        agentInputCard.layer?.shadowOpacity = 0.08
-        agentInputCard.layer?.shadowRadius = 8
-        agentInputCard.layer?.shadowOffset = CGSize(width: 0, height: -2)
-        agentInputCard.translatesAutoresizingMaskIntoConstraints = false
         agentMainView.addSubview(agentInputCard)
 
-        agentInputScroll.translatesAutoresizingMaskIntoConstraints = false
         agentInputScroll.drawsBackground = false
         agentInputScroll.hasVerticalScroller = true
         agentInputScroll.autohidesScrollers = true
         agentInputScroll.borderType = .noBorder
-        agentInputCard.addSubview(agentInputScroll)
 
         agentInputTextView.isRichText = false
         agentInputTextView.drawsBackground = false
@@ -155,7 +144,6 @@ extension AIAssistantWindowController {
         agentInputPlaceholderLabel.textColor = .tertiaryLabelColor
         agentInputPlaceholderLabel.lineBreakMode = .byTruncatingTail
         agentInputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
-        agentInputCard.addSubview(agentInputPlaceholderLabel)
 
         agentSendButton.bezelStyle = .inline
         agentSendButton.isBordered = false
@@ -168,7 +156,6 @@ extension AIAssistantWindowController {
         agentSendButton.target = self
         agentSendButton.action = #selector(agentSendClicked)
         agentSendButton.translatesAutoresizingMaskIntoConstraints = false
-        agentInputCard.addSubview(agentSendButton)
 
         agentStopButton.bezelStyle = .inline
         agentStopButton.isBordered = false
@@ -177,7 +164,6 @@ extension AIAssistantWindowController {
         agentStopButton.action = #selector(agentStopClicked)
         agentStopButton.isEnabled = false
         agentStopButton.translatesAutoresizingMaskIntoConstraints = false
-        agentInputCard.addSubview(agentStopButton)
 
         NSLayoutConstraint.activate([
             agentMainView.topAnchor.constraint(equalTo: agentContainer.topAnchor),
@@ -209,27 +195,13 @@ extension AIAssistantWindowController {
             agentInputCard.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor, constant: Spacing.l),
             agentInputCard.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor, constant: -Spacing.l),
             agentInputCard.bottomAnchor.constraint(equalTo: agentMainView.bottomAnchor, constant: -Spacing.m),
-            agentInputCard.heightAnchor.constraint(equalToConstant: 110),
-
-            agentInputScroll.topAnchor.constraint(equalTo: agentInputCard.topAnchor, constant: Spacing.s + 2),
-            agentInputScroll.leadingAnchor.constraint(equalTo: agentInputCard.leadingAnchor, constant: Spacing.m),
-            agentInputScroll.trailingAnchor.constraint(equalTo: agentInputCard.trailingAnchor, constant: -Spacing.m),
-            agentInputScroll.bottomAnchor.constraint(equalTo: agentSendButton.topAnchor, constant: -Spacing.s),
-
-            agentInputPlaceholderLabel.leadingAnchor.constraint(equalTo: agentInputScroll.leadingAnchor, constant: 6),
-            agentInputPlaceholderLabel.topAnchor.constraint(equalTo: agentInputScroll.topAnchor, constant: Spacing.s + 4),
-            agentInputPlaceholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: agentInputCard.trailingAnchor, constant: -Spacing.m),
-
-            agentSendButton.trailingAnchor.constraint(equalTo: agentInputCard.trailingAnchor, constant: -Spacing.m),
-            agentSendButton.bottomAnchor.constraint(equalTo: agentInputCard.bottomAnchor, constant: -Spacing.s + 2),
-            agentSendButton.widthAnchor.constraint(equalToConstant: 30),
-            agentSendButton.heightAnchor.constraint(equalToConstant: 30),
-
-            agentStopButton.trailingAnchor.constraint(equalTo: agentSendButton.leadingAnchor, constant: -Spacing.s),
-            agentStopButton.centerYAnchor.constraint(equalTo: agentSendButton.centerYAnchor),
-            agentStopButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
-            agentStopButton.heightAnchor.constraint(equalToConstant: 26)
+            agentInputCard.heightAnchor.constraint(equalToConstant: 110)
         ])
+
+        agentInputCard.install(inputScroll: agentInputScroll,
+                               placeholder: agentInputPlaceholderLabel,
+                               send: agentSendButton,
+                               stop: agentStopButton)
 
         updateAgentControls()
     }

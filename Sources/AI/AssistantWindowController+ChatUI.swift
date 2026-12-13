@@ -12,24 +12,12 @@ extension AIAssistantWindowController {
         messageStream.translatesAutoresizingMaskIntoConstraints = false
         chatColumn.addSubview(messageStream)
 
-        inputCard.wantsLayer = true
-        inputCard.layer?.cornerRadius = Radius.card
-        inputCard.layer?.cornerCurve = .continuous
-        inputCard.dynamicBackgroundColor = .textBackgroundColor
-        inputCard.dynamicBorderColor = nil
-        inputCard.layer?.shadowOpacity = 0.08
-        inputCard.layer?.shadowRadius = 8
-        inputCard.layer?.shadowOffset = CGSize(width: 0, height: -2)
-        inputCard.layer?.masksToBounds = false
-        inputCard.translatesAutoresizingMaskIntoConstraints = false
         chatColumn.addSubview(inputCard)
 
-        inputScroll.translatesAutoresizingMaskIntoConstraints = false
         inputScroll.drawsBackground = false
         inputScroll.hasVerticalScroller = true
         inputScroll.autohidesScrollers = true
         inputScroll.borderType = .noBorder
-        inputCard.addSubview(inputScroll)
 
         inputTextView.isRichText = false
         inputTextView.drawsBackground = false
@@ -52,7 +40,6 @@ extension AIAssistantWindowController {
         inputPlaceholderLabel.textColor = .tertiaryLabelColor
         inputPlaceholderLabel.lineBreakMode = .byTruncatingTail
         inputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
-        inputCard.addSubview(inputPlaceholderLabel)
 
         // 发送按钮：accent 圆形图标按钮（arrow.up），runtime 只切 isEnabled
         sendButton.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)?
@@ -65,7 +52,6 @@ extension AIAssistantWindowController {
         sendButton.target = self
         sendButton.action = #selector(sendClicked)
         sendButton.translatesAutoresizingMaskIntoConstraints = false
-        inputCard.addSubview(sendButton)
 
         stopButton.bezelStyle = .inline
         stopButton.isBordered = false
@@ -73,11 +59,9 @@ extension AIAssistantWindowController {
         stopButton.target = self
         stopButton.action = #selector(stopClicked)
         stopButton.translatesAutoresizingMaskIntoConstraints = false
-        inputCard.addSubview(stopButton)
 
         // 输入卡底部工具条：技能调用 + 模型切换（豆包/Trae 式）。
         chatToolbar.translatesAutoresizingMaskIntoConstraints = false
-        inputCard.addSubview(chatToolbar)
 
         skillButton.bezelStyle = .inline
         skillButton.isBordered = false
@@ -115,44 +99,26 @@ extension AIAssistantWindowController {
             inputCard.bottomAnchor.constraint(equalTo: chatColumn.bottomAnchor, constant: -Spacing.m),
             inputCard.heightAnchor.constraint(equalToConstant: 134),
 
-            inputScroll.topAnchor.constraint(equalTo: inputCard.topAnchor, constant: Spacing.s + 2),
-            inputScroll.leadingAnchor.constraint(equalTo: inputCard.leadingAnchor, constant: Spacing.m),
-            inputScroll.trailingAnchor.constraint(equalTo: inputCard.trailingAnchor, constant: -Spacing.m),
-            inputScroll.bottomAnchor.constraint(equalTo: chatToolbar.topAnchor, constant: -Spacing.s),
-
-            inputPlaceholderLabel.leadingAnchor.constraint(equalTo: inputScroll.leadingAnchor, constant: 6),
-            inputPlaceholderLabel.topAnchor.constraint(equalTo: inputScroll.topAnchor, constant: Spacing.s + 4),
-            inputPlaceholderLabel.trailingAnchor.constraint(lessThanOrEqualTo: inputCard.trailingAnchor, constant: -Spacing.m),
-
-            chatToolbar.leadingAnchor.constraint(equalTo: inputCard.leadingAnchor, constant: Spacing.m),
-            chatToolbar.trailingAnchor.constraint(lessThanOrEqualTo: stopButton.leadingAnchor, constant: -Spacing.s),
-            chatToolbar.bottomAnchor.constraint(equalTo: inputCard.bottomAnchor, constant: -Spacing.s + 2),
-            chatToolbar.heightAnchor.constraint(equalToConstant: 24),
-
             skillButton.leadingAnchor.constraint(equalTo: chatToolbar.leadingAnchor),
             skillButton.centerYAnchor.constraint(equalTo: chatToolbar.centerYAnchor),
             skillButton.heightAnchor.constraint(equalToConstant: 22),
 
             modelButton.leadingAnchor.constraint(equalTo: skillButton.trailingAnchor, constant: Spacing.s),
             modelButton.centerYAnchor.constraint(equalTo: chatToolbar.centerYAnchor),
-            modelButton.heightAnchor.constraint(equalToConstant: 22),
-
-            sendButton.trailingAnchor.constraint(equalTo: inputCard.trailingAnchor, constant: -Spacing.m),
-            sendButton.bottomAnchor.constraint(equalTo: inputCard.bottomAnchor, constant: -Spacing.s + 2),
-            sendButton.widthAnchor.constraint(equalToConstant: 30),
-            sendButton.heightAnchor.constraint(equalToConstant: 30),
-
-            stopButton.trailingAnchor.constraint(equalTo: sendButton.leadingAnchor, constant: -Spacing.s),
-            stopButton.centerYAnchor.constraint(equalTo: sendButton.centerYAnchor),
-            stopButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
-            stopButton.heightAnchor.constraint(equalToConstant: 26)
+            modelButton.heightAnchor.constraint(equalToConstant: 22)
         ])
+
+        inputCard.install(inputScroll: inputScroll,
+                          placeholder: inputPlaceholderLabel,
+                          send: sendButton,
+                          stop: stopButton,
+                          toolbar: chatToolbar)
     }
 
     func buildEmptyState() {
         emptyStateContainer.translatesAutoresizingMaskIntoConstraints = false
         emptyStateContainer.isHidden = true
-        chatPage.addSubview(emptyStateContainer)
+        chatPage.addSubview(emptyStateContainer, positioned: .above, relativeTo: chatColumn)
 
         emptyStateStack.orientation = .vertical
         emptyStateStack.alignment = .centerX
@@ -281,7 +247,7 @@ extension AIAssistantWindowController {
     /// 发送后立即隐藏欢迎区；流式增量不经过磁盘重渲染，因此单独更新。
     func updateTranscriptEmptyState(messageCount: Int) {
         let isEmpty = messageCount == 0 && activeRequestID == nil
-        emptyStateContainer.isHidden = !isEmpty || configStore.defaultProfile == nil
+        emptyStateContainer.isHidden = !isEmpty
         messageStream.isHidden = isEmpty
     }
 

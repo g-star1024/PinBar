@@ -7,7 +7,7 @@ extension Notification.Name {
 }
 
 /// 设置窗口：左侧分类列表 + 右侧滚动内容，窗口标题跟随当前分栏
-final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, NSWindowDelegate {
+final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate, NSWindowDelegate {
 
     static let shared = SettingsWindowController()
 
@@ -55,6 +55,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     private var mcpSettingsController: MCPSettingsViewController?
     private var skillsSettingsController: SkillsSettingsViewController?
     private var sidebarButtons = Array<(id: String, view: SidebarRowView)>()
+    private var sidebarGroupLabels = [SidebarGroup: NSTextField]()
+    private var sidebarSearchField: NSSearchField?
     private var contentScroll: NSScrollView!
     private var contentHost: NSView!
     /// 控件接线只做一次（通用/功能两个 pane 都会调 wireSwitches）
@@ -75,6 +77,38 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         ("pro", "pane.pro", "crown", "star"),
         ("about", "pane.about", "info.circle", "info.circle"),
         ("help", "help.title", "questionmark.circle", "questionmark.circle")
+    ]
+
+    private enum SidebarGroup: String, CaseIterable {
+        case common
+        case automation
+        case intelligence
+        case support
+
+        var title: String { L("settings.sidebar.group.\(rawValue)") }
+
+        var tabIDs: [String] {
+            switch self {
+            case .common: return ["general", "appearance", "privacy", "features"]
+            case .automation: return ["scripts"]
+            case .intelligence: return ["ai", "mcp", "skills"]
+            case .support: return ["pro", "about", "help"]
+            }
+        }
+    }
+
+    private static let searchKeywords: [String: String] = [
+        "general": "general basic startup restore session home homepage search engine user agent 通用 基础 启动 恢复 会话 主页 首页 搜索引擎",
+        "appearance": "appearance theme dark light wallpaper background icon rounded 外观 主题 深色 浅色 壁纸 背景 图标 圆角",
+        "privacy": "privacy ads adblock tracking anti fingerprint proxy location cache clear cleaning 隐私 广告 拦截 跟踪 指纹 代理 位置 缓存 清理",
+        "features": "features icloud cloud sync inspector mobile optimize bookmarks new tab external download 功能 云同步 检查器 移动端 书签 标签页 外部 下载",
+        "scripts": "scripts userscript user script javascript css tampermonkey greasyfork 脚本 用户脚本 油猴",
+        "ai": "ai assistant chat model provider openai claude gemini 人工智能 助手 模型",
+        "mcp": "mcp model context protocol server tools 工具 服务器",
+        "skills": "skills skill prompt instructions 技能 提示词",
+        "pro": "pro premium license unlock 专业版 高级 会员 授权",
+        "about": "about version updates check 关于 版本 更新",
+        "help": "help support guide feedback faq 帮助 支持 指南 常见问题 反馈"
     ]
 
     init() {
@@ -140,20 +174,70 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(sidebar)
 
+        let searchField = NSSearchField()
+        searchField.placeholderString = L("settings.sidebar.search_placeholder")
+        searchField.font = Typography.body()
+        searchField.sendsSearchStringImmediately = true
+        searchField.sendsWholeSearchString = false
+        searchField.delegate = self
+        searchField.target = self
+        searchField.action = #selector(sidebarSearchChanged(_:))
+        searchField.setAccessibilityLabel(searchField.placeholderString)
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(searchField)
+        sidebarSearchField = searchField
+
+        // 分组较多且窗口可缩小，列表单独滚动；搜索框保持固定。
+        let sidebarScroll = NSScrollView()
+        sidebarScroll.drawsBackground = false
+        sidebarScroll.borderType = .noBorder
+        sidebarScroll.hasVerticalScroller = true
+        sidebarScroll.autohidesScrollers = true
+        sidebarScroll.verticalScroller?.controlSize = .small
+        sidebarScroll.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.addSubview(sidebarScroll)
+
+        let sidebarList = FlippedContentView()
+        sidebarList.translatesAutoresizingMaskIntoConstraints = false
+        sidebarScroll.documentView = sidebarList
+
         let sidebarStack = NSStackView()
         sidebarStack.orientation = .vertical
         sidebarStack.spacing = 2
         sidebarStack.alignment = .leading
-        sidebarStack.edgeInsets = NSEdgeInsets(top: 14, left: 10, bottom: 10, right: 10)
+        sidebarStack.edgeInsets = NSEdgeInsets(top: Spacing.xs, left: Spacing.s,
+                                               bottom: Spacing.s, right: Spacing.s)
         sidebarStack.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.addSubview(sidebarStack)
+        sidebarList.addSubview(sidebarStack)
 
-        for def in Self.tabs {
-            let row = SidebarRowView(title: Self.tabTitle(def), symbol: def.symbol,
-                                     fallback: def.fallback)
-            row.onTap = { [weak self] in self?.selectTab(def.id) }
-            sidebarStack.addArrangedSubview(row)
-            sidebarButtons.append((def.id, row))
+        for group in SidebarGroup.allCases {
+            if group != .common, let previous = sidebarStack.arrangedSubviews.last {
+                sidebarStack.setCustomSpacing(Spacing.s, after: previous)
+            }
+            let label = NSTextField(labelWithString: group.title)
+            label.font = Typography.micro(.semibold)
+            label.textColor = .tertiaryLabelColor
+            label.translatesAutoresizingMaskIntoConstraints = false
+            sidebarStack.addArrangedSubview(label)
+            label.widthAnchor.constraint(
+                equalTo: sidebarStack.widthAnchor,
+                constant: -(Spacing.s * 2)
+            ).isActive = true
+            sidebarStack.setCustomSpacing(Spacing.xs, after: label)
+            sidebarGroupLabels[group] = label
+
+            for id in group.tabIDs {
+                guard let def = Self.tabs.first(where: { $0.id == id }) else { continue }
+                let row = SidebarRowView(title: Self.tabTitle(def), symbol: def.symbol,
+                                         fallback: def.fallback)
+                row.onTap = { [weak self] in self?.selectTab(def.id) }
+                sidebarStack.addArrangedSubview(row)
+                row.widthAnchor.constraint(
+                    equalTo: sidebarStack.widthAnchor,
+                    constant: -(Spacing.s * 2)
+                ).isActive = true
+                sidebarButtons.append((def.id, row))
+            }
         }
 
         let separator = DynamicColorView()
@@ -176,16 +260,30 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         contentScroll.documentView = contentHost
 
         NSLayoutConstraint.activate([
-            container.widthAnchor.constraint(equalToConstant: 780),
-            container.heightAnchor.constraint(equalToConstant: 540),
             sidebar.topAnchor.constraint(equalTo: container.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 176),
+            sidebar.widthAnchor.constraint(equalToConstant: 190),
 
-            sidebarStack.topAnchor.constraint(equalTo: sidebar.topAnchor),
-            sidebarStack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            sidebarStack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            searchField.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: Spacing.m),
+            searchField.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: Spacing.m),
+            searchField.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -Spacing.m),
+            searchField.heightAnchor.constraint(equalToConstant: 28),
+
+            sidebarScroll.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: Spacing.s),
+            sidebarScroll.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            sidebarScroll.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            sidebarScroll.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
+
+            sidebarList.topAnchor.constraint(equalTo: sidebarScroll.contentView.topAnchor),
+            sidebarList.leadingAnchor.constraint(equalTo: sidebarScroll.contentView.leadingAnchor),
+            sidebarList.trailingAnchor.constraint(equalTo: sidebarScroll.contentView.trailingAnchor),
+            sidebarList.widthAnchor.constraint(equalTo: sidebarScroll.contentView.widthAnchor),
+            sidebarList.bottomAnchor.constraint(equalTo: sidebarStack.bottomAnchor),
+
+            sidebarStack.topAnchor.constraint(equalTo: sidebarList.topAnchor),
+            sidebarStack.leadingAnchor.constraint(equalTo: sidebarList.leadingAnchor),
+            sidebarStack.trailingAnchor.constraint(equalTo: sidebarList.trailingAnchor),
 
             separator.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             separator.widthAnchor.constraint(equalToConstant: 1),
@@ -205,6 +303,10 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
     }
 
     private func selectTab(_ id: String) {
+        if let row = sidebarButtons.first(where: { $0.id == id })?.view, row.isHidden {
+            sidebarSearchField?.stringValue = ""
+            filterSidebar(with: "")
+        }
         for (tid, view) in sidebarButtons {
             view.setSelected(tid == id)
         }
@@ -260,6 +362,44 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate, N
         }
         paneCache[id] = view
         return view
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard let field = obj.object as? NSTextField, field === sidebarSearchField else { return }
+        filterSidebar(with: field.stringValue)
+    }
+
+    @objc private func sidebarSearchChanged(_ sender: NSSearchField) {
+        filterSidebar(with: sender.stringValue)
+    }
+
+    private func filterSidebar(with query: String) {
+        let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let queryTokens = normalizedQuery.components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+        var visibleGroups = Set<SidebarGroup>()
+
+        for (id, row) in sidebarButtons {
+            let def = Self.tabs.first { $0.id == id }
+            let title = def.map { Self.tabTitle($0) } ?? ""
+            let keywords = Self.searchKeywords[id] ?? ""
+            let searchable = "\(title) \(id) \(keywords)"
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            let matches = queryTokens.isEmpty || queryTokens.allSatisfy {
+                searchable.localizedCaseInsensitiveContains($0)
+            }
+            row.isHidden = !matches
+            if matches {
+                if let group = SidebarGroup.allCases.first(where: { $0.tabIDs.contains(id) }) {
+                    visibleGroups.insert(group)
+                }
+            }
+        }
+
+        for (group, label) in sidebarGroupLabels {
+            label.isHidden = !visibleGroups.contains(group)
+        }
     }
 
     private static func tabTitle(_ tab: (id: String, title: String, symbol: String, fallback: String)) -> String {
@@ -813,7 +953,7 @@ final class SidebarRowView: NSControl {
         addSubview(label)
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 156),
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 156),
             heightAnchor.constraint(equalToConstant: 34),
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),

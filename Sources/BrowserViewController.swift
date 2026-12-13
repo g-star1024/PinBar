@@ -389,6 +389,11 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
     }
 
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        chatOverlay.hostViewDidLayout()
+    }
+
     override func viewDidAppear() {
         super.viewDidAppear()
         applyPanelOpacity()

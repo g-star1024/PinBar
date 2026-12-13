@@ -1,6 +1,6 @@
 import AppKit
 
-/// 访问窗内的 AI 助手控制器：右下角悬浮按钮 + 全屏沉浸会话覆盖层。
+/// 访问窗内的 AI 助手控制器：可拖动悬浮入口 + 网页右侧轻量会话面板。
 /// 每次打开覆盖层新建一个会话并落盘，与独立 AI 窗口共享 ConversationStore。
 /// 文案复用 Assistant.strings；开关 pinbar.aiFloatingButton 控制悬浮入口。
 final class BrowserChatOverlayController: NSObject {
@@ -21,21 +21,15 @@ final class BrowserChatOverlayController: NSObject {
 
     // MARK: 子视图
 
-    private lazy var floatingButton: NSButton = {
-        let button = NSButton()
-        button.bezelStyle = .inline
-        button.isBordered = false
-        button.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
-        button.contentTintColor = .white
-        button.wantsLayer = true
-        button.layer?.backgroundColor = ThemeManager.accent.cgColor
-        button.layer?.cornerRadius = 18
-        button.layer?.cornerCurve = .continuous
-        button.target = self
-        button.action = #selector(floatingButtonClicked)
-        button.setAccessibilityLabel(LT("Assistant", "assistant.title"))
+    private lazy var floatingButton: DraggableAIFloatingButton = {
+        let button = DraggableAIFloatingButton(frame: .zero)
+        button.accessibilityLabel = LT("Assistant", "assistant.title")
+        button.onOpen = { [weak self] in self?.floatingButtonClicked() }
+        button.onPan = { [weak self] recognizer in self?.handleFloatingPan(recognizer) }
         return button
     }()
+
+    private var isDraggingFloatingButton = false
 
     private lazy var overlay = BrowserChatOverlayView()
 
@@ -55,26 +49,106 @@ final class BrowserChatOverlayController: NSObject {
         host.addSubview(overlay)
         // 覆盖层底部止于工具栏顶部：打开会话时仍可操作底部工具栏（主页/刷新/前进等），
         // 避免全屏不透明视图盖住工具栏导致点击全部被吞。
+        let overlayWidth = overlay.widthAnchor.constraint(equalToConstant: 400)
+        overlayWidth.priority = .defaultHigh
+        let overlayLeadingLimit = overlay.leadingAnchor.constraint(
+            greaterThanOrEqualTo: host.leadingAnchor, constant: Spacing.m)
+        overlayLeadingLimit.priority = .required
+        floatingButton.translatesAutoresizingMaskIntoConstraints = true
+        floatingButton.frame = NSRect(x: 0, y: 0,
+                                      width: FloatingButtonPlacement.size,
+                                      height: FloatingButtonPlacement.size)
         NSLayoutConstraint.activate([
-            floatingButton.widthAnchor.constraint(equalToConstant: 36),
-            floatingButton.heightAnchor.constraint(equalToConstant: 36),
-            floatingButton.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Spacing.m),
-            floatingButton.bottomAnchor.constraint(equalTo: host.bottomAnchor,
-                                                   constant: -(Metrics.toolbarHeight + Spacing.m)),
+            overlayLeadingLimit,
 
-            overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            overlay.topAnchor.constraint(equalTo: host.topAnchor),
+            overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Spacing.m),
+            overlay.topAnchor.constraint(equalTo: host.topAnchor, constant: Metrics.tabbarHeight + Spacing.s),
             overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor,
-                                            constant: -Metrics.toolbarHeight)
+                                            constant: -(Metrics.toolbarHeight + Spacing.s)),
+            overlayWidth
         ])
         overlay.isHidden = true
+        applyFloatingPosition()
         syncFloatingVisibility()
     }
 
     /// 面板每次出现时按设置中心开关同步悬浮按钮。
     func syncFloatingVisibility() {
         floatingButton.isHidden = !Preferences.aiFloatingButtonEnabled
+        if !floatingButton.isHidden { applyFloatingPosition() }
+    }
+
+    /// 宿主尺寸变化后重新钳制；拖动进行中不把鼠标位移覆盖掉。
+    func hostViewDidLayout() {
+        guard !isDraggingFloatingButton else { return }
+        applyFloatingPosition()
+    }
+
+    private var hostIsFlipped: Bool {
+        (hostView as? NSView)?.isFlipped ?? false
+    }
+
+    private func applyFloatingPosition() {
+        guard let host = hostView, host.bounds.width > 0, host.bounds.height > 0 else { return }
+        let origin: NSPoint
+        if let normalized = Preferences.aiFloatingButtonPosition {
+            origin = FloatingButtonPlacement.origin(for: normalized,
+                                                    in: host.bounds,
+                                                    flipped: hostIsFlipped)
+        } else {
+            origin = FloatingButtonPlacement.defaultOrigin(in: host.bounds,
+                                                           flipped: hostIsFlipped)
+        }
+        floatingButton.frame.origin = origin
+    }
+
+    private func handleFloatingPan(_ recognizer: NSPanGestureRecognizer) {
+        guard let host = hostView else { return }
+        let translation = recognizer.translation(in: host)
+        switch recognizer.state {
+        case .began, .changed:
+            moveFloatingButton(by: translation)
+            recognizer.setTranslation(.zero, in: host)
+        case .ended:
+            moveFloatingButton(by: translation)
+            finishFloatingDrag(cancelled: false)
+        case .cancelled, .failed:
+            finishFloatingDrag(cancelled: true)
+        default:
+            break
+        }
+    }
+
+    #if DEBUG
+    var debugFloatingButton: NSView { floatingButton }
+    func debugMoveFloatingButton(by translation: NSPoint) {
+        moveFloatingButton(by: translation)
+    }
+    func debugFinishFloatingDrag(cancelled: Bool) {
+        finishFloatingDrag(cancelled: cancelled)
+    }
+    #endif
+
+    private func moveFloatingButton(by translation: NSPoint) {
+        guard let host = hostView else { return }
+        isDraggingFloatingButton = true
+        let current = floatingButton.frame.origin
+        let proposed = NSPoint(x: current.x + translation.x, y: current.y + translation.y)
+        let origin = FloatingButtonPlacement.clampedOrigin(for: proposed,
+                                                           in: host.bounds,
+                                                           flipped: hostIsFlipped)
+        floatingButton.frame.origin = origin
+    }
+
+    private func finishFloatingDrag(cancelled: Bool) {
+        guard isDraggingFloatingButton else { return }
+        isDraggingFloatingButton = false
+        if cancelled {
+            applyFloatingPosition()
+        } else if let host = hostView {
+            Preferences.aiFloatingButtonPosition = FloatingButtonPlacement.normalizedCenter(
+                for: floatingButton.frame.origin, in: host.bounds)
+        }
     }
 
     private func wireOverlay() {

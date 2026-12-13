@@ -22,11 +22,16 @@ extension AIAssistantWindowController {
 
         newConversationButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        newConversationButton.title = ""
         newConversationButton.imagePosition = .imageOnly
+        newConversationButton.image = newConversationButton.image?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
         newConversationButton.toolTip = LT("Assistant", "assistant.conversations.new")
         newConversationButton.target = self
         newConversationButton.action = #selector(newConversationClicked)
         newConversationButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.emphasized, weight: .semibold))
+        newConversationButton.title = ""
+        newConversationButton.imagePosition = .imageOnly
         newConversationButton.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(newConversationButton)
 

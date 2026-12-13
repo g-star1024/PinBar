@@ -93,7 +93,7 @@ final class AIAssistantWindowController: NSWindowController,
     let modelLabel = NSTextField(labelWithString: "")
     let statusLabel = NSTextField(labelWithString: "")
     let messageStream = ChatMessageStreamView()
-    let inputCard = DynamicColorView(frame: .zero)
+    lazy var inputCard = AIComposerCard(style: .assistant)
     let inputScroll = NSScrollView()
     let inputTextView = AssistantInputTextView(frame: .zero)
     let inputPlaceholderLabel = NSTextField(labelWithString: LT("Assistant", "assistant.chat.input_placeholder"))
@@ -103,7 +103,7 @@ final class AIAssistantWindowController: NSWindowController,
     let modelButton = SettingsPillButton(title: LT("Assistant", "assistant.chat.model.none"), target: nil, action: nil)
     let sendButton = NSButton(title: LT("Assistant", "assistant.chat.send"), target: nil, action: nil)
     let stopButton = NSButton(title: LT("Assistant", "assistant.chat.stop"), target: nil, action: nil)
-    let emptyStateContainer = NSView()
+    let emptyStateContainer = AIClickThroughView()
     let emptyStateStack = NSStackView()
     let emptyTitleLabel = NSTextField(labelWithString: "")
     let emptyMessageLabel = NSTextField(wrappingLabelWithString: "")
@@ -128,7 +128,7 @@ final class AIAssistantWindowController: NSWindowController,
     var agentRoundCount = 0
     var agentUserTaskText = ""
     let agentApprovalContainer = NSView()
-    let agentInputCard = DynamicColorView(frame: .zero)
+    lazy var agentInputCard = AIComposerCard(style: .agent)
     let agentInputScroll = NSScrollView()
     let agentInputTextView = AssistantInputTextView(frame: .zero)
     let agentInputPlaceholderLabel = NSTextField(labelWithString: LT("Assistant", "assistant.agent.input_placeholder"))

@@ -61,7 +61,12 @@ final class BrowserChatOverlayView: DynamicColorView {
 
     private func buildInterface() {
         wantsLayer = true
-        dynamicBackgroundColor = .windowBackgroundColor
+        layer?.cornerRadius = Radius.settingsCard
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.5
+        dynamicBackgroundColor = .textBackgroundColor
+        dynamicBorderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.65)
         buildTopBar()
         buildTranscript()
         buildInputCard()
@@ -70,7 +75,7 @@ final class BrowserChatOverlayView: DynamicColorView {
 
     private func buildTopBar() {
         topBar.wantsLayer = true
-        topBar.dynamicBackgroundColor = .windowBackgroundColor
+        topBar.dynamicBackgroundColor = .textBackgroundColor
         topBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(topBar)
 

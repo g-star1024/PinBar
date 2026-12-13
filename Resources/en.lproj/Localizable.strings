@@ -662,3 +662,10 @@ v0.1.0
 "skills.detail.disabled.body" = "This skill is disabled. Enable it to view the full description.";
 "skills.detail.loading" = "Loading skill description…";
 "skills.dir.format" = "Directory: %@";
+
+/* Settings sidebar */
+"settings.sidebar.search_placeholder" = "Search settings";
+"settings.sidebar.group.common" = "Common";
+"settings.sidebar.group.automation" = "Browsing & Automation";
+"settings.sidebar.group.intelligence" = "AI & Skills";
+"settings.sidebar.group.support" = "Support";
