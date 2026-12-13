@@ -517,6 +517,61 @@ final class UISnapshotTests: XCTestCase {
         teardown(grid)
     }
 
+    func testHomeTileHoverHasNoGrayBackgroundOrBadgeShadowAndScrollResetsIt() throws {
+        let savedCategories = Preferences.expandedNavCategories
+        defer { Preferences.expandedNavCategories = savedCategories }
+        Preferences.expandedNavCategories = []
+
+        let grid = HomeGridView(frame: container.bounds)
+        grid.configure()
+        layoutAndSnapshot(grid, name: "home-tile-hover-cleanup")
+        defer { teardown(grid) }
+
+        let tiles = grid.descendants().compactMap { $0 as? ClosureControl }.filter {
+            $0.accessibilityIdentifier().hasPrefix("pinbar.home.tile.")
+                || $0.accessibilityIdentifier().hasPrefix("pinbar.home.bookmark.")
+        }
+        XCTAssertFalse(tiles.isEmpty)
+        XCTAssertTrue(tiles.allSatisfy { !$0.hoverBackground })
+        XCTAssertTrue(tiles.allSatisfy { ($0.layer?.backgroundColor?.alpha ?? 0) == 0 })
+
+        guard let tile = tiles.first,
+              let badge = tile.descendants().first(where: {
+                  $0.bounds.width == 44 && $0.bounds.height == 44
+              }) else {
+            return XCTFail("未找到首页 tile 或 44pt 徽章")
+        }
+        XCTAssertEqual(badge.layer?.shadowOpacity ?? 0, 0, accuracy: 0.001)
+
+        let enter = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0,
+            trackingNumber: 0, userData: nil))
+        tile.mouseEntered(with: enter)
+        XCTAssertTrue(tile.isHovered)
+        XCTAssertEqual(badge.layer?.shadowOpacity ?? 0, 0, accuracy: 0.001)
+        XCTAssertFalse(CATransform3DIsIdentity(badge.layer?.transform ?? CATransform3DIdentity))
+
+        let exit = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, eventNumber: 0,
+            trackingNumber: 0, userData: nil))
+        tile.mouseExited(with: exit)
+        XCTAssertFalse(tile.isHovered)
+        XCTAssertTrue(CATransform3DIsIdentity(badge.layer?.transform ?? CATransform3DIdentity))
+        XCTAssertEqual(badge.layer?.shadowOpacity ?? 0, 0, accuracy: 0.001)
+
+        tile.mouseEntered(with: enter)
+        XCTAssertTrue(tile.isHovered)
+        let scrollView = try XCTUnwrap(grid.descendants().compactMap { $0 as? NSScrollView }.first)
+        let clipView = scrollView.contentView
+        clipView.scroll(to: NSPoint(x: 0, y: 24))
+        scrollView.reflectScrolledClipView(clipView)
+        XCTAssertFalse(tile.isHovered, "滚动后即使缺失 mouseExited 也必须清除 hover")
+        XCTAssertTrue(CATransform3DIsIdentity(badge.layer?.transform ?? CATransform3DIdentity))
+        XCTAssertEqual(badge.layer?.shadowOpacity ?? 0, 0, accuracy: 0.001)
+    }
+
     private static let sampleConversation: Conversation = {
         var conversation = Conversation(title: "测试会话")
         conversation.messages = [

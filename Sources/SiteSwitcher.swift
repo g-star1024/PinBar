@@ -114,6 +114,7 @@ class ClosureControl: NSControl {
     var pressScale: CGFloat = 0.97
 
     private var tracking: NSTrackingArea?
+    private(set) var isHovered = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -150,6 +151,13 @@ class ClosureControl: NSControl {
         }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil, isHovered {
+            clearHover(animated: false)
+        }
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
@@ -161,9 +169,10 @@ class ClosureControl: NSControl {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        // 拖动窗口期间的合成 enter/exit 不触发 hover，避免背景动画与拖拽抢合成资源。
+        // 拖动窗口期间的合成 enter/exit 不触发新的 hover，避免背景动画与拖拽抢合成资源。
         guard event.type != .leftMouseDragged,
               NSApp.currentEvent?.type != .leftMouseDragged else { return }
+        isHovered = true
         if hoverBackground {
             let color = hoverColor ?? .quaternaryLabelColor
             animateLayer { [weak self] in
@@ -175,15 +184,29 @@ class ClosureControl: NSControl {
     }
 
     override func mouseExited(with event: NSEvent) {
-        guard event.type != .leftMouseDragged,
-              NSApp.currentEvent?.type != .leftMouseDragged else { return }
-        if hoverBackground {
-            animateLayer { [weak self] in
-                self?.layer?.backgroundColor = NSColor.clear.cgColor
-            }
+        clearHover(animated: true)
+        super.mouseExited(with: event)
+    }
+
+    /// 滚动、重排或移除视图时也可主动恢复，避免缺失 mouseExited 留下灰底和放大状态。
+    func clearHover(animated: Bool) {
+        guard isHovered || hoverBackground else {
+            onHoverChange?(false)
+            return
+        }
+        isHovered = false
+        let reset: () -> Void = { [weak self] in
+            self?.layer?.backgroundColor = NSColor.clear.cgColor
+        }
+        if animated {
+            animateLayer(reset)
+        } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            reset()
+            CATransaction.commit()
         }
         onHoverChange?(false)
-        super.mouseExited(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -276,6 +299,7 @@ final class HomeGridView: NSVisualEffectView {
     private var categoryChevrons: [String: NSImageView] = [:]
     private var categoryToggleLabels: [String: NSTextField] = [:]
     private var categoryHeaders: [String: ClosureControl] = [:]
+    private let hoveredControls = NSHashTable<ClosureControl>.weakObjects()
     private let backgroundView = NSView()
     private let backgroundShade = NSView()
     /// 模糊外扩约束（高斯边缘漏底补偿），随 blur 半径动态调常量
@@ -397,6 +421,7 @@ final class HomeGridView: NSVisualEffectView {
             object: scroll.contentView,
             queue: .main
         ) { [weak self] _ in
+            self?.clearHoveredControls()
             self?.ensureVisibleCategoryTiles()
         }
 
@@ -788,6 +813,15 @@ final class HomeGridView: NSVisualEffectView {
         applyCategoryVisibility(categoryID, animated: false)
     }
 
+    private func clearHoveredControls() {
+        guard hoveredControls.count > 0 else { return }
+        let controls = hoveredControls.allObjects
+        hoveredControls.removeAllObjects()
+        for control in controls {
+            control.clearHover(animated: false)
+        }
+    }
+
     /// 只物化视口前后一屏内的折叠分类，避免首屏为所有分类创建站点。
     private func ensureVisibleCategoryTiles() {
         guard !categoryOrder.isEmpty, scroll.contentView.bounds.height > 0 else { return }
@@ -817,6 +851,7 @@ final class HomeGridView: NSVisualEffectView {
     /// tile 直接按行列摆放；只有 tile 内部仍使用约束。
     private func buildCategoryRows(_ id: String) {
         guard let grid = categoryGrids[id], let tiles = categoryTiles[id] else { return }
+        clearHoveredControls()
         grid.subviews.forEach { $0.removeFromSuperview() }
         for tile in tiles {
             tile.translatesAutoresizingMaskIntoConstraints = true
@@ -1041,7 +1076,7 @@ final class HomeGridView: NSVisualEffectView {
 
     /// 通用 tile：徽章 + 标题。
     /// 响应式等宽列使所有分区对齐；
-    /// hover 只保留徽章放大，不画灰色底（滚动时 tracking 残留灰块，观感像错位）
+    /// hover 只保留轻微徽章放大，不画整块灰底或投影；滚动时主动清理交互状态。
     private func makeTile(title: String, url: String, menu: NSMenu?,
                           customIconData: Data? = nil) -> ClosureControl {
         makeTile(title: title, url: url, menu: menu, customIconData: customIconData,
@@ -1051,9 +1086,7 @@ final class HomeGridView: NSVisualEffectView {
     private func makeTile(title: String, url: String, menu: NSMenu?,
                           customIconData: Data? = nil, identifier: String) -> ClosureControl {
         let cell = ClosureControl()
-        cell.hoverBackground = true
-        // 6% labelColor 圆角底：深浅色与自定义背景下都能提供克制的 hover 反馈
-        cell.hoverColor = homeLabelColor.withAlphaComponent(0.06)
+        cell.hoverBackground = false
         cell.layer?.cornerRadius = Radius.control
         cell.toolTip = url
         cell.setAccessibilityIdentifier(identifier)
@@ -1092,27 +1125,23 @@ final class HomeGridView: NSVisualEffectView {
         ])
 
         cell.onTap = { [weak self] in self?.onSelectURL?(url) }
-        // 起始页微交互（蓝图 T6）：hover 徽章放大上浮 + 柔和投影，离开即移除
-        cell.onHoverChange = { hovered in
-            if Motion.reduceMotion {
-                badge.layer?.setAffineTransform(.identity)
-                badge.layer?.shadowOpacity = 0
-                return
+        // 仅保留轻微放大反馈；不绘制 logo 投影，滚动/重排时统一复位。
+        cell.onHoverChange = { [weak self, weak cell] hovered in
+            guard let self, let cell else { return }
+            if hovered {
+                self.hoveredControls.add(cell)
+            } else {
+                self.hoveredControls.remove(cell)
             }
+            let transform = hovered && !Motion.reduceMotion
+                ? CGAffineTransform(scaleX: 1.06, y: 1.06).translatedBy(x: 0, y: -1)
+                : .identity
             CATransaction.begin()
+            CATransaction.setDisableActions(Motion.reduceMotion)
             CATransaction.setAnimationDuration(Motion.fast)
             CATransaction.setAnimationTimingFunction(Motion.easeOut)
-            badge.layer?.setAffineTransform(hovered
-                ? CGAffineTransform(scaleX: 1.06, y: 1.06).translatedBy(x: 0, y: -1)
-                : .identity)
-            if hovered {
-                badge.layer?.shadowColor = NSColor.black.cgColor
-                badge.layer?.shadowOpacity = 0.18
-                badge.layer?.shadowRadius = 8
-                badge.layer?.shadowOffset = NSSize(width: 0, height: 2)
-            } else {
-                badge.layer?.shadowOpacity = 0
-            }
+            badge.layer?.setAffineTransform(transform)
+            badge.layer?.shadowOpacity = 0
             CATransaction.commit()
         }
         cell.menu = menu
