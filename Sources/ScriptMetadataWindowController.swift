@@ -48,6 +48,11 @@ final class ScriptMetadataWindowController: NSWindowController {
         form.alignment = .leading
         form.spacing = 8
 
+        for field in [versionField, descriptionField, updateURLField, downloadURLField,
+                      includeField, excludeMatchField, excludeField, connectField, grantField] {
+            PBTextFieldCellGeometry.install(on: field)
+        }
+
         form.addArrangedSubview(row("@version", versionField))
         form.addArrangedSubview(row("@description", descriptionField))
         form.addArrangedSubview(row("@updateURL", updateURLField))

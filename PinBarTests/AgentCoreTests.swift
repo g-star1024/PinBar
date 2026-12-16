@@ -213,6 +213,15 @@ final class AgentCoreTests: XCTestCase {
         }
     }
 
+    func testPathPolicyAlwaysRejectsPasswordVaultEvenWhenItIsWorkingRoot() throws {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let vault = home.appendingPathComponent("Library/Application Support/PinBar/Passwords/global-vault-v1.json")
+        XCTAssertTrue(AgentPathPolicy.isSensitiveCredentialPath(vault))
+        let permissiveRoot = AgentPathPolicy(rootDirectory: vault.deletingLastPathComponent())
+        XCTAssertThrowsError(try permissiveRoot.resolve("global-vault-v1.json"))
+        XCTAssertFalse(AgentPathPolicy.isSensitiveCredentialPath(root.appendingPathComponent("normal.txt")))
+    }
+
     func testPathPolicyDetectsSymlinkEscape() throws {
         // root 内 symlink 指向 root 外的真实目录（用解析后的绝对路径做目标）。
         let link = root.appendingPathComponent("escape")

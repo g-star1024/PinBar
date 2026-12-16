@@ -113,6 +113,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     /// 记录当前 config 是否挂了广告规则（本站开关切换时判断是否需要重建）
     private var configHasAdRules = false
+    private var configLocationSignature: String?
     private var webViewGeneration = 0
     private var pendingAdRulesReload = false
     private var didReloadAfterAdRules = false
@@ -159,12 +160,115 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         effectiveCurrentURL?.host
     }
 
+    // MARK: - 密码保存与确认填充
+
+    private lazy var passwordAutofill = PasswordAutofillCoordinator()
+
+    private func handlePasswordMessage(_ payload: [String: Any],
+                                       message: WKScriptMessage) -> Bool {
+        guard payload["type"] as? String == "password-submit" else { return false }
+        guard let submission = PasswordFormSubmission(payload: payload, message: message),
+              passwordAutofill.acceptSubmission(submission) != nil else { return true }
+        let vault = PasswordVaultStore.shared
+        guard vault.state == .unlocked else {
+            // 锁定时不提示保存，也不在内存中保留网页密码。
+            passwordAutofill.discardPending(submission.requestID)
+            return true
+        }
+        // 确认框期间可能锁定；运行 Modal 前记录 generation，保存时再次核验。
+        let lockGeneration = vault.lockGeneration
+        let alert = NSAlert()
+        alert.messageText = LT("Passwords", "save.prompt_title")
+        alert.informativeText = LT("Passwords", "save.prompt_message",
+                                   submission.originURL.host ?? "",
+                                   submission.userName)
+        alert.addButton(withTitle: LT("Passwords", "save.confirm"))
+        alert.addButton(withTitle: LT("Passwords", "action.cancel"))
+        let response = alert.runModal()
+        guard vault.state == .unlocked, vault.lockGeneration == lockGeneration else {
+            passwordAutofill.discardPending(submission.requestID)
+            return true
+        }
+        if response == .alertFirstButtonReturn {
+            do {
+                try passwordAutofill.savePending(submission.requestID)
+                showToastMessage(LT("Passwords", "save.saved"))
+            } catch {
+                passwordAutofill.discardPending(submission.requestID)
+                showToastMessage(error.localizedDescription)
+            }
+        } else {
+            passwordAutofill.discardPending(submission.requestID)
+        }
+        return true
+    }
+
+    @objc func showPasswordFillCandidates() {
+        guard let url = webView.url else { return }
+        let vault = PasswordVaultStore.shared
+        guard vault.state == .unlocked else {
+            if !vault.isSetup {
+                SettingsWindowController.shared.showSettings(pane: "passwords")
+            } else {
+                let alert = NSAlert()
+                alert.messageText = LT("Passwords", "state.locked")
+                alert.addButton(withTitle: LT("Passwords", "action.unlock"))
+                alert.addButton(withTitle: LT("Passwords", "action.cancel"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    SettingsWindowController.shared.showSettings(pane: "passwords")
+                }
+            }
+            return
+        }
+        let candidates = passwordAutofill.candidates(for: url)
+        guard !candidates.isEmpty else {
+            showToastMessage(LT("Passwords", "fill.none"))
+            return
+        }
+        let lockGeneration = vault.lockGeneration
+        let alert = NSAlert()
+        alert.messageText = LT("Passwords", "fill.confirm_title")
+        alert.informativeText = LT("Passwords", "fill.confirm_message", url.host ?? "")
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 25))
+        for entry in candidates {
+            popup.addItem(withTitle: "\(entry.title) · \(entry.username)")
+            popup.lastItem?.representedObject = entry.id
+        }
+        alert.accessoryView = popup
+        alert.addButton(withTitle: LT("Passwords", "fill.confirm"))
+        alert.addButton(withTitle: LT("Passwords", "action.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn,
+              vault.state == .unlocked,
+              vault.lockGeneration == lockGeneration,
+              let id = popup.selectedItem?.representedObject as? UUID,
+              let currentURL = webView.url,
+              PasswordVaultStore.siteMatches(savedWebsite: url.absoluteString, target: currentURL),
+              let authorization = passwordAutofill.authorize(entryID: id, for: currentURL),
+              let script = passwordAutofill.fillScript(for: authorization) else { return }
+        webView.evaluateJavaScript(script) { [weak self] _, error in
+            if error != nil { self?.showToastMessage(LT("Passwords", "fill.failed")) }
+        }
+    }
+
     // MARK: - 脚本桥（页面 → App）
 
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
         guard message.body is [String: Any] else { return }
         let payload = message.body as? [String: Any] ?? [:]
+        if message.name == PasswordAutofillCoordinator.bridgeName,
+           payload["type"] as? String == "password-submit",
+           Preferences.bool(.passwordAutofillEnabled) == false {
+            if let requestText = payload["requestID"] as? String,
+               let requestID = UUID(uuidString: requestText) {
+                passwordAutofill.discardPending(requestID)
+            }
+            return
+        }
+        if message.name == PasswordAutofillCoordinator.bridgeName,
+           handlePasswordMessage(payload, message: message) {
+            return
+        }
         if payload["type"] as? String == "interaction-state" {
             handleInteractionStateMessage(payload)
             return
@@ -590,16 +694,18 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         activeInteractionTokens.removeAll()
 
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()   // 登录态持久化
+        config.websiteDataStore = SpaceContext.makeWebsiteDataStore()   // 按空间持久化
+        passwordAutofill.install(into: config.userContentController, handler: self)
+        if let detection = PasswordAutofillCoordinator.detectionScript {
+            config.userContentController.addUserScript(WKUserScript(
+                source: detection, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         ProxySettings.configure(config)
         config.mediaTypesRequiringUserActionForPlayback = []
         // macOS WKWebView 原生支持 webkitSetPresentationMode 画中画，无需 iOS 专有开关
 
-        #if DEBUG
-        if Preferences.bool(.allowInspector) {
-            config.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        }
-        #endif
+        let allowsInspector = Preferences.bool(.allowInspector)
+        config.preferences.setValue(allowsInspector, forKey: "developerExtrasEnabled")
 
         // 脚本桥：页面 → App（脚本错误上报等）。Weak 盒子断开 controller→self 的保留环
         config.userContentController.add(WeakScriptMessageHandler(target: self),
@@ -616,8 +722,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // v0.6.2：敏感站点或本站手动停用防护时，广告规则与 scriptlet 整体不挂载
         let applyRules = siteEffectiveAdBlock(host: adHost) && !SiteProtection.isPaused(host: adHost)
         configHasAdRules = applyRules
-        if Preferences.bool(.locationOverride), !SiteProtection.isPaused(host: adHost) {
-            let script = WKUserScript(source: TweakJS.locationOverride,
+        configLocationSignature = Self.locationInjectionSignature(host: adHost)
+        if let location = LocationOverrideStore.isEnabled(for: adHost)
+            ? LocationOverrideStore.override(for: adHost) : nil,
+           !SiteProtection.isPaused(host: adHost),
+           let source = TweakJS.customLocationOverride(location) {
+            let script = WKUserScript(source: source,
                                       injectionTime: .atDocumentStart, forMainFrameOnly: true)
             config.userContentController.addUserScript(script)
         }
@@ -677,6 +787,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
 
         let newWebView = WKWebView(frame: .zero, configuration: config)
+        if #available(macOS 13.3, *) {
+            newWebView.isInspectable = allowsInspector
+        }
         webView = newWebView
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -755,6 +868,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: workItem)
     }
 
+    private static func locationInjectionSignature(host: String?) -> String? {
+        guard let host = LocationOverrideStore.normalizeHost(host),
+              !SiteProtection.isPaused(host: host),
+              LocationOverrideStore.isEnabled(for: host),
+              let location = LocationOverrideStore.override(for: host) else { return nil }
+        return "\(host)|\(location.latitude)|\(location.longitude)"
+    }
+
     private func rebuildWebViewNow(targetURL: String? = nil) {
         webViewRebuildWorkItem?.cancel()
         webViewRebuildWorkItem = nil
@@ -820,7 +941,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         if let initialURL {
             return Self.validAdblockHTTPURL(URL(string: initialURL))?.host
         }
-        let defaults = UserDefaults.standard
+        let defaults = SpaceContext.defaults
         let hasPendingImport = defaults.bool(forKey: BackupManager.pendingTabImportKey)
         if hasPendingImport || Preferences.bool(.restoreLastSession),
            let data = defaults.data(forKey: "pinbar.tabs.v1"),
@@ -989,6 +1110,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
 
         // AI 悬浮层最后安装，浮在缩放覆盖层之上；重复 layout() 调用幂等。
+        chatOverlay.currentPageProvider = { [weak self] in
+            (self?.webView.title, self?.webView.url)
+        }
         chatOverlay.install(in: view)
     }
 
@@ -1230,7 +1354,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             updateTabBarUI()
             return
         }
-        let defaults = UserDefaults.standard
+        let defaults = SpaceContext.defaults
         let hasPendingTabImport = defaults.bool(forKey: BackupManager.pendingTabImportKey)
         if restoreTabs(force: hasPendingTabImport) {
             defaults.removeObject(forKey: BackupManager.pendingTabImportKey)
@@ -1331,9 +1455,75 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         switchTab(index)
     }
 
+    /// 从本地工作区恢复标签和面板尺寸。无效 URL 已在调用方逐项报告；
+    /// 此方法不删除书签、脚本、技能或其他未包含在快照中的资产。
+    @discardableResult
+    func restoreWorkspace(_ workspace: PinBarWorkspace) -> WorkspaceRestoreReport {
+        let validated = workspace.validatedTabs()
+        let activeIndex = min(workspace.activeTabIndex, max(0, validated.valid.count - 1))
+        if !validated.valid.isEmpty {
+            rememberCurrentTabState()
+            resetTabInteractionStates()
+            tabs = validated.valid
+            currentTabIndex = activeIndex
+            showsInternalTabBar = tabs.count > 1
+            restoreCurrentTab(force: true)
+            updateTabBarUI()
+            saveTabs()
+        }
+        if workspace.panelWidth >= 320 { Preferences.panelWidth = workspace.panelWidth }
+        if workspace.panelHeight >= 400 { Preferences.panelHeight = workspace.panelHeight }
+        for (host, override) in workspace.siteOverrides {
+            SiteOverrides.set(override, forHost: host)
+        }
+        for (key, value) in workspace.moduleToggles {
+            guard let preferenceKey = Preferences.Key(rawValue: key),
+                  Self.workspaceModuleKeys.contains(preferenceKey) else { continue }
+            Preferences.set(value, for: preferenceKey)
+        }
+        NotificationCenter.default.post(name: .pinbarWebConfigChanged, object: nil)
+        NotificationCenter.default.post(name: .pinbarWorkspaceAppearanceChanged, object: nil)
+        return WorkspaceRestoreReport(
+            workspaceName: workspace.name,
+            restoredTabCount: validated.valid.count,
+            invalidURLs: validated.invalid,
+            missingResources: []
+        )
+    }
+
+    func currentWorkspaceSnapshot(name: String) throws -> PinBarWorkspace {
+        let sessionTabs = tabs.isEmpty ? [TabInfo(url: Preferences.homeURL, title: "")] : tabs
+        return try PinBarWorkspace(
+            name: name,
+            tabs: sessionTabs,
+            activeTabIndex: currentTabIndex,
+            panelWidth: Double(Preferences.panelWidth),
+            panelHeight: Double(Preferences.panelHeight),
+            siteOverrides: SiteOverrides.all,
+            moduleToggles: Self.workspaceModuleKeys.reduce(into: [:]) { result, key in
+                result[key.rawValue] = Preferences.bool(key)
+            }
+        )
+    }
+
+    private static let workspaceModuleKeys: Set<Preferences.Key> = [
+        .adBlockEnabled, .locationOverride, .aiFloatingButton, .scriptToolbarButton
+    ]
+
     func ownsWebView(_ candidate: AnyObject) -> Bool {
         webView === candidate
     }
+
+    #if DEBUG
+    func debugDeveloperExtrasEnabled() -> Bool {
+        webView.configuration.preferences.value(forKey: "developerExtrasEnabled") as? Bool ?? false
+    }
+
+    func debugWebViewIsInspectable() -> Bool? {
+        if #available(macOS 13.3, *) { return webView.isInspectable }
+        return nil
+    }
+    #endif
 
     func revealNotificationTab(id: UUID) {
         guard webView != nil else {
@@ -1650,19 +1840,19 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private func saveTabs() {
         guard isMainPanel else { return }
         if let data = try? JSONEncoder().encode(tabs) {
-            UserDefaults.standard.set(data, forKey: "pinbar.tabs.v1")
-            UserDefaults.standard.set(currentTabIndex, forKey: "pinbar.tabIndex")
+            SpaceContext.defaults.set(data, forKey: "pinbar.tabs.v1")
+            SpaceContext.defaults.set(currentTabIndex, forKey: "pinbar.tabIndex")
         }
     }
 
     private func restoreTabs(force: Bool = false) -> Bool {
         guard isMainPanel, force || Preferences.bool(.restoreLastSession),
-              let data = UserDefaults.standard.data(forKey: "pinbar.tabs.v1"),
+              let data = SpaceContext.defaults.data(forKey: "pinbar.tabs.v1"),
               let saved = try? JSONDecoder().decode([TabInfo].self, from: data),
               !saved.isEmpty else { return false }
         resetTabInteractionStates()
         tabs = saved
-        let index = UserDefaults.standard.integer(forKey: "pinbar.tabIndex")
+        let index = SpaceContext.defaults.integer(forKey: "pinbar.tabIndex")
         currentTabIndex = tabs.indices.contains(index) ? index : 0
         return true
     }
@@ -1675,7 +1865,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     /// 返回导入后当前标签的 URL；非主面板或没有有效会话时返回 nil。
     private func prepareImportedTabSession() -> String? {
         guard isMainPanel else { return nil }
-        UserDefaults.standard.removeObject(forKey: BackupManager.pendingTabImportKey)
+        SpaceContext.defaults.removeObject(forKey: BackupManager.pendingTabImportKey)
         guard restoreTabs(force: true), tabs.indices.contains(currentTabIndex) else { return nil }
         // 丢弃导入前页面的销毁快照，避免下次打开面板时旧 URL 覆盖备份会话。
         isPageDestroyed = false
@@ -1936,6 +2126,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         titleField.placeholderString = L("nav.field_title")
         let urlField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         urlField.placeholderString = L("nav.field_url")
+        PBTextFieldCellGeometry.install(on: titleField)
+        PBTextFieldCellGeometry.install(on: urlField)
         access.addSubview(titleField)
         access.addSubview(urlField)
         alert.accessoryView = access
@@ -2278,13 +2470,17 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // v0.3.0 隐私保护：主框架导航清洗跟踪参数（幂等，清洗后重定向一次即稳定）
         if navigationAction.targetFrame?.isMainFrame == true,
            let url = navigationAction.request.url {
-            if let httpURL = Self.validAdblockHTTPURL(url),
-               (siteEffectiveAdBlock(host: httpURL.host) && !SiteProtection.isPaused(host: httpURL.host))
-                != configHasAdRules {
-                // 在文档开始前按目标站点重建 content rules / document-start scriptlet。
-                decisionHandler(.cancel)
-                rebuildWebViewNow(targetURL: httpURL.absoluteString)
-                return
+            if let httpURL = Self.validAdblockHTTPURL(url) {
+                let targetHasAdRules = siteEffectiveAdBlock(host: httpURL.host)
+                    && !SiteProtection.isPaused(host: httpURL.host)
+                let targetLocationSignature = Self.locationInjectionSignature(host: httpURL.host)
+                if targetHasAdRules != configHasAdRules
+                    || targetLocationSignature != configLocationSignature {
+                    // 在文档开始前按目标站点重建 content rules / document-start scriptlet / 定位脚本。
+                    decisionHandler(.cancel)
+                    rebuildWebViewNow(targetURL: httpURL.absoluteString)
+                    return
+                }
             }
             applySiteOverrides(forHost: url.host)
             if let replacement = legacyGoogleMobileHomeURL(url) {
@@ -2406,4 +2602,8 @@ private final class OpacitySliderViewController: NSViewController {
         percentLabel.stringValue = "\(percent)%"
         slider.setAccessibilityValue("\(percent)%")
     }
+}
+
+extension Notification.Name {
+    static let pinbarWorkspaceAppearanceChanged = Notification.Name("pinbar.workspaceAppearanceChanged")
 }

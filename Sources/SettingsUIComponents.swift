@@ -5,6 +5,286 @@ import Cocoa
 /// 主按钮实心、次按钮灰底、危险按钮淡红底。深浅外观与主题色自适应。
 /// 铁律：优先引用 DesignTokens（Radius/Typography/Spacing）与 ThemeManager.accent。
 
+// MARK: - 预览工作区外观
+
+extension NSScrollView {
+    /// 预览使用覆盖式滚动条，且表格自身不能再绘制一圈 bezel。
+    func applyPreviewWorkspaceListChrome() {
+        borderType = .noBorder
+        drawsBackground = false
+        backgroundColor = .clear
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        scrollerStyle = .overlay
+        verticalScroller?.controlSize = .small
+        contentView.drawsBackground = false
+    }
+}
+
+final class PBPreviewSearchCell: NSSearchFieldCell {
+    private var controlBounds: NSRect {
+        controlView?.bounds ?? .zero
+    }
+
+    override func searchButtonRect(forBounds rect: NSRect) -> NSRect {
+        let bounds = controlBounds.isEmpty ? rect : controlBounds
+        return NSRect(x: 8, y: bounds.midY - 6.5, width: 13, height: 13)
+    }
+
+    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        let bounds = controlBounds.isEmpty ? rect : controlBounds
+        return NSRect(x: bounds.maxX - 23, y: bounds.midY - 6, width: 12, height: 12)
+    }
+
+    /// 所有文本路径都以控件完整 bounds 为基准，且计算是幂等的：AppKit 可能把
+    /// 已经收缩过的 title/drawing rect 再次传入，不能在 y 上反复叠加偏移。
+    private func alignedTextRect(_ result: NSRect, fallback rect: NSRect) -> NSRect {
+        let bounds = controlBounds.isEmpty ? rect : controlBounds
+        var adjusted = result
+        let x = max(bounds.minX + 29, result.minX)
+        adjusted.origin.x = x
+        adjusted.size.width = max(0, bounds.maxX - x - 24)
+        let textFont = font ?? .systemFont(ofSize: 11.5)
+        let lineHeight = ceil(textFont.ascender - textFont.descender + textFont.leading + 2)
+        adjusted.origin.y = bounds.minY + floor((bounds.height - lineHeight) / 2)
+        adjusted.size.height = min(lineHeight, bounds.height)
+        return adjusted
+    }
+
+    override func searchTextRect(forBounds rect: NSRect) -> NSRect {
+        alignedTextRect(super.searchTextRect(forBounds: rect), fallback: rect)
+    }
+
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        alignedTextRect(super.titleRect(forBounds: rect), fallback: rect)
+    }
+
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        alignedTextRect(super.drawingRect(forBounds: rect), fallback: rect)
+    }
+
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: cellFrame, in: controlView)
+    }
+
+    override func edit(withFrame rect: NSRect, in controlView: NSView,
+                      editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: searchTextRect(forBounds: rect), in: controlView,
+                   editor: textObj, delegate: delegate, event: event)
+    }
+
+    override func select(withFrame rect: NSRect, in controlView: NSView,
+                         editor textObj: NSText, delegate: Any?,
+                         start selStart: Int, length selLength: Int) {
+        super.select(withFrame: searchTextRect(forBounds: rect), in: controlView,
+                     editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+}
+
+final class PBPreviewSearchField: NSSearchField {
+    private var previewPlaceholder: String?
+
+    override class var cellClass: AnyClass? {
+        get { PBPreviewSearchCell.self }
+        set { }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        configurePreviewSearch()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configurePreviewSearch()
+    }
+
+    private func configurePreviewSearch() {
+        previewPlaceholder = super.placeholderString
+        if !(cell is PBPreviewSearchCell) {
+            cell = PBPreviewSearchCell(textCell: "")
+        }
+        (cell as? NSSearchFieldCell)?.searchButtonCell?.image =
+            NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        isBordered = false
+        isBezeled = false
+        drawsBackground = false
+        focusRingType = .none
+        cell?.focusRingType = .none
+        font = .systemFont(ofSize: 11.5)
+        applyPreviewPlaceholder()
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1
+        updateAppearance()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateAppearance()
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let result = super.becomeFirstResponder()
+        if result {
+            layer?.borderColor = ThemeManager.accent.withDynamicAlphaComponent(0.55)
+                .resolvedCGColor(for: effectiveAppearance)
+        }
+        return result
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let result = super.resignFirstResponder()
+        if result { updateAppearance() }
+        return result
+    }
+
+    override var font: NSFont? {
+        didSet { applyPreviewPlaceholder() }
+    }
+
+    override var placeholderString: String? {
+        get { previewPlaceholder ?? super.placeholderString }
+        set {
+            // 设置 placeholderAttributedString 后，AppKit 可能把 placeholderString
+            // 回填为空；字体刷新不能从这个已被清空的 super 值重建，否则占位文字消失。
+            previewPlaceholder = newValue
+            super.placeholderString = newValue
+            applyPreviewPlaceholder()
+        }
+    }
+
+    private func applyPreviewPlaceholder() {
+        let text = previewPlaceholder ?? super.placeholderString ?? ""
+        let paragraph = NSMutableParagraphStyle()
+        // 左边距已由 PBPreviewSearchCell.searchTextRect 统一提供，不能再叠加首行缩进。
+        paragraph.firstLineHeadIndent = 0
+        paragraph.lineBreakMode = .byTruncatingTail
+        placeholderAttributedString = NSAttributedString(string: text, attributes: [
+            .font: font ?? .systemFont(ofSize: 11.5),
+            .foregroundColor: NSColor.placeholderTextColor,
+            .paragraphStyle: paragraph
+        ])
+    }
+
+    private func updateAppearance() {
+        layer?.backgroundColor = PBPreviewAppearance.surface.resolvedCGColor(for: effectiveAppearance)
+        layer?.borderColor = PBPreviewAppearance.line.resolvedCGColor(for: effectiveAppearance)
+    }
+}
+
+// MARK: - 外观变化时刷新静态 CGColor
+
+/// CALayer 的 border/background 只能保存解析后的 CGColor。控件经常在加入窗口前创建，
+/// 此时 effectiveAppearance 可能与最终窗口不同；跟随 view/window 重新解析，避免浅色
+/// 窗口里残留创建时的深色底。
+private final class PBAppearanceRefresh: NSObject {
+    weak var view: NSView?
+    var handler: ((NSView) -> Void)?
+    private var windowObservation: NSKeyValueObservation?
+    private var appearanceObservation: NSKeyValueObservation?
+    private var windowAppearanceObservation: NSKeyValueObservation?
+    private weak var observedWindow: NSWindow?
+
+    init(view: NSView, handler: @escaping (NSView) -> Void) {
+        self.view = view
+        self.handler = handler
+        super.init()
+        windowObservation = view.observe(\.window, options: [.new]) { [weak self] _, _ in
+            self?.schedule()
+        }
+        appearanceObservation = view.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            self?.schedule()
+        }
+        schedule()
+    }
+
+    func schedule() {
+        DispatchQueue.main.async { [weak self] in self?.refresh() }
+    }
+
+    private func refresh() {
+        guard let view else { return }
+        if observedWindow !== view.window {
+            observedWindow = view.window
+            windowAppearanceObservation = view.window?.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+                self?.schedule()
+            }
+        }
+        handler?(view)
+    }
+}
+
+private var pbAppearanceRefreshKey: UInt8 = 0
+
+extension NSView {
+    func pb_installAppearanceRefresh(_ handler: @escaping (NSView) -> Void) {
+        if let existing = objc_getAssociatedObject(self, &pbAppearanceRefreshKey) as? PBAppearanceRefresh {
+            existing.handler = handler
+            existing.schedule()
+            return
+        }
+        let refresh = PBAppearanceRefresh(view: self, handler: handler)
+        objc_setAssociatedObject(self, &pbAppearanceRefreshKey, refresh, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+}
+
+enum PBWorkspaceChrome {
+    static func applyFormControl(_ view: NSView) {
+        guard view is NSTextField || view is NSPopUpButton else { return }
+        if let field = view as? NSTextField, !(field is NSSearchField) {
+            PBTextFieldCellGeometry.install(on: field)
+        }
+        if let popup = view as? NSPopUpButton {
+            popup.isBordered = false
+            popup.cell?.isBordered = false
+        }
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 6
+        view.layer?.cornerCurve = .continuous
+        view.layer?.borderWidth = 1
+        if let field = view as? NSTextField, !(field is NSSearchField) {
+            field.isBezeled = false
+            field.isBordered = false
+            field.drawsBackground = false
+            field.focusRingType = .none
+            field.cell?.focusRingType = .none
+            field.backgroundColor = PBPreviewAppearance.surface
+        }
+        view.pb_installAppearanceRefresh { refreshedView in
+            refreshedView.layer?.borderColor = PBPreviewAppearance.line
+                .resolvedCGColor(for: refreshedView.effectiveAppearance)
+            refreshedView.layer?.backgroundColor = PBPreviewAppearance.surface
+                .resolvedCGColor(for: refreshedView.effectiveAppearance)
+        }
+    }
+
+    static func apply(to workspace: DynamicColorView) {
+        workspace.dynamicBackgroundColor = PBPreviewAppearance.surface
+        workspace.dynamicBorderColor = PBPreviewAppearance.line
+        workspace.layer?.borderWidth = 1
+        workspace.layer?.cornerRadius = 10
+        workspace.layer?.cornerCurve = .continuous
+        workspace.layer?.masksToBounds = true
+    }
+
+    static func applyMaster(to view: DynamicColorView) {
+        view.dynamicBackgroundColor = PBPreviewAppearance.surfaceSubtle
+    }
+
+    static func applyDetail(to view: DynamicColorView) {
+        view.dynamicBackgroundColor = PBPreviewAppearance.surface
+    }
+
+    static func makeSeparator() -> DynamicColorView {
+        let view = DynamicColorView()
+        view.dynamicBackgroundColor = PBPreviewAppearance.line
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }
+}
+
 // MARK: - 卡片容器
 
 /// 设置分栏的 flipped 宿主视图：settings 窗口的内容宿主是 flipped 文档视图，
@@ -79,55 +359,34 @@ final class SettingsPageHeader: NSView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
-        iconTile.wantsLayer = true
-        iconTile.layer?.cornerRadius = 9
-        iconTile.layer?.cornerCurve = .continuous
+        iconTile.isHidden = true
         iconTile.translatesAutoresizingMaskIntoConstraints = false
         iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.contentTintColor = .white
-        iconTile.addSubview(iconView)
-        applyIconTileTheme()
 
-        titleLabel.font = Typography.title()
+        titleLabel.font = .systemFont(ofSize: Typography.settingsPageTitle, weight: .bold)
         titleLabel.textColor = .labelColor
         titleLabel.setContentHuggingPriority(.required, for: .vertical)
         titleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
 
-        subtitleLabel.font = Typography.body()
+        subtitleLabel.font = .systemFont(ofSize: 11.5)
         subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.setContentHuggingPriority(.required, for: .vertical)
         subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         textStack.orientation = .vertical
         textStack.alignment = .leading
-        textStack.spacing = 2
+        textStack.spacing = 4
         textStack.distribution = .fill   // 明确填充分布：防止 gravityArea 在被拉高时顶部堆叠
         textStack.addArrangedSubview(titleLabel)
         textStack.addArrangedSubview(subtitleLabel)
         textStack.translatesAutoresizingMaskIntoConstraints = false
 
-        addSubview(iconTile)
         addSubview(textStack)
 
-        NotificationCenter.default.addObserver(
-            forName: .pinbarThemeChanged, object: nil, queue: .main
-        ) { [weak self] _ in self?.applyIconTileTheme() }
-
         NSLayoutConstraint.activate([
-            iconTile.leadingAnchor.constraint(equalTo: leadingAnchor),
-            iconTile.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
-            iconTile.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
-            iconTile.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconTile.widthAnchor.constraint(equalToConstant: 40),
-            iconTile.heightAnchor.constraint(equalToConstant: 40),
-            iconView.centerXAnchor.constraint(equalTo: iconTile.centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: iconTile.centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 20),
-            iconView.heightAnchor.constraint(equalToConstant: 20),
-
-            textStack.leadingAnchor.constraint(equalTo: iconTile.trailingAnchor, constant: Spacing.m),
-            textStack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
-            textStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+            textStack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            textStack.topAnchor.constraint(equalTo: topAnchor, constant: 22),
+            textStack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -17),
             textStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor)
         ])
         setAndRender(icon: icon, title: title, subtitle: subtitle)
@@ -148,31 +407,12 @@ final class SettingsPageHeader: NSView {
         v.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             v.trailingAnchor.constraint(equalTo: trailingAnchor),
-            v.centerYAnchor.constraint(equalTo: iconTile.centerYAnchor)
+            v.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         return v
     }
 
-    private func applyIconTileTheme() {
-        let accent = ThemeManager.accent.resolvedCGColor(for: effectiveAppearance)
-        // accent → accent 亮化的对角渐变 tile，玻璃体系中的品牌层次点缀
-        let gradient = CAGradientLayer()
-        gradient.colors = [accent,
-                           NSColor.white.withDynamicAlphaComponent(0.25).resolvedCGColor(for: effectiveAppearance)]
-        gradient.startPoint = CGPoint(x: 0, y: 1)
-        gradient.endPoint = CGPoint(x: 1, y: 0)
-        iconTile.layer?.sublayers?.removeAll(where: { $0 is CAGradientLayer })
-        iconTile.layer?.insertSublayer(gradient, at: 0)
-        iconTile.layer?.backgroundColor = accent
-        iconTile.layer?.shadowColor = accent
-        iconTile.layer?.shadowOpacity = 0.28
-        iconTile.layer?.shadowRadius = 6
-        iconTile.layer?.shadowOffset = CGSize(width: 0, height: 2)
-    }
-
     func setAndRender(icon: String, title: String, subtitle: String) {
-        iconView.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 15, weight: .semibold))
         titleLabel.stringValue = title
         subtitleLabel.stringValue = subtitle
     }
@@ -278,6 +518,192 @@ final class SettingsEmptyStateView: NSView {
 
 private var settingsButtonWidthKey: UInt8 = 0
 private var settingsButtonHeightKey: UInt8 = 0
+
+enum PBTextFieldCellGeometry {
+    static func install(on field: NSTextField) {
+        guard let old = field.cell as? NSTextFieldCell,
+              !(old is PBVerticallyCenteredTextFieldCell),
+              !(old is PBVerticallyCenteredSecureTextFieldCell) else { return }
+        let cell: NSTextFieldCell
+        if let oldSecure = old as? NSSecureTextFieldCell {
+            let secure = PBVerticallyCenteredSecureTextFieldCell(textCell: field.stringValue)
+            secure.echosBullets = oldSecure.echosBullets
+            cell = secure
+        } else {
+            cell = PBVerticallyCenteredTextFieldCell(textCell: field.stringValue)
+        }
+        copySettings(from: old, to: cell, field: field)
+        field.cell = cell
+    }
+
+    private static func copySettings(from old: NSTextFieldCell,
+                                     to cell: NSTextFieldCell,
+                                     field: NSTextField) {
+        cell.font = old.font
+        cell.textColor = old.textColor
+        cell.backgroundColor = old.backgroundColor
+        cell.alignment = old.alignment
+        cell.isBordered = old.isBordered
+        cell.isBezeled = old.isBezeled
+        cell.bezelStyle = old.bezelStyle
+        cell.drawsBackground = old.drawsBackground
+        cell.focusRingType = old.focusRingType
+        cell.isEditable = old.isEditable
+        cell.isSelectable = old.isSelectable
+        cell.isScrollable = old.isScrollable
+        cell.wraps = old.wraps
+        cell.lineBreakMode = old.lineBreakMode
+        cell.truncatesLastVisibleLine = old.truncatesLastVisibleLine
+        cell.usesSingleLineMode = old.usesSingleLineMode
+        cell.controlSize = old.controlSize
+        cell.formatter = old.formatter
+        cell.baseWritingDirection = old.baseWritingDirection
+        // AppKit 的 NSTextFieldCell 默认 wraps=true；居中计算若据此跳过，
+        // 所有普通输入框都会退回系统顶部布局。install 只用于单行输入字段。
+        cell.wraps = false
+        cell.usesSingleLineMode = true
+        cell.isScrollable = true
+        cell.target = field.target
+        cell.action = field.action
+        cell.tag = old.tag
+        if let placeholder = old.placeholderAttributedString {
+            cell.placeholderAttributedString = placeholder
+        } else {
+            cell.placeholderString = old.placeholderString
+        }
+    }
+
+    static func centeredRect(for rect: NSRect, font: NSFont?, wraps: Bool,
+                             fallback: NSRect) -> NSRect {
+        guard !wraps else { return fallback }
+        let textFont = font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let lineHeight = ceil(textFont.ascender - textFont.descender + textFont.leading + 2)
+        var result = fallback
+        result.origin.y = floor((rect.height - lineHeight) / 2)
+        result.size.height = lineHeight
+        return result
+    }
+}
+
+/// 单行输入框在固定高度容器中默认从顶部绘制。统一让标题矩形垂直居中，
+/// 并让开始编辑后的 field editor 使用同一个矩形，避免点击时文字跳动。
+final class PBVerticallyCenteredTextFieldCell: NSTextFieldCell {
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        PBTextFieldCellGeometry.centeredRect(
+            for: rect, font: font, wraps: wraps,
+            fallback: super.titleRect(forBounds: rect))
+    }
+
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: titleRect(forBounds: cellFrame), in: controlView)
+    }
+
+    override func select(withFrame rect: NSRect,
+                         in controlView: NSView,
+                         editor textObj: NSText,
+                         delegate: Any?,
+                         start selStart: Int,
+                         length selLength: Int) {
+        super.select(withFrame: titleRect(forBounds: rect), in: controlView,
+                     editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+}
+
+/// 安全输入必须继续使用 NSSecureTextFieldCell，不能替换成普通 NSTextFieldCell。
+final class PBVerticallyCenteredSecureTextFieldCell: NSSecureTextFieldCell {
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        PBTextFieldCellGeometry.centeredRect(
+            for: rect, font: font, wraps: wraps,
+            fallback: super.titleRect(forBounds: rect))
+    }
+
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: titleRect(forBounds: cellFrame), in: controlView)
+    }
+
+    override func select(withFrame rect: NSRect,
+                         in controlView: NSView,
+                         editor textObj: NSText,
+                         delegate: Any?,
+                         start selStart: Int,
+                         length selLength: Int) {
+        super.select(withFrame: titleRect(forBounds: rect), in: controlView,
+                     editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
+}
+
+/// 图标与文字作为一个整体居中，避免 AppKit 默认把图标贴在按钮一侧、标题单独居中。
+final class PBSettingsButtonCell: NSButtonCell {
+    private var horizontalPadding: CGFloat { image == nil || title.isEmpty ? 14 : 14 }
+    private let iconTextSpacing: CGFloat = 6
+
+    private var titleWidth: CGFloat {
+        // 不要读取 attributedTitle：它在部分 AppKit 版本会回调 titleRect(forBounds:)，形成递归。
+        let attributes: [NSAttributedString.Key: Any] = [.font: font ?? .systemFont(ofSize: 11.5)]
+        return ceil((title as NSString).size(withAttributes: attributes).width)
+    }
+
+    private var groupWidth: CGFloat {
+        let imageWidth = image?.size.width ?? 0
+        if titleWidth <= 0, imageWidth > 0 {
+            return max(30, ceil(imageWidth + 12))
+        }
+        let spacing = imageWidth > 0 && titleWidth > 0 ? iconTextSpacing : 0
+        return ceil(titleWidth + imageWidth + spacing + horizontalPadding * 2)
+    }
+
+    override var cellSize: NSSize {
+        NSSize(width: groupWidth, height: 28)
+    }
+
+    override func cellSize(forBounds rect: NSRect) -> NSSize {
+        cellSize
+    }
+
+    private func groupRects(for bounds: NSRect) -> (image: NSRect, title: NSRect) {
+        let imageSize = image?.size ?? .zero
+        let titleFont = font ?? .systemFont(ofSize: 11.5)
+        let titleSize = NSSize(width: titleWidth,
+                               height: ceil(titleFont.ascender - titleFont.descender + titleFont.leading))
+        let spacing = imageSize.width > 0 && titleSize.width > 0 ? iconTextSpacing : 0
+        let totalWidth = titleSize.width + imageSize.width + spacing
+        let startX = floor(bounds.midX - totalWidth / 2)
+        let imageFirst = imagePosition != .imageTrailing && imagePosition != .imageRight
+        let imageX = imageFirst ? startX : startX + titleSize.width + spacing
+        let titleX = imageFirst ? startX + imageSize.width + spacing : startX
+        let imageRect = NSRect(x: imageX,
+                               y: floor(bounds.midY - imageSize.height / 2),
+                               width: imageSize.width,
+                               height: imageSize.height)
+        let titleRect = NSRect(x: titleX,
+                               y: floor(bounds.midY - titleSize.height / 2),
+                               width: titleSize.width,
+                               height: titleSize.height)
+        return (imageRect, titleRect)
+    }
+
+    override func imageRect(forBounds rect: NSRect) -> NSRect {
+        guard image != nil else { return super.imageRect(forBounds: rect) }
+        if imagePosition == .imageOnly || title.isEmpty {
+            let size = image?.size ?? .zero
+            return NSRect(x: floor(rect.midX - size.width / 2),
+                          y: floor(rect.midY - size.height / 2),
+                          width: size.width, height: size.height)
+        }
+        return groupRects(for: rect).image
+    }
+
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        guard !title.isEmpty else { return .zero }
+        if image == nil || imagePosition == .imageOnly {
+            var result = super.titleRect(forBounds: rect)
+            result.origin.x = horizontalPadding
+            result.size.width = max(0, rect.width - horizontalPadding * 2)
+            return result
+        }
+        return groupRects(for: rect).title
+    }
+}
 private var settingsButtonStateKey: UInt8 = 0
 
 private enum SettingsButtonTone {
@@ -294,7 +720,6 @@ private final class SettingsButtonState: NSObject {
     private var enabledObservation: NSKeyValueObservation?
     private var titleObservation: NSKeyValueObservation?
     private var frameObservation: NSKeyValueObservation?
-    private var appearanceObservation: NSKeyValueObservation?
     private var isRendering = false
 
     init(button: NSButton, tone: SettingsButtonTone, font: NSFont) {
@@ -313,9 +738,7 @@ private final class SettingsButtonState: NSObject {
         themeTokens.append(NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
         ) { [weak self] _ in self?.render() })
-        appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.render() }
-        }
+        button.pb_installAppearanceRefresh { [weak self] _ in self?.render() }
         enabledObservation = button.observe(\.isEnabled, options: [.new]) { [weak self] _, _ in
             self?.render()
         }
@@ -328,7 +751,7 @@ private final class SettingsButtonState: NSObject {
             guard let button, button.bounds.height > 0 else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            button.layer?.cornerRadius = button.bounds.height / 2
+            button.layer?.cornerRadius = SettingsMetrics.buttonRadius
             CATransaction.commit()
         }
     }
@@ -338,7 +761,6 @@ private final class SettingsButtonState: NSObject {
         enabledObservation?.invalidate()
         titleObservation?.invalidate()
         frameObservation?.invalidate()
-        appearanceObservation?.invalidate()
     }
 
     @objc private func mouseEntered(with event: NSEvent) {
@@ -367,18 +789,16 @@ private final class SettingsButtonState: NSObject {
             background = emphasizedHover
                 ? (accent.blended(withFraction: dark ? 0.16 : 0.10, of: .white) ?? accent)
                 : accent
-            foreground = .white
-            button.layer?.shadowColor = accent.resolvedCGColor(for: button.effectiveAppearance)
-            button.layer?.shadowOpacity = enabled ? (dark ? 0.0 : 0.22) : 0
-            button.layer?.shadowRadius = 4
-            button.layer?.shadowOffset = CGSize(width: 0, height: 1)
+            foreground = dark ? NSColor(white: 0.09, alpha: 1) : .white
+            button.layer?.shadowOpacity = 0
         case .subtle:
-            if dark {
-                background = NSColor.white.withAlphaComponent(emphasizedHover ? 0.16 : 0.10)
-            } else {
-                background = NSColor(white: emphasizedHover ? 0.865 : 0.914, alpha: 1)
-            }
-            foreground = .labelColor
+            background = emphasizedHover
+                ? PBPreviewAppearance.surfaceSubtle
+                : PBPreviewAppearance.surface
+            foreground = PBPreviewAppearance.text2(for: button.effectiveAppearance)
+            button.layer?.borderWidth = 1
+            button.layer?.borderColor = PBPreviewAppearance.line
+                .resolvedCGColor(for: button.effectiveAppearance)
             button.layer?.shadowOpacity = 0
         case .danger:
             background = NSColor.systemRed.withAlphaComponent(
@@ -410,39 +830,61 @@ extension NSButton {
     /// 高度使用 750 优先级：AI 输入区等已有的 22/26/30pt 显式约束仍可覆盖。
     fileprivate func applySettingsMetrics() {
         translatesAutoresizingMaskIntoConstraints = false
+        if !(cell is PBSettingsButtonCell) {
+            let cell = PBSettingsButtonCell(textCell: title)
+            cell.isBordered = false
+            // 保留可见键盘焦点环；按钮自绘背景不等于不需要焦点指示。
+            cell.focusRingType = .default
+            cell.imagePosition = imagePosition
+            cell.font = font
+            cell.image = image
+            cell.alternateImage = alternateImage
+            cell.keyEquivalent = keyEquivalent
+            cell.keyEquivalentModifierMask = keyEquivalentModifierMask
+            cell.target = target
+            cell.action = action
+            cell.tag = tag
+            self.cell = cell
+        }
+        if let cell = cell as? PBSettingsButtonCell {
+            cell.imagePosition = imagePosition
+            cell.font = font
+        }
 
-        if !title.isEmpty && imagePosition != .imageOnly {
+        if !title.isEmpty || image != nil {
             let width: NSLayoutConstraint
             if let existing = objc_getAssociatedObject(self, &settingsButtonWidthKey) as? NSLayoutConstraint {
                 width = existing
             } else {
-                width = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+                width = widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
                 width.isActive = true
                 objc_setAssociatedObject(self, &settingsButtonWidthKey, width,
                                          .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             }
-            width.constant = sizeThatFits(NSSize(width: CGFloat.greatestFiniteMagnitude,
-                                                  height: CGFloat.greatestFiniteMagnitude)).width + 28
+            // 只设最小点击宽度；真正宽度由包含图文和内边距的 intrinsicContentSize 决定。
+            // 不能按当前标题写死 >= 宽度，否则按钮改短标题后仍保留旧宽度。
+            width.constant = imagePosition == .imageOnly ? 30 : 44
             setContentHuggingPriority(.required, for: .horizontal)
+            setContentCompressionResistancePriority(.required, for: .horizontal)
         }
 
         let height: NSLayoutConstraint
         if let existing = objc_getAssociatedObject(self, &settingsButtonHeightKey) as? NSLayoutConstraint {
             height = existing
         } else {
-            height = heightAnchor.constraint(equalToConstant: 28)
+            height = heightAnchor.constraint(equalToConstant: SettingsMetrics.buttonHeight)
             height.priority = .defaultHigh
             height.isActive = true
             objc_setAssociatedObject(self, &settingsButtonHeightKey, height,
                                      .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
-        height.constant = 28
+        height.constant = SettingsMetrics.buttonHeight
     }
 
     fileprivate func installSettingsButtonStyle(tone: SettingsButtonTone, font: NSFont) {
         wantsLayer = true
         isBordered = false
-        layer?.cornerRadius = 14
+        layer?.cornerRadius = SettingsMetrics.buttonRadius
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 0
         self.font = font
@@ -464,21 +906,21 @@ extension NSButton {
     func applyPrimaryStyle(font: NSFont? = nil) {
         installSettingsButtonStyle(
             tone: .primary,
-            font: font ?? .systemFont(ofSize: Typography.emphasized, weight: .semibold))
+            font: font ?? .systemFont(ofSize: 11.5, weight: .semibold))
     }
 
     /// 次级操作：浅灰／深灰底胶囊，无描边。
     func applySubtleStyle(font: NSFont? = nil) {
         installSettingsButtonStyle(
             tone: .subtle,
-            font: font ?? .systemFont(ofSize: Typography.emphasized, weight: .medium))
+            font: font ?? .systemFont(ofSize: 11.5, weight: .semibold))
     }
 
     /// 危险操作：淡红底红字胶囊；禁用时自动降低视觉权重。
     func applyDangerStyle(font: NSFont? = nil) {
         installSettingsButtonStyle(
             tone: .danger,
-            font: font ?? .systemFont(ofSize: Typography.emphasized, weight: .medium))
+            font: font ?? .systemFont(ofSize: 11.5, weight: .semibold))
     }
 }
 
@@ -548,12 +990,10 @@ final class SettingsRowBackground: DynamicColorView {
     private func applyTheme() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if isRowSelected {
-            dynamicBackgroundColor = ThemeManager.accent.withDynamicAlphaComponent(dark ? 0.20 : 0.10)
-            dynamicBorderColor = ThemeManager.accent.withDynamicAlphaComponent(0.22)
+            dynamicBackgroundColor = ThemeManager.accent.withDynamicAlphaComponent(dark ? 0.15 : 0.10)
+            dynamicBorderColor = ThemeManager.accent.withDynamicAlphaComponent(0.14)
         } else {
-            dynamicBackgroundColor = dark
-                ? NSColor.white.withAlphaComponent(0.055)
-                : NSColor(white: 0.965, alpha: 1)
+            dynamicBackgroundColor = .clear
             dynamicBorderColor = nil
         }
         layer?.borderWidth = isRowSelected ? 1 : 0
@@ -604,8 +1044,20 @@ final class SettingsGradientIcon: NSView {
             label.attributedStringValue = attributed
         }
         let base = SiteMonogram.color(for: key.isEmpty ? title : key)
-        let end = base.blended(withFraction: 0.28, of: .white) ?? base
-        gradient.colors = [base.cgColor, end.cgColor]
+        gradient.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor]
+        layer?.backgroundColor = base.withDynamicAlphaComponent(0.13).resolvedCGColor(for: effectiveAppearance)
+        label.textColor = base.blended(withFraction: 0.18, of: .black) ?? base
+        if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+            let configured = image.withSymbolConfiguration(
+                .init(pointSize: bounds.width > 30 ? 15 : 12, weight: .medium))
+            let attachment = NSTextAttachment()
+            attachment.image = configured
+            let attributed = NSMutableAttributedString(attachment: attachment)
+            let foreground = base.blended(withFraction: 0.12, of: .black) ?? base
+            attributed.addAttribute(.foregroundColor, value: foreground,
+                                     range: NSRange(location: 0, length: attributed.length))
+            label.attributedStringValue = attributed
+        }
     }
 }
 
@@ -615,10 +1067,10 @@ final class SettingsBadge: NSTextField {
 
     private var tone: Tone = .accent
 
-    init(text: String, tone: Tone = .accent) {
+    init(text: String, tone: Tone = .accent, compact: Bool = false) {
         super.init(frame: .zero)
         stringValue = text
-        font = Typography.mini(.semibold)
+        font = .systemFont(ofSize: compact ? 9.5 : 10, weight: .medium)
         alignment = .center
         isBezeled = false
         drawsBackground = false
@@ -629,8 +1081,8 @@ final class SettingsBadge: NSTextField {
         translatesAutoresizingMaskIntoConstraints = false
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
-        heightAnchor.constraint(equalToConstant: 17).isActive = true
-        widthAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
+        heightAnchor.constraint(equalToConstant: compact ? 16 : 17).isActive = true
+        widthAnchor.constraint(greaterThanOrEqualToConstant: compact ? 18 : 30).isActive = true
         apply(tone: tone)
         NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
@@ -719,7 +1171,7 @@ final class SettingsSegmentedControl: DynamicColorView {
         didSet { buttons.forEach { $0.isEnabled = isEnabled } }
     }
 
-    init(items: [String], selectedIndex: Int = 0) {
+    init(items: [String], selectedIndex: Int = 0, assistantMetrics: Bool = false) {
         self.selectedIndex = selectedIndex
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -738,16 +1190,17 @@ final class SettingsSegmentedControl: DynamicColorView {
         addSubview(selectionView)
 
         stack.orientation = .horizontal
-        stack.spacing = 2
-        stack.distribution = .fillEqually
+        stack.spacing = assistantMetrics ? 1 : 2
+        // 助手分段按文字+18pt 水平内边距拥抱内容；设置页代码切换仍保持等宽。
+        stack.distribution = assistantMetrics ? .gravityAreas : .fillEqually
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: assistantMetrics ? 3 : 3),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
-            heightAnchor.constraint(equalToConstant: 30)
+            heightAnchor.constraint(equalToConstant: assistantMetrics ? 32 : 30)
         ])
 
         for (index, title) in items.enumerated() {
@@ -755,9 +1208,14 @@ final class SettingsSegmentedControl: DynamicColorView {
             button.isBordered = false
             button.bezelStyle = .inline
             button.tag = index
-            button.font = .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold)
+            button.font = .systemFont(ofSize: assistantMetrics ? 11 : Typography.caption + 0.5,
+                                       weight: assistantMetrics ? .medium : .semibold)
             button.translatesAutoresizingMaskIntoConstraints = false
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: assistantMetrics ? 58 : 64).isActive = true
+            if assistantMetrics {
+                button.heightAnchor.constraint(equalToConstant: 26).isActive = true
+                button.setContentHuggingPriority(.required, for: .horizontal)
+            }
             stack.addArrangedSubview(button)
             buttons.append(button)
         }

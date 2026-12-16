@@ -29,6 +29,7 @@ final class MCPManager {
 
     private let store: MCPConfigStore
     private let clientFactory: ClientFactory
+    let authenticator: MCPAuthenticator
 
     private let lock = NSLock()
     private var loaded = false
@@ -36,19 +37,31 @@ final class MCPManager {
     private var connections: [UUID: MCPManagerConnection] = [:]
     private var cachedDefinitions: [AIToolDefinition] = []
     private var toolDirectory: [String: MCPToolCatalog.ToolReference] = [:]
+    private var isTerminating = false
 
     /// `clientFactory` 仅供测试注入伪客户端；生产路径用默认工厂按配置创建 stdio/HTTP 传输。
-    init(store: MCPConfigStore = MCPConfigStore(), clientFactory: ClientFactory? = nil) {
+    init(store: MCPConfigStore = MCPConfigStore(),
+         clientFactory: ClientFactory? = nil,
+         authenticator: MCPAuthenticator = MCPAuthenticator()) {
         self.store = store
-        self.clientFactory = clientFactory ?? { config in
-            let transport: MCPTransporting
-            switch config.transport {
-            case .stdio:
-                transport = MCPStdioTransport(config: config)
-            case .streamableHTTP:
-                transport = MCPStreamableHTTPTransport(endpoint: try config.validatedEndpointURL())
+        self.authenticator = authenticator
+        if let clientFactory {
+            self.clientFactory = clientFactory
+        } else {
+            self.clientFactory = { config in
+                let transport: MCPTransporting
+                switch config.transport {
+                case .stdio:
+                    transport = MCPStdioTransport(config: config, authenticator: authenticator)
+                case .streamableHTTP:
+                    transport = MCPStreamableHTTPTransport(
+                        endpoint: try config.validatedEndpointURL(),
+                        config: config,
+                        authenticator: authenticator
+                    )
+                }
+                return MCPClient(serverLabel: config.name, transport: transport)
             }
-            return MCPClient(serverLabel: config.name, transport: transport)
         }
     }
 
@@ -93,7 +106,12 @@ final class MCPManager {
 
     /// 校验并持久化配置；随后断开被删除、禁用或修改过的服务器连接（等待显式重连）。
     func save(_ updated: [MCPServerConfig]) throws {
+        lock.lock()
+        let previous = servers
+        lock.unlock()
         try store.save(updated)
+        // 配置已原子落盘；Keychain 清理失败不能让 UI 误以为整个保存失败或保留旧连接。
+        try? reconcileRemovedSecrets(previous: previous, updated: updated)
         lock.lock()
         servers = updated
         loaded = true
@@ -107,6 +125,117 @@ final class MCPManager {
                 continue
             }
         }
+    }
+
+
+    // MARK: - 鉴权与 OAuth
+
+    /// 保存/替换 Bearer；nil 或空字符串删除。配置本身不包含该值。
+    func setBearerToken(_ token: String?, for id: UUID) throws {
+        try authenticator.credentials.setBearerToken(token, for: id)
+    }
+
+    func bearerTokenExists(for id: UUID) throws -> Bool {
+        if let token = try authenticator.credentials.bearerToken(for: id), !token.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    func setCustomHeaderSecret(_ value: String?, name: String, serverID: UUID) throws {
+        try authenticator.credentials.setHeaderValue(value, name: name, serverID: serverID)
+    }
+
+    func customHeaderSecretExists(name: String, serverID: UUID) throws -> Bool {
+        guard let value = try authenticator.credentials.headerValue(name: name, serverID: serverID) else {
+            return false
+        }
+        return !value.isEmpty
+    }
+
+    func hasOAuthTokens(for id: UUID) throws -> Bool {
+        guard let tokens = try authenticator.credentials.oauthTokens(for: id) else { return false }
+        return !tokens.accessToken.isEmpty
+    }
+
+    /// 执行授权码流程。必须在后台队列调用；openURL 负责回到主线程打开浏览器。
+    @discardableResult
+    func authorizeOAuth(id: UUID, openURL: (URL) -> Void) throws -> MCPServerConfig {
+        try loadServers()
+        lock.lock()
+        guard let config = servers.first(where: { $0.id == id }) else {
+            lock.unlock()
+            throw MCPError.serverNotFound
+        }
+        lock.unlock()
+        guard config.transport == .streamableHTTP, config.auth.mode == .oauth else {
+            throw MCPError.oauthUnsupported
+        }
+        var updated = config
+        func persistProgress(_ oauth: MCPOAuthConfiguration) throws {
+            var list = try loadServers()
+            guard let index = list.firstIndex(where: { $0.id == id }) else {
+                throw MCPError.serverNotFound
+            }
+            list[index].auth.oauth = oauth
+            try save(list)
+            updated = list[index]
+        }
+        let oauth = try authenticator.authorize(config: config, openURL: openURL,
+                                               onConfigurationUpdate: persistProgress)
+        updated.auth.oauth = oauth
+
+        var list = try loadServers()
+        guard let index = list.firstIndex(where: { $0.id == id }) else {
+            throw MCPError.serverNotFound
+        }
+        list[index] = updated
+        try save(list)
+        return updated
+    }
+
+    /// 撤销/清除 OAuth 授权及该 server 的全部本地 MCP secret，并断开当前连接。
+    func clearAuthorization(id: UUID) throws {
+        try loadServers()
+        lock.lock()
+        guard let config = servers.first(where: { $0.id == id }) else {
+            lock.unlock()
+            throw MCPError.serverNotFound
+        }
+        lock.unlock()
+        disconnect(id: id)
+        var firstError: Error?
+        if config.auth.mode == .oauth {
+            do { try authenticator.clearAuthorization(config: config) }
+            catch { firstError = error }
+        }
+        do { try authenticator.credentials.clear(server: config) }
+        catch { if firstError == nil { firstError = error } }
+        if let firstError { throw firstError }
+    }
+
+    private func reconcileRemovedSecrets(previous: [MCPServerConfig],
+                                         updated: [MCPServerConfig]) throws {
+        var firstError: Error?
+        for old in previous {
+            guard let new = updated.first(where: { $0.id == old.id }) else {
+                do { try authenticator.credentials.clear(server: old) }
+                catch { if firstError == nil { firstError = error } }
+                continue
+            }
+            for key in old.secretEnvironmentKeys where !new.secretEnvironmentKeys.contains(key) {
+                do {
+                    try authenticator.credentials.setEnvironmentValue(nil, key: key, serverID: old.id)
+                } catch { if firstError == nil { firstError = error } }
+            }
+            for name in old.auth.secretHeaderNames
+            where !new.auth.secretHeaderNames.contains(where: { $0.lowercased() == name.lowercased() }) {
+                do {
+                    try authenticator.credentials.setHeaderValue(nil, name: name, serverID: old.id)
+                } catch { if firstError == nil { firstError = error } }
+            }
+        }
+        if let firstError { throw firstError }
     }
 
     // MARK: - 连接管理
@@ -126,6 +255,11 @@ final class MCPManager {
             let tools = try client.listTools()
             let connection = MCPManagerConnection(config: config, client: client, tools: tools)
             lock.lock()
+            guard !isTerminating else {
+                lock.unlock()
+                client.close()
+                return
+            }
             connections[id] = connection
             lock.unlock()
         } catch {
@@ -144,14 +278,24 @@ final class MCPManager {
         rebuildToolDirectory()
     }
 
-    /// 断开全部连接：App 退出（applicationWillTerminate）时调用。
+    /// 断开全部连接：App 退出（termination gate）时调用。
+    /// 各传输在独立后台队列并行关闭，避免多个顽固 helper 的 1.5s 上限串行累加。
     func disconnectAll() {
         lock.lock()
-        let ids = Array(connections.keys)
+        let current = connections
+        connections.removeAll()
+        isTerminating = true
         lock.unlock()
-        for id in ids {
-            disconnect(id: id)
+        let group = DispatchGroup()
+        for (_, connection) in current {
+            group.enter()
+            DispatchQueue.global(qos: .utility).async {
+                connection.client.close()
+                group.leave()
+            }
         }
+        group.wait()
+        rebuildToolDirectory()
     }
 
     /// 启用开关：保存配置并立即连接。

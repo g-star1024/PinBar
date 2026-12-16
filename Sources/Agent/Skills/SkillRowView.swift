@@ -1,12 +1,12 @@
 import Cocoa
 
-/// 技能列表行：来源徽标（内置/已导入）+ 名称 + 描述 + 启用开关。
-/// 内置技能与用户技能视觉同源，仅靠徽标区分；开关对两类技能都可用。
+/// 技能列表行：渐变 SF Symbol + 名称 + 来源/描述 + mini 启用开关。
+/// 开关通过 identifier 携带带来源前缀的技能 ID，过滤后不依赖表格行号。
 final class SkillRowView: NSTableCellView {
     static let reuseID = NSUserInterfaceItemIdentifier("SkillRowView")
 
     private let rowBackground = SettingsRowBackground()
-    private let iconView = SettingsGradientIcon(size: 28, cornerRadius: 8)
+    private let iconView = SettingsGradientIcon(size: 29, cornerRadius: 7)
     private let sourceBadge = SettingsBadge(text: "")
     private let nameLabel = NSTextField(labelWithString: "")
     private let descriptionLabel = NSTextField(labelWithString: "")
@@ -16,23 +16,30 @@ final class SkillRowView: NSTableCellView {
         super.init(frame: frameRect)
         identifier = Self.reuseID
 
-        nameLabel.font = Typography.body(.semibold)
+        nameLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        descriptionLabel.font = Typography.caption()
+        nameLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        descriptionLabel.font = .systemFont(ofSize: 9.5)
         descriptionLabel.textColor = .secondaryLabelColor
         descriptionLabel.lineBreakMode = .byTruncatingTail
         descriptionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        descriptionLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        sourceBadge.font = .systemFont(ofSize: 8.5, weight: .semibold)
+        sourceBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         toggle.translatesAutoresizingMaskIntoConstraints = false
         toggle.controlSize = .small
 
-        let titleRow = NSStackView(views: [nameLabel, sourceBadge])
-        titleRow.orientation = .horizontal
-        titleRow.alignment = .centerY
-        titleRow.spacing = 6
-        titleRow.translatesAutoresizingMaskIntoConstraints = false
-        let textStack = NSStackView(views: [titleRow, descriptionLabel])
+        let detailRow = NSStackView(views: [sourceBadge, descriptionLabel])
+        detailRow.orientation = .horizontal
+        detailRow.alignment = .centerY
+        detailRow.spacing = 5
+        detailRow.translatesAutoresizingMaskIntoConstraints = false
+
+        let textStack = NSStackView(views: [nameLabel, detailRow])
         textStack.orientation = .vertical
         textStack.alignment = .leading
         textStack.spacing = 3
@@ -45,22 +52,22 @@ final class SkillRowView: NSTableCellView {
         addSubview(toggle)
 
         NSLayoutConstraint.activate([
-            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            rowBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            rowBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
             rowBackground.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             rowBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
-            iconView.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 9),
+            iconView.leadingAnchor.constraint(equalTo: rowBackground.leadingAnchor, constant: 8),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             textStack.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 9),
             textStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            textStack.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -8),
-            titleRow.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
-            titleRow.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
-            descriptionLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
-            descriptionLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            textStack.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -7),
+            nameLabel.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            nameLabel.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
+            detailRow.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            detailRow.trailingAnchor.constraint(equalTo: textStack.trailingAnchor),
 
-            toggle.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -9),
+            toggle.trailingAnchor.constraint(equalTo: rowBackground.trailingAnchor, constant: -7),
             toggle.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
@@ -70,7 +77,6 @@ final class SkillRowView: NSTableCellView {
     }
 
     func configure(skill: Skill,
-                   row: Int,
                    selected: Bool,
                    target: AnyObject,
                    action: Selector) {
@@ -79,14 +85,20 @@ final class SkillRowView: NSTableCellView {
             ? L("skills.source.bundled") : L("skills.source.user")
         sourceBadge.apply(tone: skill.isBundled ? .neutral : .accent)
         nameLabel.stringValue = skill.name
+        nameLabel.toolTip = skill.name
         descriptionLabel.stringValue = skill.description
+        descriptionLabel.toolTip = skill.description
         iconView.configure(title: skill.name, key: skill.id,
                            symbol: Self.symbol(for: skill.name))
         rowBackground.isRowSelected = selected
-        toggle.tag = row
+        toggle.identifier = NSUserInterfaceItemIdentifier(skill.settingsSelectionKey)
         toggle.state = skill.isEnabled ? .on : .off
         toggle.target = target
         toggle.action = action
+        toggle.setAccessibilityLabel(skill.name)
+        toggle.setAccessibilityValue(skill.isEnabled
+            ? L("skills.accessibility.enabled")
+            : L("skills.accessibility.disabled"))
     }
 
     func setRowSelected(_ selected: Bool) {
@@ -96,6 +108,9 @@ final class SkillRowView: NSTableCellView {
     override func prepareForReuse() {
         super.prepareForReuse()
         rowBackground.isRowSelected = false
+        toggle.identifier = nil
+        toggle.target = nil
+        toggle.action = nil
     }
 
     private static func symbol(for name: String) -> String {

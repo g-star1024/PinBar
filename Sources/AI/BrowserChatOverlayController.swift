@@ -5,19 +5,35 @@ import AppKit
 /// 文案复用 Assistant.strings；开关 pinbar.aiFloatingButton 控制悬浮入口。
 final class BrowserChatOverlayController: NSObject {
 
-    private let configStore = AIConfigStore()
-    private let conversationStore = ConversationStore()
-    private let keychain: KeychainStoring = KeychainStore()
-    private lazy var chatService = ChatService(configStore: configStore,
-                                               conversationStore: conversationStore,
-                                               keychain: keychain,
-                                               client: AIClient())
+    private let configStore: AIConfigStore
+    private let conversationStore: ConversationStore
+    private let keychain: KeychainStoring
+    private let chatService: ChatService
+
+    init(configStore: AIConfigStore = AIConfigStore(),
+         conversationStore: ConversationStore = ConversationStore(),
+         keychain: KeychainStoring = KeychainStore(),
+         chatService: ChatService? = nil) {
+        self.configStore = configStore
+        self.conversationStore = conversationStore
+        self.keychain = keychain
+        self.chatService = chatService ?? ChatService(configStore: configStore,
+                                                       conversationStore: conversationStore,
+                                                       keychain: keychain,
+                                                       client: AIClient())
+        super.init()
+    }
 
     /// 悬浮按钮宿主视图（BrowserViewController.view）。
     private weak var hostView: NSView?
     private var conversationID: UUID?
     private var activeRequestID: UUID?
     private var hasProvider = false
+    private var lastFailedInput: String?
+    private var failedRequestAccepted = false
+    private var isRetryableFailure = false
+    private var isCheckingConnection = false
+    var currentPageProvider: (() -> (title: String?, url: URL?))?
 
     // MARK: 子视图
 
@@ -47,25 +63,16 @@ final class BrowserChatOverlayController: NSObject {
         host.addSubview(floatingButton)
         overlay.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(overlay)
-        // 覆盖层底部止于工具栏顶部：打开会话时仍可操作底部工具栏（主页/刷新/前进等），
-        // 避免全屏不透明视图盖住工具栏导致点击全部被吞。
-        let overlayWidth = overlay.widthAnchor.constraint(equalToConstant: 400)
-        overlayWidth.priority = .defaultHigh
-        let overlayLeadingLimit = overlay.leadingAnchor.constraint(
-            greaterThanOrEqualTo: host.leadingAnchor, constant: Spacing.m)
-        overlayLeadingLimit.priority = .required
         floatingButton.translatesAutoresizingMaskIntoConstraints = true
         floatingButton.frame = NSRect(x: 0, y: 0,
                                       width: FloatingButtonPlacement.size,
                                       height: FloatingButtonPlacement.size)
+        // 本次产品要求：AI 会话覆盖整个浏览器窗口，而不是右下角小浮卡。
         NSLayoutConstraint.activate([
-            overlayLeadingLimit,
-
-            overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Spacing.m),
-            overlay.topAnchor.constraint(equalTo: host.topAnchor, constant: Metrics.tabbarHeight + Spacing.s),
-            overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor,
-                                            constant: -(Metrics.toolbarHeight + Spacing.s)),
-            overlayWidth
+            overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            overlay.topAnchor.constraint(equalTo: host.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor)
         ])
         overlay.isHidden = true
         applyFloatingPosition()
@@ -121,6 +128,14 @@ final class BrowserChatOverlayController: NSObject {
 
     #if DEBUG
     var debugFloatingButton: NSView { floatingButton }
+    var debugOverlay: BrowserChatOverlayView { overlay }
+    func debugOpenOverlay() { floatingButtonClicked() }
+    func debugSendCurrentMessage() { sendCurrentMessage() }
+    var debugConversationID: UUID? { conversationID }
+    var debugCanRetryLastMessage: Bool { isRetryableFailure }
+    func debugSetConversationID(_ id: UUID) { conversationID = id }
+    func debugSetLastFailedInput(_ text: String) { lastFailedInput = text }
+    func debugHandleEvent(_ event: ChatServiceEvent) { handleEvent(event) }
     func debugMoveFloatingButton(by translation: NSPoint) {
         moveFloatingButton(by: translation)
     }
@@ -159,12 +174,18 @@ final class BrowserChatOverlayController: NSObject {
         overlay.onOpenSettings = {
             SettingsWindowController.shared.showSettings(pane: "ai")
         }
+        overlay.onRetry = { [weak self] in self?.retryConnection() }
+        overlay.onSuggestion = { [weak self] _ in
+            self?.overlay.clearConnectionError()
+        }
     }
 
     // MARK: 打开 / 关闭
 
     @objc private func floatingButtonClicked() {
         overlay.isHidden = false
+        let page = currentPageProvider?()
+        overlay.updatePageContext(title: page?.title, host: page?.url?.host)
         refreshProviderState()
         // 恢复上次会话历史（跨打开周期缓存）；ID 失效（已删除）则回空态。
         if conversationID == nil {
@@ -181,6 +202,9 @@ final class BrowserChatOverlayController: NSObject {
         guard activeRequestID == nil && !chatService.isStreaming else { return }
         conversationID = nil
         Preferences.aiOverlayConversationID = nil
+        lastFailedInput = nil
+        isRetryableFailure = false
+        overlay.clearConnectionError()
         renderConversation()
         overlay.updateState(hasProvider: hasProvider, streaming: false)
         if hasProvider {
@@ -216,26 +240,90 @@ final class BrowserChatOverlayController: NSObject {
         overlay.updateControls()
     }
 
-    private func sendCurrentMessage() {
+    private func sendCurrentMessage(retryingLastMessage: Bool = false) {
         let text = overlay.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         refreshProviderState()
         guard hasProvider else { return }
+        overlay.clearConnectionError()
+        lastFailedInput = text
+        failedRequestAccepted = false
+        isRetryableFailure = retryingLastMessage
         guard let conversationID = ensureConversation() else {
             overlay.statusText = AIError.storage.localizedDescription
             return
         }
 
+        let page = currentPageProvider?()
+        var pageLines = ["当前浏览器页面上下文（仅供参考）："]
+        if let title = page?.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            pageLines.append("标题：\(title)")
+        }
+        if let url = page?.url {
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.query = nil
+            components?.fragment = nil
+            if let safeURL = components?.string, !safeURL.isEmpty {
+                pageLines.append("地址（已移除查询参数与锚点）：\(safeURL)")
+            }
+        }
+        pageLines.append("本次请求未提供网页正文或截图；不要声称已经读取正文，也不要声称能够操作网页。若用户要求总结/提取而信息不足，请明确说明需要用户粘贴正文或开启网页内容读取。")
+        let systemPrompt = pageLines.joined(separator: "\n")
+
         do {
-            _ = try chatService.sendMessage(text, conversationID: conversationID) { [weak self] event in
+            _ = try chatService.sendMessage(text,
+                                            conversationID: conversationID,
+                                            systemPrompt: systemPrompt,
+                                            retryingLastMessage: retryingLastMessage) { [weak self] event in
+                if case .started = event { self?.failedRequestAccepted = true }
                 self?.handleEvent(event)
             }
             overlay.inputText = ""
         } catch {
             activeRequestID = nil
+            isRetryableFailure = true
+            if !failedRequestAccepted {
+                overlay.inputText = text
+            }
             overlay.statusText = error.localizedDescription
+            overlay.showConnectionError(error.localizedDescription)
             renderConversation()
-            overlay.updateControls()
+            overlay.updateState(hasProvider: true, streaming: false)
+        }
+    }
+
+    private func retryConnection() {
+        if let failed = lastFailedInput, !failed.isEmpty {
+            overlay.inputText = failed
+        }
+        refreshProviderState()
+        guard hasProvider else { return }
+        guard !isCheckingConnection, let profile = configStore.defaultProfile else { return }
+        isCheckingConnection = true
+        overlay.statusText = "正在检查模型连接…"
+        let apiKey = try? keychain.apiKey(for: profile.id)
+        chatService.testConnection(profile: profile, apiKey: apiKey) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isCheckingConnection = false
+                switch result {
+                case .success:
+                    self.overlay.clearConnectionError()
+                    if self.isRetryableFailure,
+                       let draft = self.lastFailedInput,
+                       self.overlay.inputText.trimmingCharacters(in: .whitespacesAndNewlines) == draft {
+                        self.overlay.statusText = "连接正常，正在重新生成回复…"
+                        self.sendCurrentMessage(retryingLastMessage: true)
+                    } else {
+                        self.overlay.statusText = "连接正常，可以再次发送"
+                        self.overlay.focusInput()
+                    }
+                case .failure(let error):
+                    self.overlay.showConnectionError(error.localizedDescription)
+                    self.overlay.statusText = error.localizedDescription
+                }
+                self.overlay.updateState(hasProvider: true, streaming: false)
+            }
         }
     }
 
@@ -244,6 +332,7 @@ final class BrowserChatOverlayController: NSObject {
     private func handleEvent(_ event: ChatServiceEvent) {
         switch event {
         case .started(let requestID, let conversation):
+            failedRequestAccepted = true
             activeRequestID = requestID
             overlay.statusText = LT("Assistant", "assistant.chat.status.generating")
             overlay.beginStreaming(conversation: conversation)
@@ -260,13 +349,19 @@ final class BrowserChatOverlayController: NSObject {
             guard requestID == activeRequestID else { return }
             activeRequestID = nil
             overlay.statusText = LT("Assistant", "assistant.chat.status.done")
+            lastFailedInput = nil
+            isRetryableFailure = false
+            overlay.clearConnectionError()
             overlay.renderTranscript(conversation: conversation)
             overlay.updateState(hasProvider: true, streaming: false)
 
         case .failed(let requestID, _, let error, let conversation):
             guard requestID == activeRequestID else { return }
             activeRequestID = nil
+            isRetryableFailure = true
+            overlay.inputText = lastFailedInput ?? overlay.inputText
             overlay.statusText = error.localizedDescription
+            overlay.showConnectionError(error.localizedDescription)
             overlay.renderTranscript(conversation: conversation)
             overlay.updateState(hasProvider: true, streaming: false)
 

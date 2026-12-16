@@ -100,6 +100,7 @@ extension BrowserViewController: NSMenuDelegate {
         case ("w", true): closeTab(currentTabIndex)
         case ("b", true): toggleURLBar()
         case ("l", false): toolbar.focusAddressBar(); return nil
+        case ("p", true) where flags.contains(.command): showPasswordFillCandidates()
         case ("p", true): performPinToggle()
         case ("d", true): onDetachToggle?()
         case ("m", true): menuMuteMedia()
@@ -134,7 +135,7 @@ extension BrowserViewController: NSMenuDelegate {
     }
 
     func reloadWithClearedCache() {
-        let store = WKWebsiteDataStore.default()
+        let store = SpaceContext.makeWebsiteDataStore()
         store.removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache],
                          modifiedSince: .distantPast) { [weak self] in
             DispatchQueue.main.async { self?.reloadCurrentPage() }
@@ -445,7 +446,10 @@ extension BrowserViewController: NSMenuDelegate {
         adTitle.submenu = adMenu
         menu.addItem(adTitle)
 
-        // ⑬ 下载与用户脚本
+        // ⑬ 密码、下载与用户脚本
+        menu.addItem(item("action.fill", #selector(showPasswordFillCandidates),
+                          key: "P", mask: [.command, .shift], symbol: "key"))
+        menu.addItem(item("pane.passwords", #selector(menuOpenPasswordSettings)))
         menu.addItem(item("menu.downloads", #selector(menuOpenDownloads)))
         menu.addItem(item("menu.scripts", #selector(menuOpenScriptEditor)))
 
@@ -503,6 +507,10 @@ extension BrowserViewController: NSMenuDelegate {
 
     @objc func menuOpenDownloads() {
         DownloadManager.shared.showManager()
+    }
+
+    @objc func menuOpenPasswordSettings() {
+        SettingsWindowController.shared.showSettings(pane: "passwords")
     }
 
     /// 当前站点加入/移出广告白名单

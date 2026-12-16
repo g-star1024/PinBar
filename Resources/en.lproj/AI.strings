@@ -25,6 +25,7 @@
 "error.provider_not_found" = "No available AI provider was found. Complete provider setup first.";
 "error.conversation_version" = "Conversation data version %d is not supported. Update the app and try again.";
 "error.busy" = "A response is already being generated. Stop the current request first.";
+"error.conversation_generating" = "This conversation is already generating a response in another window. Wait for it to finish or stop it there first.";
 
 /* AI provider settings */
 "settings.title" = "AI Models";
@@ -34,12 +35,14 @@
 "settings.add" = "Add";
 "settings.delete" = "Delete";
 "settings.save" = "Save";
-"settings.cancel" = "Cancel";
+"settings.cancel" = "Discard";
 "settings.ok" = "OK";
 "settings.test" = "Test Connection";
 "settings.testing" = "Testing connection…";
 "settings.test_success" = "Connection successful.";
 "settings.saved" = "Provider saved.";
+"settings.unsaved_changes" = "Unsaved changes";
+"settings.all_changes_saved" = "Configuration saved";
 "settings.default_badge" = "Default";
 "settings.set_default" = "Set as default";
 "settings.name" = "Name";

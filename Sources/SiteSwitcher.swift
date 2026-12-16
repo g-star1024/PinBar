@@ -30,9 +30,19 @@ enum SiteMonogram {
         return palette[hash % palette.count]
     }
 
-    static func letter(for title: String) -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.first.map { String($0).uppercased() } ?? "?"
+    static func letter(for title: String, url: String? = nil) -> String {
+        let forbidden = CharacterSet.whitespacesAndNewlines
+            .union(.controlCharacters)
+            .union(.punctuationCharacters)
+            .union(.symbols)
+        if let character = title.unicodeScalars.first(where: { !forbidden.contains($0) }) {
+            return String(character).uppercased()
+        }
+        if let host = URL(string: url ?? "")?.host,
+           let character = host.unicodeScalars.first(where: { !forbidden.contains($0) }) {
+            return String(character).uppercased()
+        }
+        return "?"
     }
 
     /// 生成徽章：字母徽章打底，真实 favicon 加载后淡入覆盖（蓝图 W4）。
@@ -48,7 +58,7 @@ enum SiteMonogram {
         container.layer?.cornerCurve = .continuous
         container.layer?.masksToBounds = true
 
-        let label = NSTextField(labelWithString: letter(for: title))
+        let label = NSTextField(labelWithString: letter(for: title, url: key))
         label.font = .systemFont(ofSize: fontSize, weight: .semibold)
         label.textColor = .white
         label.alignment = .center
@@ -1088,16 +1098,19 @@ final class HomeGridView: NSVisualEffectView {
         let cell = ClosureControl()
         cell.hoverBackground = false
         cell.layer?.cornerRadius = Radius.control
-        cell.toolTip = url
+        let displayTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackTitle = URL(string: url)?.host ?? url
+        let accessibleTitle = displayTitle.isEmpty ? fallbackTitle : displayTitle
+        cell.toolTip = displayTitle.isEmpty ? url : "\(displayTitle)\n\(url)"
         cell.setAccessibilityIdentifier(identifier)
-        cell.setAccessibilityLabel(title)
+        cell.setAccessibilityLabel(accessibleTitle)
         cell.setAccessibilityValue(url)
 
         // 首页 tile 用圆角方形徽章（continuous），favicon 同曲率裁切
         let badge = SiteMonogram.badge(title: title, key: url, diameter: 44,
                                        fontSize: 17, customIconData: customIconData,
                                        cornerRadius: Radius.tile)
-        let label = NSTextField(labelWithString: title)
+        let label = NSTextField(labelWithString: accessibleTitle)
         label.font = Typography.micro()
         label.textColor = homeLabelColor
         label.alignment = .center

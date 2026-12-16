@@ -1,0 +1,10 @@
+"approval.no_sandbox" = "This CLI is not sandboxed. Despite the working-directory policy, it may read files available to your account, access the network or control external apps.";
+"approval.experimental_supply_chain" = "Experimental upstream tool: dependency and full license/SBOM review is incomplete. Approve only if you trust this command and its source.";
+"error.unavailable" = "This CLI has not passed the fixed-source, license and launch checks, or has been disabled.";
+"error.invalid_arguments" = "arguments must contain at most 128 strings without NUL bytes; working_directory must be an existing relative directory inside the workspace.";
+"error.python_missing" = "Python 3 was not found. Install Python 3 or set PINBAR_CLI_PYTHON to a compatible interpreter.";
+"error.entry_missing" = "The bundled CLI entry or Python module:callable is invalid.";
+"error.resource_path" = "The bundled CLI source path is missing or escapes its resource root.";
+"settings.experimental_toggle" = "Expose experimental CLI-Anything tools to AI";
+"settings.experimental_hint" = "Off by default. When enabled, only staged entries that passed the development --help probe are registered. Dependencies, host apps and the full SBOM may still be unavailable. Every run requires approval; this is not a sandbox or release approval.";
+"settings.experimental.count" = "%d help-probed experimental entries can be registered. 107 is the audited catalog size, not 107 runnable tools.";

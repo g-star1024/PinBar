@@ -13,9 +13,18 @@ enum BackupManager {
     static let pendingTabImportKey = "pinbar.tabSession.importPending"
     private(set) static var lastImportWarnings: [String] = []
 
+    /// 覆盖恢复可能修改的 defaults 键。全局空间选择、窗口 frame 和侧栏状态不在其中。
+    static var restoreAffectedDefaultsKeys: Set<String> {
+        preferenceKeyWhitelist.union([
+            tabsKey, tabIndexKey, pendingTabImportKey,
+            "pinbar.bookmarks.v1", "pinbar.bookmarks.seeded.v1",
+            "pinbar.siteOverrides", "pinbar.adBlockWhitelist"
+        ])
+    }
+
     /// 只导出/导入真正的应用偏好；书签、标签会话、站点覆盖、广告白名单、
     /// 脚本授权和窗口状态等键由各自类别或模块管理。代理密码属于敏感信息，不在此列。
-    private static let preferenceKeyWhitelist: Set<String> = [
+    static let preferenceKeyWhitelist: Set<String> = [
         "pinbar.homeURL",
         "pinbar.pinned",
         "pinbar.userAgent",
@@ -24,6 +33,7 @@ enum BackupManager {
         "pinbar.zoomLevel",
         "pinbar.adBlockEnabled",
         "pinbar.locationOverride",
+        "pinbar.location.siteOverrides.v1", "pinbar.location.default.v1",
         "pinbar.panelWidth",
         "pinbar.panelHeight",
         "pinbar.hoverToOpen",
@@ -130,9 +140,9 @@ enum BackupManager {
             payload.preferences = try exportPreferences()
         }
         if categories.contains(.tabSessions),
-           let data = UserDefaults.standard.data(forKey: tabsKey),
+           let data = SpaceContext.defaults.data(forKey: tabsKey),
            let tabs = try? JSONDecoder().decode([TabInfo].self, from: data) {
-            let index = UserDefaults.standard.integer(forKey: tabIndexKey)
+            let index = SpaceContext.defaults.integer(forKey: tabIndexKey)
             payload.tabSession = TabSession(tabs: tabs, activeIndex: index)
         }
         let encoder = JSONEncoder()
@@ -156,6 +166,30 @@ enum BackupManager {
             return importLegacy(legacy, categories: categories)
         }
         return false
+    }
+
+    /// 在执行任何写入前验证核心备份结构及可解码的偏好/标签数据。
+    /// 返回 false 时调用方不得开始覆盖当前空间。
+    static func canImportDataForRestore(_ data: Data) -> Bool {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let payload = try? decoder.decode(Payload.self, from: data),
+           payload.format == "PinBarBackup" {
+            if let preferences = payload.preferences {
+                let plist = try? PropertyListSerialization.propertyList(
+                    from: preferences, options: [], format: nil
+                )
+                if (plist as? [String: Any]) == nil { return false }
+            }
+            if let session = payload.tabSession {
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                guard (try? encoder.encode(session.tabs)) != nil,
+                      session.activeIndex >= 0 else { return false }
+            }
+            return true
+        }
+        return (try? decoder.decode(LegacyPayload.self, from: data)) != nil
     }
 
     private static func importModern(_ payload: Payload, categories: Set<Category>,
@@ -196,8 +230,8 @@ enum BackupManager {
             if let whitelist = payload.adWhitelist {
                 let key = "pinbar.adBlockWhitelist"
                 let hosts = replace ? whitelist : Array(Set(
-                    UserDefaults.standard.stringArray(forKey: key) ?? []).union(whitelist)).sorted()
-                UserDefaults.standard.set(hosts, forKey: key)
+                    SpaceContext.defaults.stringArray(forKey: key) ?? []).union(whitelist)).sorted()
+                SpaceContext.defaults.set(hosts, forKey: key)
             }
             if let adblockData = payload.adblockEnhancements {
                 do {
@@ -248,7 +282,7 @@ enum BackupManager {
         if categories.contains(.siteOverrides) {
             _ = SiteOverrides.importPayload(payload.siteOverrides)
             let merged = Set(AdBlocker.shared.whitelistedHosts).union(payload.whitelist).sorted()
-            UserDefaults.standard.set(merged, forKey: "pinbar.adBlockWhitelist")
+            SpaceContext.defaults.set(merged, forKey: "pinbar.adBlockWhitelist")
         }
         if categories.contains(.scripts) {
             var existing = ScriptStore.shared.scripts
@@ -262,8 +296,8 @@ enum BackupManager {
 
     // MARK: - Preferences
 
-    private static func exportPreferences() throws -> Data {
-        let all = UserDefaults.standard.dictionaryRepresentation()
+    static func exportPreferences() throws -> Data {
+        let all = SpaceContext.defaults.dictionaryRepresentation()
         var filtered: [String: Any] = [:]
         for key in preferenceKeyWhitelist {
             guard let value = all[key] else { continue }
@@ -278,7 +312,7 @@ enum BackupManager {
         var format: PropertyListSerialization.PropertyListFormat = .binary
         guard let values = try? PropertyListSerialization.propertyList(
             from: data, options: [], format: &format) as? [String: Any] else { return false }
-        let defaults = UserDefaults.standard
+        let defaults = SpaceContext.defaults
         if replace {
             // 只清理偏好白名单内的旧值；书签、标签、站点覆盖等键不在集合中。
             for key in preferenceKeyWhitelist {
@@ -301,7 +335,7 @@ enum BackupManager {
     // MARK: - Tab sessions
 
     private static func mergeTabSession(_ session: TabSession) {
-        let defaults = UserDefaults.standard
+        let defaults = SpaceContext.defaults
         let existingTabs: [TabInfo]
         if let data = defaults.data(forKey: tabsKey),
            let tabs = try? JSONDecoder().decode([TabInfo].self, from: data) {
@@ -343,9 +377,9 @@ enum BackupManager {
     private static func writeTabSession(_ tabs: [TabInfo], activeIndex: Int) {
         guard let data = try? JSONEncoder().encode(tabs) else { return }
         let index = tabs.isEmpty ? 0 : min(max(activeIndex, 0), tabs.count - 1)
-        UserDefaults.standard.set(data, forKey: tabsKey)
-        UserDefaults.standard.set(index, forKey: tabIndexKey)
-        UserDefaults.standard.set(true, forKey: pendingTabImportKey)
+        SpaceContext.defaults.set(data, forKey: tabsKey)
+        SpaceContext.defaults.set(index, forKey: tabIndexKey)
+        SpaceContext.defaults.set(true, forKey: pendingTabImportKey)
     }
 
     private static func tabURLIdentity(_ url: String) -> String? {

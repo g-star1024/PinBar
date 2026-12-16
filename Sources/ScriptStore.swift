@@ -10,6 +10,7 @@ final class ScriptStore {
     private static let assetFailuresKey = "pinbarAssetFailures"
 
     private(set) var scripts: [UserScript] = []
+    private(set) var lastLoadError: String?
     private let fileURL: URL
     private let session: URLSession
     private let maxScriptBytes = 5 * 1024 * 1024
@@ -19,8 +20,7 @@ final class ScriptStore {
     private let maxAssetCount = 20
 
     private convenience init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = support.appendingPathComponent("PinBar", isDirectory: true)
+        let directory = SpaceContext.dataDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         self.init(fileURL: directory.appendingPathComponent("scripts.json"))
     }
@@ -39,12 +39,19 @@ final class ScriptStore {
     // MARK: - Persistence
 
     func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([UserScript].self, from: data) else {
+        if !FileManager.default.fileExists(atPath: fileURL.path) {
             scripts = []
+            lastLoadError = nil
             return
         }
-        scripts = decoded
+        do {
+            let data = try Data(contentsOf: fileURL)
+            scripts = try JSONDecoder().decode([UserScript].self, from: data)
+            lastLoadError = nil
+        } catch {
+            scripts = []
+            lastLoadError = error.localizedDescription
+        }
     }
 
     func save() {
@@ -492,8 +499,7 @@ final class ScriptStore {
     }
 
     private static func assetDirectory(for scriptID: UUID) -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("PinBar/script-assets/\(scriptID.uuidString)", isDirectory: true)
+        return SpaceContext.dataDirectory.appendingPathComponent("script-assets/\(scriptID.uuidString)", isDirectory: true)
     }
 
     static func assetURL(scriptID: UUID, asset: ScriptAsset) -> URL? {

@@ -2,7 +2,7 @@ import Foundation
 
 /// UserDefaults 统一封装。铁律：业务代码禁止直接访问 UserDefaults。
 enum Preferences {
-    private static let defaults = UserDefaults.standard
+    private static let defaults = SpaceContext.defaults
 
     enum Key: String {
         case homeURL = "pinbar.homeURL"
@@ -32,6 +32,8 @@ enum Preferences {
         case openBookmarksInNewTab = "pinbar.openBookmarksInNewTab"
         case iconRounded = "pinbar.iconRounded"
         case allowInspector = "pinbar.allowInspector"
+        case passwordAutofillEnabled = "pinbar.passwordAutofillEnabled"
+        case cliExperimentalToolsEnabled = "pinbar.cliExperimentalToolsEnabled"
         case devicePreset = "pinbar.devicePreset"
         // v0.3.0 新增
         case themeID = "pinbar.themeID"

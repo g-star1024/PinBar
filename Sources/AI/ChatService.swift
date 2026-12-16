@@ -15,6 +15,8 @@ final class ChatService {
     private let keychain: KeychainStoring
     private let client: AIClient
     private let stateLock = NSLock()
+    private static let generationLock = NSLock()
+    private static var activeConversationRequests: [UUID: UUID] = [:]
 
     private var activeRequestID: UUID?
     private var activeConversationID: UUID?
@@ -56,6 +58,7 @@ final class ChatService {
                      conversationID: UUID,
                      providerID: UUID? = nil,
                      systemPrompt: String? = nil,
+                     retryingLastMessage: Bool = false,
                      onEvent: @escaping (ChatServiceEvent) -> Void) throws -> UUID {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw AIError.invalidRequest }
@@ -71,8 +74,24 @@ final class ChatService {
         activeTask = nil
         stateLock.unlock()
 
+        Self.generationLock.lock()
+        let otherGenerator = Self.activeConversationRequests[conversationID]
+        if otherGenerator == nil {
+            Self.activeConversationRequests[conversationID] = requestID
+        }
+        Self.generationLock.unlock()
+        guard otherGenerator == nil else {
+            clearActive(requestID: requestID)
+            throw AIError.conversationGenerating
+        }
+
         var preparedConversation: Conversation?
         var preparedAssistantID: UUID?
+        var initialConversation: Conversation?
+        var didPersistTurn = false
+        var didStartStream = false
+        var baselineMessageIDs: Set<UUID> = []
+        var replacedMessageIDs: Set<UUID> = []
 
         do {
             try configStore.load()
@@ -83,23 +102,45 @@ final class ChatService {
             guard var conversation = try conversationStore.load(id: conversationID) else {
                 throw AIError.conversationNotFound
             }
+            initialConversation = conversation
+            baselineMessageIDs = Set(conversation.messages.map(\.id))
 
             let isFirstMessage = conversation.messages.isEmpty
-            let userMessage = AIMessage(role: .user, content: trimmed)
             let assistantMessage = AIMessage(role: .assistant, content: "")
             let assistantID = assistantMessage.id
-            conversation.messages.append(userMessage)
-            conversation.messages.append(assistantMessage)
+            if retryingLastMessage,
+               conversation.messages.count >= 2,
+               let lastUserIndex = conversation.messages.lastIndex(where: { $0.role == .user }),
+               lastUserIndex == conversation.messages.count - 2,
+               conversation.messages[lastUserIndex].content == trimmed {
+                let nextIndex = lastUserIndex + 1
+                if nextIndex < conversation.messages.count,
+                   conversation.messages[nextIndex].role == .assistant {
+                    replacedMessageIDs.insert(conversation.messages[nextIndex].id)
+                    conversation.messages[nextIndex] = assistantMessage
+                } else {
+                    conversation.messages.insert(assistantMessage, at: nextIndex)
+                }
+            } else {
+                conversation.messages.append(AIMessage(role: .user, content: trimmed))
+                conversation.messages.append(assistantMessage)
+            }
             conversation.providerID = profile.id
             if isFirstMessage {
                 conversation.title = Self.conversationTitle(from: trimmed)
             }
-            conversation = try conversationStore.save(conversation)
+            conversation = try conversationStore.mergeSave(
+                conversation,
+                baselineMessageIDs: baselineMessageIDs,
+                replacedMessageIDs: replacedMessageIDs
+            )
+            // 合并进来的其他窗口消息可能位于本轮流之后；请求上下文在合并前已确定。
             preparedConversation = conversation
             preparedAssistantID = assistantID
+            didPersistTurn = true
 
-            // 最后一条是空 assistant 占位，不应作为历史输入发回服务端。
-            var requestMessages = Array(conversation.messages.dropLast())
+            // 只排除本轮 assistant 占位；合并进来的其他消息不能被误当成占位删除。
+            var requestMessages = conversation.messages.filter { $0.id != assistantID }
             if let systemPrompt, !systemPrompt.isEmpty {
                 requestMessages.insert(AIMessage(role: .system, content: systemPrompt), at: 0)
             }
@@ -112,9 +153,12 @@ final class ChatService {
                              requestID: requestID,
                              conversationID: conversationID,
                              assistantID: assistantID,
+                             baselineMessageIDs: baselineMessageIDs,
+                             replacedMessageIDs: replacedMessageIDs,
                              conversation: &conversation,
                              onEvent: onEvent)
             }
+            didStartStream = true
             stateLock.lock()
             if activeRequestID == requestID {
                 activeTask = task
@@ -122,13 +166,32 @@ final class ChatService {
             stateLock.unlock()
             return requestID
         } catch {
-            if var conversation = preparedConversation,
-               let assistantID = preparedAssistantID,
-               let index = conversation.messages.firstIndex(where: { $0.id == assistantID }),
-               conversation.messages[index].content.isEmpty {
+            if didPersistTurn, !didStartStream, var initial = initialConversation {
+                // 网络任务尚未建立：完整撤销本轮，避免孤立 user + 空 assistant。
+                // 仍以最新磁盘快照合并其他窗口消息，不能覆盖它们。
+                if let current = try? conversationStore.load(id: conversationID) {
+                    let initialIDs = Set(initial.messages.map(\.id))
+                    let persistedTurnIDs = Set((preparedConversation?.messages ?? []).map(\.id))
+                    let remoteOnly = current.messages.filter {
+                        !initialIDs.contains($0.id)
+                            && !persistedTurnIDs.contains($0.id)
+                            && !replacedMessageIDs.contains($0.id)
+                    }
+                    initial.messages.append(contentsOf: remoteOnly)
+                }
+                _ = try? conversationStore.save(initial)
+            } else if var conversation = preparedConversation,
+                      let assistantID = preparedAssistantID,
+                      let index = conversation.messages.firstIndex(where: { $0.id == assistantID }),
+                      conversation.messages[index].content.isEmpty {
                 conversation.messages.remove(at: index)
-                _ = try? conversationStore.save(conversation)
+                _ = try? conversationStore.mergeSave(
+                    conversation,
+                    baselineMessageIDs: baselineMessageIDs,
+                    replacedMessageIDs: replacedMessageIDs
+                )
             }
+            releaseConversation(conversationID: conversationID, requestID: requestID)
             clearActive(requestID: requestID)
             if let aiError = error as? AIError {
                 throw aiError
@@ -154,6 +217,8 @@ final class ChatService {
                         requestID: UUID,
                         conversationID: UUID,
                         assistantID: UUID,
+                        baselineMessageIDs: Set<UUID>,
+                        replacedMessageIDs: Set<UUID>,
                         conversation: inout Conversation,
                         onEvent: @escaping (ChatServiceEvent) -> Void) {
         guard isCurrent(requestID: requestID) else { return }
@@ -176,12 +241,19 @@ final class ChatService {
         case .completed(_, let usage):
             conversation.updatedAt = Date()
             do {
-                let saved = try conversationStore.save(conversation)
+                let saved = try conversationStore.mergeSave(
+                    conversation,
+                    baselineMessageIDs: baselineMessageIDs,
+                    replacedMessageIDs: replacedMessageIDs
+                )
+                conversation = saved
+                releaseConversation(conversationID: conversationID, requestID: requestID)
                 clearActive(requestID: requestID)
                 notify(onEvent, .completed(requestID: requestID,
                                            conversation: saved,
                                            usage: usage))
             } catch {
+                releaseConversation(conversationID: conversationID, requestID: requestID)
                 clearActive(requestID: requestID)
                 notify(onEvent, .failed(requestID: requestID,
                                         conversationID: conversationID,
@@ -190,7 +262,13 @@ final class ChatService {
             }
         case .failed(let error):
             conversation.updatedAt = Date()
-            let saved = try? conversationStore.save(conversation)
+            let saved = try? conversationStore.mergeSave(
+                conversation,
+                baselineMessageIDs: baselineMessageIDs,
+                replacedMessageIDs: replacedMessageIDs
+            )
+            if let saved { conversation = saved }
+            releaseConversation(conversationID: conversationID, requestID: requestID)
             clearActive(requestID: requestID)
             notify(onEvent, .failed(requestID: requestID,
                                     conversationID: conversationID,
@@ -198,7 +276,13 @@ final class ChatService {
                                     conversation: saved ?? conversation))
         case .cancelled:
             conversation.updatedAt = Date()
-            let saved = try? conversationStore.save(conversation)
+            let saved = try? conversationStore.mergeSave(
+                conversation,
+                baselineMessageIDs: baselineMessageIDs,
+                replacedMessageIDs: replacedMessageIDs
+            )
+            if let saved { conversation = saved }
+            releaseConversation(conversationID: conversationID, requestID: requestID)
             clearActive(requestID: requestID)
             notify(onEvent, .cancelled(requestID: requestID,
                                        conversationID: conversationID,
@@ -220,6 +304,14 @@ final class ChatService {
         stateLock.lock()
         defer { stateLock.unlock() }
         return activeRequestID == requestID
+    }
+
+    private func releaseConversation(conversationID: UUID, requestID: UUID) {
+        Self.generationLock.lock()
+        if Self.activeConversationRequests[conversationID] == requestID {
+            Self.activeConversationRequests.removeValue(forKey: conversationID)
+        }
+        Self.generationLock.unlock()
     }
 
     private func clearActive(requestID: UUID) {

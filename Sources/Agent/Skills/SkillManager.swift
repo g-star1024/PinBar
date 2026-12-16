@@ -78,9 +78,7 @@ final class SkillManager {
         if let rootURL {
             self.rootURL = rootURL
         } else {
-            let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            self.rootURL = support
-                .appendingPathComponent("PinBar", isDirectory: true)
+            self.rootURL = SpaceContext.dataDirectory
                 .appendingPathComponent("Skills", isDirectory: true)
         }
         self.metadataURL = self.rootURL.appendingPathComponent(Self.skillsFileName)

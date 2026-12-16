@@ -72,8 +72,8 @@ final class BookmarkManager {
         ]
     }
 
-    private func load() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
+    func load() {
+        guard let data = SpaceContext.defaults.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([Bookmark].self, from: data) else {
             bookmarks = []
             return
@@ -83,16 +83,16 @@ final class BookmarkManager {
 
     private func save() {
         if let data = try? JSONEncoder().encode(bookmarks) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+            SpaceContext.defaults.set(data, forKey: storageKey)
         }
     }
 
     private func seedBuiltinsIfNeeded() {
-        let seeded = UserDefaults.standard.bool(forKey: seededKey)
+        let seeded = SpaceContext.defaults.bool(forKey: seededKey)
         guard !seeded else { return }
         bookmarks = builtins
         save()
-        UserDefaults.standard.set(true, forKey: seededKey)
+        SpaceContext.defaults.set(true, forKey: seededKey)
     }
 
     /// 新增自定义站点：URL 去重，返回该书签（便于后续钉菜单栏）。广播变更。
@@ -127,7 +127,7 @@ final class BookmarkManager {
     func removeAll() {
         bookmarks.removeAll()
         save()
-        UserDefaults.standard.set(true, forKey: seededKey)
+        SpaceContext.defaults.set(true, forKey: seededKey)
         postChange()
     }
 
@@ -135,7 +135,7 @@ final class BookmarkManager {
     func replaceForBackup(_ newBookmarks: [Bookmark]) {
         bookmarks = newBookmarks
         save()
-        UserDefaults.standard.set(true, forKey: seededKey)
+        SpaceContext.defaults.set(true, forKey: seededKey)
         postChange()
     }
 

@@ -10,7 +10,7 @@ final class AdBlocker {
     static let shared = AdBlocker()
 
     private init() {
-        let legacyTimestamp = UserDefaults.standard.double(forKey: Self.timestampKey)
+        let legacyTimestamp = SpaceContext.defaults.double(forKey: Self.timestampKey)
         store.migrateLegacySuccessTimestamp(legacyTimestamp)
     }
 
@@ -80,7 +80,7 @@ final class AdBlocker {
     // MARK: - 站点白名单 / 站点开关
 
     var whitelistedHosts: [String] {
-        UserDefaults.standard.stringArray(forKey: Self.whitelistKey) ?? []
+        SpaceContext.defaults.stringArray(forKey: Self.whitelistKey) ?? []
     }
 
     private func normalizedWhitelistHost(_ host: String) -> String {
@@ -113,7 +113,7 @@ final class AdBlocker {
         } else {
             list.append(normalizedHost)
         }
-        UserDefaults.standard.set(list, forKey: Self.whitelistKey)
+        SpaceContext.defaults.set(list, forKey: Self.whitelistKey)
     }
 
     /// 全局开关优先；白名单始终禁用；站点覆盖可在非白名单站点显式开关。
@@ -278,6 +278,18 @@ final class AdBlocker {
     private var activeListLoads: Set<String> = []
     private var forceRequestedListIDs: Set<String> = []
     private var listCompletions: [String: [(WKContentRuleList?, Error?) -> Void]] = [:]
+    /// 仅记录本进程确实拿到 WKContentRuleList 的订阅，避免把历史更新时间误报为“已加载”。
+    private var loadedRuleListIDs: Set<String> = []
+    private var builtinRulesAvailable = false
+
+    var ruleReadiness: (loaded: Int, total: Int) {
+        let enabledSubscriptions = store.subscriptions.filter(\.isEnabled)
+        let loadedSubscriptions = enabledSubscriptions.filter {
+            loadedRuleListIDs.contains($0.id)
+        }.count
+        return ((builtinRulesAvailable ? 1 : 0) + loadedSubscriptions,
+                1 + enabledSubscriptions.count)
+    }
 
     private func loadRule(_ subscription: AdblockSubscription,
                           completion: @escaping (WKContentRuleList?) -> Void) {
@@ -317,7 +329,7 @@ final class AdBlocker {
     }
 
     private func isFresh(_ subscription: AdblockSubscription) -> Bool {
-        let legacyTimestamp = UserDefaults.standard.double(forKey: Self.timestampKey)
+        let legacyTimestamp = SpaceContext.defaults.double(forKey: Self.timestampKey)
         let success = store.state(forListID: subscription.id).lastSuccessAt
             ?? (subscription.isBuiltIn && legacyTimestamp > 0
                 ? Date(timeIntervalSince1970: legacyTimestamp)
@@ -412,7 +424,7 @@ final class AdBlocker {
                                                          version: etag)
                                 // 仅内置列表更新旧全局键，避免自定义列表影响旧版 freshness。
                                 if subscription.isBuiltIn {
-                                    UserDefaults.standard.set(Date().timeIntervalSince1970,
+                                    SpaceContext.defaults.set(Date().timeIntervalSince1970,
                                                               forKey: Self.timestampKey)
                                 }
                             }
@@ -446,6 +458,9 @@ final class AdBlocker {
     }
 
     private func finishList(id: String, list: WKContentRuleList?, error: Error?) {
+        if list != nil {
+            loadedRuleListIDs.insert(id)
+        }
         activeListLoads.remove(id)
         forceRequestedListIDs.remove(id)
         store.setUpdating(false, forListID: id)
@@ -576,7 +591,14 @@ final class AdBlocker {
 
     // MARK: - 内置规则编译缓存（进程级单飞）
 
-    private static var builtinList: WKContentRuleList?
+    private static var builtinList: WKContentRuleList? {
+        didSet {
+            guard builtinList != nil else { return }
+            DispatchQueue.main.async {
+                AdBlocker.shared.builtinRulesAvailable = true
+            }
+        }
+    }
     private static var builtinCompiling = false
     private static var builtinPending: [(WKContentRuleList?) -> Void] = []
 

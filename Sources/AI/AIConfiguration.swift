@@ -20,9 +20,7 @@ final class AIConfigStore {
         if let directoryURL {
             self.directoryURL = directoryURL
         } else {
-            let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            self.directoryURL = support
-                .appendingPathComponent("PinBar", isDirectory: true)
+            self.directoryURL = SpaceContext.dataDirectory
                 .appendingPathComponent("AI", isDirectory: true)
         }
         self.configURL = self.directoryURL.appendingPathComponent("config.json")
@@ -136,22 +134,27 @@ protocol KeychainStoring {
 /// 缓存命中后不再触碰钥匙串；写入/删除即时同步，保证同进程内强一致。
 enum APIKeyCache {
     private static let lock = NSLock()
-    private static var storage: [UUID: String] = [:]
+    private static var storage: [String: String] = [:]
 
-    static func get(_ id: UUID) -> String? {
+    private static func cacheKey(_ id: UUID, spaceID: String) -> String {
+        "\(spaceID).\(id.uuidString)"
+    }
+
+    static func get(_ id: UUID, spaceID: String) -> String? {
         lock.lock()
         defer { lock.unlock() }
-        return storage[id]
+        return storage[cacheKey(id, spaceID: spaceID)]
     }
 
     /// key 为 nil 时移除缓存条目。
-    static func put(_ id: UUID, _ key: String?) {
+    static func put(_ id: UUID, _ key: String?, spaceID: String) {
         lock.lock()
         defer { lock.unlock() }
+        let keyID = cacheKey(id, spaceID: spaceID)
         if let key {
-            storage[id] = key
+            storage[keyID] = key
         } else {
-            storage.removeValue(forKey: id)
+            storage.removeValue(forKey: keyID)
         }
     }
 }
@@ -161,8 +164,14 @@ final class KeychainStore: KeychainStoring {
 
     private let service: String
 
-    init(service: String = KeychainStore.service) {
-        self.service = service
+    init(service: String? = nil) {
+        if let service {
+            self.service = service
+        } else if SpaceContext.spaceID == SpaceContext.defaultSpaceID {
+            self.service = KeychainStore.service
+        } else {
+            self.service = "\(KeychainStore.service).space.\(SpaceContext.spaceID)"
+        }
     }
 
     private func baseQuery(for providerID: UUID) -> [String: Any] {
@@ -175,7 +184,7 @@ final class KeychainStore: KeychainStoring {
 
     func apiKey(for providerID: UUID) throws -> String? {
         // 进程内已缓存则直接返回，避免反复访问钥匙串触发授权弹窗。
-        if let cached = APIKeyCache.get(providerID) { return cached }
+        if let cached = APIKeyCache.get(providerID, spaceID: SpaceContext.spaceID) { return cached }
 
         var query = baseQuery(for: providerID)
         query[kSecReturnData as String] = true
@@ -190,7 +199,7 @@ final class KeychainStore: KeychainStoring {
         guard let key = String(data: data, encoding: .utf8) else {
             throw AIError.keychain(status: errSecDecode)
         }
-        APIKeyCache.put(providerID, key)
+        APIKeyCache.put(providerID, key, spaceID: SpaceContext.spaceID)
         return key
     }
 
@@ -221,7 +230,7 @@ final class KeychainStore: KeychainStoring {
             }
         }
         // 写入成功后同步进程内缓存，后续请求不再触碰钥匙串。
-        APIKeyCache.put(providerID, apiKey)
+        APIKeyCache.put(providerID, apiKey, spaceID: SpaceContext.spaceID)
     }
 
     func deleteAPIKey(for providerID: UUID) throws {
@@ -229,6 +238,6 @@ final class KeychainStore: KeychainStoring {
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw AIError.keychain(status: status)
         }
-        APIKeyCache.put(providerID, nil)
+        APIKeyCache.put(providerID, nil, spaceID: SpaceContext.spaceID)
     }
 }

@@ -152,6 +152,7 @@ final class HomeSearchBar: NSView, NSTextFieldDelegate {
         textField.font = Typography.body()
         textField.textColor = .labelColor
         textField.placeholderString = LT("Home", "home.search.placeholder")
+        PBTextFieldCellGeometry.install(on: textField)
         textField.delegate = self
         textField.translatesAutoresizingMaskIntoConstraints = false
         textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -171,6 +172,9 @@ final class HomeSearchBar: NSView, NSTextFieldDelegate {
         button.target = self
         button.action = action
         button.translatesAutoresizingMaskIntoConstraints = false
+        button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        button.setContentHuggingPriority(.required, for: .horizontal)
         button.setAccessibilityLabel(LT("Home", a11yKey))
     }
 

@@ -9,6 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // LSUIElement 应用默认没有主菜单，补上编辑菜单以支持输入框 Cmd+C/V/X/A 与拼写。
         installMainMenu()
         ProxySettings.startMonitoring()
+        SpaceBootstrap.prepareAtLaunch()
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            BackupScheduleCoordinator.shared.start()
+        }
         PanelManager.shared.installAll()
         _ = WebsitePermissionBridge.shared
         registerURLSchemeHandler()
@@ -34,18 +38,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if didReplyToTerminateRequest {
             return .terminateNow
         }
-        if isClearingCacheOnQuit {
-            // 清理期间再次询问也必须继续等待同一轮清理，不能直接终止。
+        if isPreparingTermination {
+            // 缓存清理与 MCP 清理共用同一 termination gate，重复询问不得启动第二轮。
             return .terminateLater
         }
-        guard Preferences.bool(.clearCacheOnQuit) else {
-            return .terminateNow
+        isPreparingTermination = true
+        let shouldClearCache = Preferences.bool(.clearCacheOnQuit)
+        let group = DispatchGroup()
+        if shouldClearCache {
+            group.enter()
+            PrivacyDataManager.shared.clearCache { group.leave() }
         }
-        isClearingCacheOnQuit = true
-        PrivacyDataManager.shared.clearCache { [weak self] in
-            guard let self, self.isClearingCacheOnQuit,
+        group.enter()
+        DispatchQueue.global(qos: .utility).async {
+            MCPManager.shared.disconnectAll()
+            group.leave()
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let self, self.isPreparingTermination,
                   !self.didReplyToTerminateRequest else { return }
-            self.isClearingCacheOnQuit = false
+            self.isPreparingTermination = false
             self.didReplyToTerminateRequest = true
             NSApp.reply(toApplicationShouldTerminate: true)
         }
@@ -54,14 +66,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         PanelManager.shared.uninstallAll()
-        // disconnectAll 含子进程/网络 IO，放后台队列避免阻塞退出主线程。
+        // 正常 Cmd+Q 已在 termination gate 中清理。系统直接终止等未经过 gate
+        // 的路径做最后一次有界、后台清理；此处不能同步阻塞主线程。
+        guard !didStartMCPTerminationCleanup else { return }
+        didStartMCPTerminationCleanup = true
         DispatchQueue.global(qos: .utility).async {
             MCPManager.shared.disconnectAll()
         }
     }
 
-    private var isClearingCacheOnQuit = false
+    private var isPreparingTermination = false
     private var didReplyToTerminateRequest = false
+    private var didStartMCPTerminationCleanup = false
 
     // MARK: - 主菜单（编辑菜单保证文本框复制/粘贴/全选可用）
 

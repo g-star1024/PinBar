@@ -16,7 +16,7 @@ final class OverlayInputTextView: NSTextView {
 /// 覆盖层底部输入卡：共享 AIComposerCard 视觉，保留原有控制器接口。
 final class BrowserChatInputCard: AIComposerCard, NSTextViewDelegate {
 
-    let sendButton = NSButton()
+    let sendButton = AIComposerIconButton()
     let stopButton = NSButton()
     let inputTextView = OverlayInputTextView()
 

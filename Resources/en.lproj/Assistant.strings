@@ -74,3 +74,17 @@
 "assistant.agent.status.done" = "Task finished";
 "assistant.agent.status.failed" = "Task failed: %1$@";
 "assistant.agent.status.cancelled" = "Task cancelled";
+
+"assistant.chat.header.title" = "AI Assistant";
+
+"assistant.chat.header.new" = "New conversation";
+
+"assistant.chat.header.messages" = "messages";
+
+"assistant.chat.suggest.detail.1" = "Extract key points from the current page";
+
+"assistant.chat.suggest.detail.2" = "Create an installable, editable userscript";
+
+"assistant.chat.suggest.detail.3" = "Find useful resources for learning to code";
+
+"assistant.chat.suggest.detail.4" = "Translate while preserving the original meaning";

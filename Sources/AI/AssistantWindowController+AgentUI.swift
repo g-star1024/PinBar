@@ -14,30 +14,31 @@ extension AIAssistantWindowController {
         agentEmptyStack.spacing = Spacing.m
         agentEmptyStack.translatesAutoresizingMaskIntoConstraints = false
 
+        let iconCircle = AIAssistantAccentBadge()
+        iconCircle.translatesAutoresizingMaskIntoConstraints = false
         let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
-            ?? NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.image = AIAssistantTheme.symbol("terminal", size: 21, weight: .medium)
+        icon.contentTintColor = ThemeManager.accent
         icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.widthAnchor.constraint(equalToConstant: 36).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        iconCircle.addSubview(icon)
 
         let title = NSTextField(labelWithString: LT("Assistant", "assistant.agent.empty.title"))
-        title.font = Typography.subhead(.bold)
+        title.font = .systemFont(ofSize: 20, weight: .bold)
+        title.textColor = AIAssistantTheme.text
 
         let message = NSTextField(wrappingLabelWithString: LT("Assistant", "assistant.agent.empty.message"))
-        message.font = .systemFont(ofSize: Typography.emphasized)
-        message.textColor = .secondaryLabelColor
+        message.font = .systemFont(ofSize: Typography.body)
+        message.textColor = AIAssistantTheme.text3(for: message.effectiveAppearance)
         message.alignment = .center
         message.preferredMaxLayoutWidth = 360
 
         let button = NSButton(title: LT("Assistant", "assistant.empty.open_settings"), target: nil, action: nil)
-        button.applyPrimaryStyle()
+        button.applyAssistantStyle(.primary)
         button.target = self
         button.action = #selector(openAISettingsClicked)
         button.keyEquivalent = "\r"
 
-        agentEmptyStack.addArrangedSubview(icon)
+        agentEmptyStack.addArrangedSubview(iconCircle)
         agentEmptyStack.addArrangedSubview(title)
         agentEmptyStack.addArrangedSubview(message)
         agentEmptyStack.addArrangedSubview(button)
@@ -51,25 +52,31 @@ extension AIAssistantWindowController {
             agentEmptyStack.centerXAnchor.constraint(equalTo: agentEmptyContainer.centerXAnchor),
             agentEmptyStack.centerYAnchor.constraint(equalTo: agentEmptyContainer.centerYAnchor),
             agentEmptyStack.leadingAnchor.constraint(greaterThanOrEqualTo: agentEmptyContainer.leadingAnchor, constant: Spacing.xl),
-            agentEmptyStack.trailingAnchor.constraint(lessThanOrEqualTo: agentEmptyContainer.trailingAnchor, constant: -Spacing.xl)
+            agentEmptyStack.trailingAnchor.constraint(lessThanOrEqualTo: agentEmptyContainer.trailingAnchor, constant: -Spacing.xl),
+            iconCircle.widthAnchor.constraint(equalToConstant: 50),
+            iconCircle.heightAnchor.constraint(equalToConstant: 50),
+            icon.centerXAnchor.constraint(equalTo: iconCircle.centerXAnchor),
+            icon.centerYAnchor.constraint(equalTo: iconCircle.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 22),
+            icon.heightAnchor.constraint(equalToConstant: 22)
         ])
 
         agentMainView.translatesAutoresizingMaskIntoConstraints = false
         agentContainer.addSubview(agentMainView)
 
-        agentWorkdirPathLabel.font = .systemFont(ofSize: Typography.caption, weight: .medium)
-        agentWorkdirPathLabel.textColor = .labelColor
+        agentWorkdirPathLabel.font = .systemFont(ofSize: Typography.body, weight: .medium)
+        agentWorkdirPathLabel.textColor = AIAssistantTheme.text2(for: agentWorkdirPathLabel.effectiveAppearance)
         agentWorkdirPathLabel.lineBreakMode = .byTruncatingMiddle
         agentWorkdirPathLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        agentChooseDirButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
+        agentChooseDirButton.applyAssistantStyle(.secondary, font: .systemFont(ofSize: Typography.body, weight: .medium))
         agentChooseDirButton.target = self
         agentChooseDirButton.action = #selector(agentChooseDirectoryClicked)
         agentChooseDirButton.translatesAutoresizingMaskIntoConstraints = false
-        agentChooseDirButton.heightAnchor.constraint(equalToConstant: 26).isActive = true
+        agentChooseDirButton.heightAnchor.constraint(equalToConstant: 29).isActive = true
 
-        agentWorkdirTitleLabel.font = .systemFont(ofSize: Typography.caption, weight: .medium)
-        agentWorkdirTitleLabel.textColor = .tertiaryLabelColor
+        agentWorkdirTitleLabel.font = .systemFont(ofSize: Typography.body, weight: .medium)
+        agentWorkdirTitleLabel.textColor = AIAssistantTheme.text3(for: agentWorkdirTitleLabel.effectiveAppearance)
         agentWorkdirCard.translatesAutoresizingMaskIntoConstraints = false
         agentMainView.addSubview(agentWorkdirCard)
         agentWorkdirCard.addSubview(agentWorkdirTitleLabel)
@@ -78,12 +85,20 @@ extension AIAssistantWindowController {
         agentWorkdirTitleLabel.translatesAutoresizingMaskIntoConstraints = false
         agentWorkdirPathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        agentTimelineView.isHidden = true
         agentTimelineScroll.translatesAutoresizingMaskIntoConstraints = false
         agentTimelineScroll.drawsBackground = false
         agentTimelineScroll.hasVerticalScroller = true
         agentTimelineScroll.autohidesScrollers = true
         agentTimelineScroll.borderType = .noBorder
         agentMainView.addSubview(agentTimelineScroll)
+        agentTaskEmptyLabel.font = .systemFont(ofSize: 12)
+        agentTaskEmptyLabel.textColor = AIAssistantTheme.text3(for: agentTaskEmptyLabel.effectiveAppearance)
+        agentTaskEmptyLabel.alignment = .center
+        agentTaskEmptyLabel.maximumNumberOfLines = 0
+        agentTaskEmptyLabel.preferredMaxLayoutWidth = 430
+        agentTaskEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        agentMainView.addSubview(agentTaskEmptyLabel)
 
         // 时间线使用翻转文档 + 纵向卡片栈；空态仍复用同一个 NSTextView 展示说明。
         let document = AgentTimelineDocumentView()
@@ -106,6 +121,7 @@ extension AIAssistantWindowController {
         agentTimelineView.drawsBackground = false
         agentTimelineView.textContainerInset = NSSize(width: 4, height: 12)
         agentTimelineView.font = .systemFont(ofSize: Typography.body)
+        agentTimelineView.textColor = AIAssistantTheme.text3(for: agentTimelineView.effectiveAppearance)
         agentTimelineView.string = LT("Assistant", "assistant.agent.timeline.empty")
         agentTimelineView.translatesAutoresizingMaskIntoConstraints = false
         agentTimelineStack.addArrangedSubview(agentTimelineView)
@@ -125,8 +141,9 @@ extension AIAssistantWindowController {
 
         agentInputTextView.isRichText = false
         agentInputTextView.drawsBackground = false
-        agentInputTextView.font = .systemFont(ofSize: Typography.emphasized)
-        agentInputTextView.textColor = .labelColor
+        agentInputTextView.font = .systemFont(ofSize: Typography.body + 0.5)
+        agentInputTextView.textColor = AIAssistantTheme.text
+        agentInputTextView.insertionPointColor = ThemeManager.accent
         agentInputTextView.delegate = self
         agentInputTextView.onEnter = { [weak self] in
             self?.startAgentRun()
@@ -140,8 +157,8 @@ extension AIAssistantWindowController {
         agentInputTextView.textContainerInset = NSSize(width: 0, height: Spacing.s)
         agentInputScroll.documentView = agentInputTextView
 
-        agentInputPlaceholderLabel.font = .systemFont(ofSize: Typography.emphasized)
-        agentInputPlaceholderLabel.textColor = .tertiaryLabelColor
+        agentInputPlaceholderLabel.font = .systemFont(ofSize: Typography.body + 0.5)
+        agentInputPlaceholderLabel.textColor = AIAssistantTheme.text3(for: agentInputPlaceholderLabel.effectiveAppearance)
         agentInputPlaceholderLabel.lineBreakMode = .byTruncatingTail
         agentInputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -150,8 +167,8 @@ extension AIAssistantWindowController {
         agentSendButton.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .bold))
         agentSendButton.imagePosition = .imageOnly
-        agentSendButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.body, weight: .bold))
-        agentSendButton.layer?.cornerRadius = 15
+        agentSendButton.applyAssistantStyle(.primary, font: .systemFont(ofSize: Typography.body, weight: .bold))
+        agentSendButton.layer?.cornerRadius = 8
         agentSendButton.toolTip = LT("Assistant", "assistant.agent.send")
         agentSendButton.target = self
         agentSendButton.action = #selector(agentSendClicked)
@@ -159,7 +176,7 @@ extension AIAssistantWindowController {
 
         agentStopButton.bezelStyle = .inline
         agentStopButton.isBordered = false
-        agentStopButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
+        agentStopButton.applyAssistantStyle(.secondary, font: .systemFont(ofSize: Typography.caption, weight: .medium))
         agentStopButton.target = self
         agentStopButton.action = #selector(agentStopClicked)
         agentStopButton.isEnabled = false
@@ -174,7 +191,7 @@ extension AIAssistantWindowController {
             agentWorkdirCard.topAnchor.constraint(equalTo: agentMainView.topAnchor, constant: 12),
             agentWorkdirCard.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor, constant: Spacing.l),
             agentWorkdirCard.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor, constant: -Spacing.l),
-            agentWorkdirCard.heightAnchor.constraint(equalToConstant: 44),
+            agentWorkdirCard.heightAnchor.constraint(equalToConstant: 46),
             agentWorkdirTitleLabel.leadingAnchor.constraint(equalTo: agentWorkdirCard.leadingAnchor, constant: 13),
             agentWorkdirTitleLabel.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
             agentChooseDirButton.trailingAnchor.constraint(equalTo: agentWorkdirCard.trailingAnchor, constant: -10),
@@ -187,6 +204,10 @@ extension AIAssistantWindowController {
             agentTimelineScroll.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor),
             agentTimelineScroll.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor),
             agentTimelineScroll.bottomAnchor.constraint(equalTo: agentApprovalContainer.topAnchor),
+            agentTaskEmptyLabel.centerXAnchor.constraint(equalTo: agentTimelineScroll.centerXAnchor),
+            agentTaskEmptyLabel.centerYAnchor.constraint(equalTo: agentTimelineScroll.centerYAnchor),
+            agentTaskEmptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: agentTimelineScroll.leadingAnchor, constant: 28),
+            agentTaskEmptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: agentTimelineScroll.trailingAnchor, constant: -28),
 
             agentApprovalContainer.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor, constant: Spacing.l),
             agentApprovalContainer.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor, constant: -Spacing.l),
@@ -195,13 +216,33 @@ extension AIAssistantWindowController {
             agentInputCard.leadingAnchor.constraint(equalTo: agentMainView.leadingAnchor, constant: Spacing.l),
             agentInputCard.trailingAnchor.constraint(equalTo: agentMainView.trailingAnchor, constant: -Spacing.l),
             agentInputCard.bottomAnchor.constraint(equalTo: agentMainView.bottomAnchor, constant: -Spacing.m),
-            agentInputCard.heightAnchor.constraint(equalToConstant: 110)
+            agentInputCard.heightAnchor.constraint(equalToConstant: 126)
         ])
+
+        let toolbar = NSStackView(views: [agentSkillButton, agentModelButton])
+        toolbar.orientation = .horizontal
+        toolbar.alignment = .centerY
+        toolbar.spacing = 6
+        agentSkillButton.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        agentSkillButton.imagePosition = .imageLeading
+        agentModelButton.image = NSImage(systemSymbolName: "cpu", accessibilityDescription: nil)
+        agentModelButton.imagePosition = .imageLeading
+        for button in [agentSkillButton, agentModelButton] {
+            button.bezelStyle = .inline
+            button.isBordered = false
+            button.controlSize = .small
+            button.applyAssistantStyle(.ghost, font: .systemFont(ofSize: 10, weight: .medium))
+        }
+        agentSkillButton.target = self
+        agentSkillButton.action = #selector(agentSkillButtonClicked)
+        agentModelButton.target = self
+        agentModelButton.action = #selector(agentModelButtonClicked)
 
         agentInputCard.install(inputScroll: agentInputScroll,
                                placeholder: agentInputPlaceholderLabel,
                                send: agentSendButton,
-                               stop: agentStopButton)
+                               stop: agentStopButton,
+                               toolbar: toolbar)
 
         updateAgentControls()
     }

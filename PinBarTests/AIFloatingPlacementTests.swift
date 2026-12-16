@@ -152,8 +152,9 @@ final class AIFloatingPlacementTests: XCTestCase {
         if let suggestion {
             let centerInSelf = NSPoint(x: suggestion.bounds.midX, y: suggestion.bounds.midY)
             let centerInWindow = suggestion.convert(centerInSelf, to: nil)
-            let pointInChatPage = controller.chatPage.convert(centerInWindow, from: nil)
-            let hit = controller.emptyStateContainer.hitTest(pointInChatPage)
+            let pointInSuperview = controller.emptyStateContainer.superview?
+                .convert(centerInWindow, from: nil) ?? .zero
+            let hit = controller.emptyStateContainer.hitTest(pointInSuperview)
             XCTAssertNotNil(hit, "建议词必须可点击")
             XCTAssertTrue(hit === suggestion || hit?.isDescendant(of: suggestion) == true)
         } else {
@@ -179,7 +180,8 @@ final class AIFloatingPlacementTests: XCTestCase {
             descendants(of: SidebarRowView.self).filter { !$0.isHidden }
         }
         let all = visibleRows()
-        XCTAssertEqual(all.count, 11)
+        XCTAssertEqual(all.count, SettingsWindowController.settingsPaneCountForTesting,
+                       "新增设置页后应同步更新侧栏总数")
         let search = try XCTUnwrap(descendants(of: NSSearchField.self).first)
         search.stringValue = "代理"
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification,

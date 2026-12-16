@@ -74,34 +74,40 @@ final class AIAssistantWindowController: NSWindowController,
     // MARK: 视图
 
     lazy var tabSegment = SettingsSegmentedControl(items: [LT("Assistant", "assistant.tab.chat"),
-                                                          LT("Assistant", "assistant.tab.agent")])
+                                                          LT("Assistant", "assistant.tab.agent")],
+                                                   assistantMetrics: true)
     let statusDot = SettingsStatusDot(state: .connected)
     let sidebarModelIcon = SettingsGradientIcon(size: 25, cornerRadius: 7)
     let sidebarModelLabel = NSTextField(labelWithString: "")
     let sidebarModelKindLabel = NSTextField(labelWithString: "")
-    let chatPage = NSView()
+    let chatPage = AIAssistantSurface(background: AIAssistantTheme.windowBackground)
     /// 会话侧栏：毛玻璃材质（v0.9.8 视觉重设计）
-    let sidebar = NSVisualEffectView()
+    let sidebar = AIAssistantSurface(background: AIAssistantTheme.sidebarBackground)
     let conversationsLabel = NSTextField(labelWithString: LT("Assistant", "assistant.conversations.header"))
     let newConversationButton = NSButton()
     let deleteConversationButton = NSButton()
-    let searchField = NSSearchField()
+    let searchField = PBPreviewSearchField()
     let tableView = NSTableView()
     let conversationsEmptyLabel = NSTextField(wrappingLabelWithString: LT("Assistant", "assistant.conversations.empty"))
     let sidebarSeparator = DynamicColorView(frame: .zero)
-    let chatColumn = NSView()
+    let chatColumn = AIAssistantSurface(background: AIAssistantTheme.surface)
+    let chatHeaderView = DynamicColorView(frame: .zero)
+    let chatHeaderTitleLabel = NSTextField(labelWithString: LT("Assistant", "assistant.chat.header.title"))
+    let chatHeaderSubtitleLabel = NSTextField(labelWithString: "")
     let modelLabel = NSTextField(labelWithString: "")
     let statusLabel = NSTextField(labelWithString: "")
-    let messageStream = ChatMessageStreamView()
+    let messageStream = ChatMessageStreamView(visualStyle: .assistant)
     lazy var inputCard = AIComposerCard(style: .assistant)
     let inputScroll = NSScrollView()
     let inputTextView = AssistantInputTextView(frame: .zero)
     let inputPlaceholderLabel = NSTextField(labelWithString: LT("Assistant", "assistant.chat.input_placeholder"))
     /// 输入卡底部工具条：技能调用 + 模型切换（豆包/Trae 式）。
     let chatToolbar = NSView()
-    let skillButton = SettingsPillButton(title: LT("Assistant", "assistant.chat.skill.none"), target: nil, action: nil)
-    let modelButton = SettingsPillButton(title: LT("Assistant", "assistant.chat.model.none"), target: nil, action: nil)
-    let sendButton = NSButton(title: LT("Assistant", "assistant.chat.send"), target: nil, action: nil)
+    let skillButton = NSButton(title: LT("Assistant", "assistant.chat.skill.none"), target: nil, action: nil)
+    let modelButton = NSButton(title: LT("Assistant", "assistant.chat.model.none"), target: nil, action: nil)
+    let agentSkillButton = NSButton(title: LT("Assistant", "assistant.chat.skill.none"), target: nil, action: nil)
+    let agentModelButton = NSButton(title: LT("Assistant", "assistant.chat.model.none"), target: nil, action: nil)
+    let sendButton = AIComposerIconButton(title: LT("Assistant", "assistant.chat.send"), target: nil, action: nil)
     let stopButton = NSButton(title: LT("Assistant", "assistant.chat.stop"), target: nil, action: nil)
     let emptyStateContainer = AIClickThroughView()
     let emptyStateStack = NSStackView()
@@ -112,7 +118,7 @@ final class AIAssistantWindowController: NSWindowController,
 
     // MARK: Agent 页视图
 
-    let agentContainer = NSView()
+    let agentContainer = AIAssistantSurface(background: AIAssistantTheme.surface)
     let agentEmptyContainer = NSView()
     let agentEmptyStack = NSStackView()
     let agentMainView = NSView()
@@ -122,8 +128,9 @@ final class AIAssistantWindowController: NSWindowController,
     let agentTimelineScroll = NSScrollView()
     let agentTimelineView = NSTextView(frame: .zero)
     let agentTimelineStack = NSStackView()
-    let agentWorkdirCard = SettingsCard()
-    var agentCurrentRoundCard: SettingsCard?
+    let agentTaskEmptyLabel = NSTextField(wrappingLabelWithString: LT("Assistant", "assistant.agent.timeline.empty"))
+    let agentWorkdirCard = AIAssistantCard(subtle: true)
+    var agentCurrentRoundCard: AIAssistantCard?
     var agentCurrentRoundQueryLabel: NSTextField?
     var agentRoundCount = 0
     var agentUserTaskText = ""
@@ -132,7 +139,7 @@ final class AIAssistantWindowController: NSWindowController,
     let agentInputScroll = NSScrollView()
     let agentInputTextView = AssistantInputTextView(frame: .zero)
     let agentInputPlaceholderLabel = NSTextField(labelWithString: LT("Assistant", "assistant.agent.input_placeholder"))
-    let agentSendButton = NSButton(title: LT("Assistant", "assistant.agent.send"), target: nil, action: nil)
+    let agentSendButton = AIComposerIconButton(title: LT("Assistant", "assistant.agent.send"), target: nil, action: nil)
     let agentStopButton = NSButton(title: LT("Assistant", "assistant.agent.stop"), target: nil, action: nil)
 
     // MARK: - 生命周期
@@ -210,9 +217,13 @@ final class AIAssistantWindowController: NSWindowController,
         switch tab {
         case .chat:
             chatPage.isHidden = false
+            chatColumn.isHidden = false
             agentContainer.isHidden = true
         case .agent:
-            chatPage.isHidden = true
+            // chatPage 同时承载会话侧栏；只隐藏聊天列，避免切换时侧栏消失、
+            // 主区域横向跳变。Agent 容器从侧栏分隔线右侧开始。
+            chatPage.isHidden = false
+            chatColumn.isHidden = true
             agentContainer.isHidden = false
         }
     }
@@ -239,18 +250,23 @@ final class AIAssistantWindowController: NSWindowController,
     private func buildInterface() {
         guard let window else { return }
         let content = DynamicColorView(frame: NSRect(x: 0, y: 0, width: 980, height: 660))
-        content.dynamicBackgroundColor = .windowBackgroundColor
+        content.dynamicBackgroundColor = AIAssistantTheme.windowBackground
+        window.backgroundColor = AIAssistantTheme.windowBackground
         window.contentView = content
 
-        let headerHeight: CGFloat = 52
+        let headerHeight: CGFloat = 53
         tabSegment.onChange = { [weak self] index in
             guard let tab = AssistantTab(rawValue: index) else { return }
             self?.selectTab(tab)
         }
         content.addSubview(tabSegment)
 
+        let headerSeparator = AIAssistantSurface(background: AIAssistantTheme.line)
+        headerSeparator.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(headerSeparator)
+
         // 模型与状态统一放在顶栏右侧，宽度不足时优先保留模型名。
-        modelLabel.font = .systemFont(ofSize: Typography.caption, weight: .semibold)
+        modelLabel.font = .systemFont(ofSize: Typography.body, weight: .medium)
         modelLabel.textColor = ThemeManager.accent
         modelLabel.lineBreakMode = .byTruncatingTail
         modelLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -263,15 +279,16 @@ final class AIAssistantWindowController: NSWindowController,
         modelChipIcon.translatesAutoresizingMaskIntoConstraints = false
         let topModelChip = DynamicColorView()
         topModelChip.wantsLayer = true
-        topModelChip.layer?.cornerRadius = 12
-        topModelChip.dynamicBackgroundColor = ThemeManager.accent.withDynamicAlphaComponent(0.10)
+        topModelChip.layer?.cornerRadius = 7
+        topModelChip.layer?.cornerCurve = .continuous
+        topModelChip.dynamicBackgroundColor = AIAssistantTheme.accentSoft(for: topModelChip.effectiveAppearance)
         topModelChip.translatesAutoresizingMaskIntoConstraints = false
         topModelChip.addSubview(modelChipIcon)
         topModelChip.addSubview(modelLabel)
         content.addSubview(topModelChip)
 
-        statusLabel.font = .systemFont(ofSize: Typography.caption)
-        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.font = .systemFont(ofSize: Typography.body)
+        statusLabel.textColor = AIAssistantTheme.text3(for: statusLabel.effectiveAppearance)
         statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(statusDot)
@@ -281,9 +298,14 @@ final class AIAssistantWindowController: NSWindowController,
         content.addSubview(chatPage)
         agentContainer.translatesAutoresizingMaskIntoConstraints = false
         agentContainer.isHidden = true
-        content.addSubview(agentContainer)
+        chatPage.addSubview(agentContainer)
 
         NSLayoutConstraint.activate([
+            headerSeparator.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            headerSeparator.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            headerSeparator.topAnchor.constraint(equalTo: content.topAnchor, constant: headerHeight),
+            headerSeparator.heightAnchor.constraint(equalToConstant: 1),
+
             tabSegment.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Spacing.l),
             tabSegment.centerYAnchor.constraint(equalTo: content.topAnchor, constant: headerHeight / 2),
 
@@ -294,7 +316,7 @@ final class AIAssistantWindowController: NSWindowController,
             topModelChip.trailingAnchor.constraint(equalTo: statusDot.leadingAnchor, constant: -12),
             topModelChip.centerYAnchor.constraint(equalTo: tabSegment.centerYAnchor),
             topModelChip.leadingAnchor.constraint(greaterThanOrEqualTo: tabSegment.trailingAnchor, constant: Spacing.m),
-            topModelChip.heightAnchor.constraint(equalToConstant: 25),
+            topModelChip.heightAnchor.constraint(equalToConstant: 23),
             modelChipIcon.leadingAnchor.constraint(equalTo: topModelChip.leadingAnchor, constant: 9),
             modelChipIcon.centerYAnchor.constraint(equalTo: topModelChip.centerYAnchor),
             modelChipIcon.widthAnchor.constraint(equalToConstant: 11),
@@ -303,17 +325,19 @@ final class AIAssistantWindowController: NSWindowController,
             modelLabel.trailingAnchor.constraint(equalTo: topModelChip.trailingAnchor, constant: -10),
             modelLabel.centerYAnchor.constraint(equalTo: topModelChip.centerYAnchor),
 
-            chatPage.topAnchor.constraint(equalTo: content.topAnchor, constant: headerHeight),
+            chatPage.topAnchor.constraint(equalTo: headerSeparator.bottomAnchor),
             chatPage.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             chatPage.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            chatPage.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            agentContainer.topAnchor.constraint(equalTo: content.topAnchor, constant: headerHeight),
-            agentContainer.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            agentContainer.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            agentContainer.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+            chatPage.bottomAnchor.constraint(equalTo: content.bottomAnchor)
         ])
 
         buildSidebar()
+        NSLayoutConstraint.activate([
+            agentContainer.topAnchor.constraint(equalTo: chatPage.topAnchor),
+            agentContainer.leadingAnchor.constraint(equalTo: sidebarSeparator.trailingAnchor),
+            agentContainer.trailingAnchor.constraint(equalTo: chatPage.trailingAnchor),
+            agentContainer.bottomAnchor.constraint(equalTo: chatPage.bottomAnchor)
+        ])
         buildChatColumn()
         buildEmptyState()
         buildAgentPage()

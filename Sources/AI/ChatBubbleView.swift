@@ -5,18 +5,22 @@ import AppKit
 final class ChatBubbleRowView: NSView {
 
     private let bubble = ChatGradientBubble()
-    private let textLabel = NSTextField(wrappingLabelWithString: "")
+    let textLabel = NSTextField(wrappingLabelWithString: "")
     private let timeLabel = NSTextField(labelWithString: "")
     private let bodyStack = NSStackView()
-    private let avatarView = SettingsGradientIcon(size: 30, cornerRadius: 9)
+    private lazy var avatarView = SettingsGradientIcon(
+        size: visualStyle == .assistant ? 26 : 22,
+        cornerRadius: visualStyle == .assistant ? 8 : 7)
 
     private let isUser: Bool
+    private let visualStyle: AIChatVisualStyle
     private var bubbleWidth: NSLayoutConstraint!
     private var bubbleMaxWidth: CGFloat = 360
     private let avatarBlockWidth: CGFloat = 40
 
-    init(message: AIMessage) {
+    init(message: AIMessage, visualStyle: AIChatVisualStyle = .overlay) {
         self.isUser = message.role == .user
+        self.visualStyle = visualStyle
         super.init(frame: .zero)
         buildInterface()
         update(text: message.content)
@@ -33,19 +37,69 @@ final class ChatBubbleRowView: NSView {
 
     /// 容器宽度变化时同步气泡最大宽度与文本换行宽度。
     func setContainerWidth(_ width: CGFloat) {
-        let reserve = isUser ? 32 : avatarBlockWidth + 16
-        bubbleMaxWidth = max(160, width * 0.78 - reserve)
+        if isUser {
+            let fraction: CGFloat = visualStyle == .assistant ? 0.75 : 0.82
+            bubbleMaxWidth = max(120, floor(width * fraction))
+        } else if visualStyle == .assistant {
+            bubbleMaxWidth = max(160, width - avatarBlockWidth - 10)
+        } else {
+            bubbleMaxWidth = max(140, floor(width * 0.86) - 30)
+        }
         bubbleWidth.constant = bubbleMaxWidth
-        let horizontalPadding: CGFloat = isUser ? 24 : 4
-        textLabel.preferredMaxLayoutWidth = bubbleMaxWidth - horizontalPadding
+        let horizontalPadding: CGFloat = isUser
+            ? (visualStyle == .assistant ? 26 : 22)
+            : 0
+        textLabel.preferredMaxLayoutWidth = max(80, bubbleMaxWidth - horizontalPadding)
         invalidateIntrinsicContentSize()
     }
 
+    static func paragraphStyle(fontSize: CGFloat, list: Bool = false) -> NSMutableParagraphStyle {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.minimumLineHeight = ceil(fontSize * 1.65)
+        paragraph.maximumLineHeight = ceil(fontSize * 1.65)
+        paragraph.paragraphSpacing = list ? 3 : 8
+        paragraph.paragraphSpacingBefore = 0
+        if list {
+            paragraph.firstLineHeadIndent = 12
+            paragraph.headIndent = 12
+        }
+        return paragraph
+    }
+
     /// 流式增量：直接替换文本，滚动位置由外层处理。
-    func update(text: String) {
-        textLabel.stringValue = text
-        textLabel.textColor = isUser ? .white : .labelColor
+    func update(text rawText: String) {
+        let fontSize: CGFloat = visualStyle == .assistant ? 12.5 : 11.5
+        // 连续空行只表达一次段落间距，避免额外空白段落叠加 8pt。
+        let text = rawText.replacingOccurrences(
+            of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        let paragraph = Self.paragraphStyle(fontSize: fontSize)
+        let foregroundColor: NSColor = isUser
+            ? (visualStyle == .assistant
+               ? AIAssistantTheme.onAccent(for: effectiveAppearance)
+               : .white)
+            : (visualStyle == .assistant ? AIAssistantTheme.text : .labelColor)
+        let formatted = NSMutableAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: fontSize),
+            .foregroundColor: foregroundColor,
+            .paragraphStyle: paragraph
+        ])
+        let nsText = text as NSString
+        var location = 0
+        while location < nsText.length {
+            let range = nsText.lineRange(for: NSRange(location: location, length: 0))
+            let line = nsText.substring(with: range)
+                .trimmingCharacters(in: .newlines)
+            if line.range(of: #"^\s*([-*•]|\d+[.)])\s"#, options: .regularExpression) != nil {
+                formatted.addAttribute(.paragraphStyle,
+                                        value: Self.paragraphStyle(fontSize: fontSize, list: true),
+                                        range: range)
+            }
+            location = NSMaxRange(range)
+        }
+        textLabel.attributedStringValue = formatted
         bubble.isUserBubble = isUser
+        bubble.visualStyle = visualStyle
     }
 
     private func buildInterface() {
@@ -55,17 +109,25 @@ final class ChatBubbleRowView: NSView {
         avatarView.isHidden = isUser
         addSubview(avatarView)
 
-        textLabel.font = .systemFont(ofSize: Typography.emphasized + 0.5)
+        let fontSize: CGFloat = visualStyle == .assistant ? 12.5 : 11.5
+        let paragraph = Self.paragraphStyle(fontSize: fontSize)
+        textLabel.attributedStringValue = NSAttributedString(string: textLabel.stringValue, attributes: [
+            .font: NSFont.systemFont(ofSize: fontSize),
+            .paragraphStyle: paragraph
+        ])
+        textLabel.font = .systemFont(ofSize: fontSize)
         textLabel.lineBreakMode = .byWordWrapping
         textLabel.maximumNumberOfLines = 0
         textLabel.translatesAutoresizingMaskIntoConstraints = false
         // 保证短消息贴合内容宽度，长消息在最大宽度处正常换行。
         textLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        textLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textLabel.setContentHuggingPriority(.required, for: .horizontal)
         bubble.addSubview(textLabel)
 
         timeLabel.font = .systemFont(ofSize: Typography.micro)
-        timeLabel.textColor = .tertiaryLabelColor
+        timeLabel.textColor = visualStyle == .assistant
+            ? AIAssistantTheme.text3(for: timeLabel.effectiveAppearance)
+            : .tertiaryLabelColor
         timeLabel.translatesAutoresizingMaskIntoConstraints = false
 
         bodyStack.orientation = .vertical
@@ -77,15 +139,15 @@ final class ChatBubbleRowView: NSView {
         addSubview(bodyStack)
 
         bubbleWidth = bubble.widthAnchor.constraint(lessThanOrEqualToConstant: bubbleMaxWidth)
-        let textInsets: CGFloat = isUser ? 12 : 2
-        let topInset: CGFloat = isUser ? 8 : 2
-        let bottomInset: CGFloat = isUser ? 8 : 2
+        let textInsets: CGFloat = isUser ? (visualStyle == .assistant ? 13 : 11) : 0
+        let topInset: CGFloat = isUser ? (visualStyle == .assistant ? 9 : 8) : 1
+        let bottomInset: CGFloat = isUser ? (visualStyle == .assistant ? 9 : 8) : 0
 
         let bodyLeading = bodyStack.leadingAnchor.constraint(
             equalTo: isUser ? leadingAnchor : avatarView.trailingAnchor,
-            constant: isUser ? 60 : 10)
+            constant: isUser ? 48 : 8)
         let bodyTrailing = bodyStack.trailingAnchor.constraint(
-            equalTo: trailingAnchor, constant: -Spacing.l)
+            equalTo: trailingAnchor)
         let textTrailing = textLabel.trailingAnchor.constraint(
             equalTo: bubble.trailingAnchor, constant: -textInsets)
         // 文档首次布局宽度为 0 时允许这些外部间距暂时让位，避免约束风暴。
@@ -94,7 +156,7 @@ final class ChatBubbleRowView: NSView {
         textTrailing.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
-            avatarView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
+            avatarView.leadingAnchor.constraint(equalTo: leadingAnchor),
             avatarView.topAnchor.constraint(equalTo: topAnchor, constant: 2),
 
             bodyStack.topAnchor.constraint(equalTo: topAnchor),
@@ -113,6 +175,7 @@ final class ChatBubbleRowView: NSView {
 
 /// 用户气泡使用 accent 渐变；AI 消息容器透明且不占额外内边距。
 private final class ChatGradientBubble: NSView {
+    var visualStyle: AIChatVisualStyle = .overlay
     var isUserBubble = false { didSet { updateColors() } }
     private let gradient = CAGradientLayer()
 
@@ -131,17 +194,17 @@ private final class ChatGradientBubble: NSView {
     override func layout() {
         super.layout()
         gradient.frame = bounds
-        layer?.cornerRadius = isUserBubble ? 14 : 0
+        layer?.cornerRadius = isUserBubble ? (visualStyle == .assistant ? 11 : 14) : 0
         if isUserBubble {
             layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
             // 右下角收窄为 4pt，形成不对称气泡。
             let mask = CAShapeLayer()
-            let path = NSBezierPath(roundedRect: bounds, xRadius: 14, yRadius: 14)
+            let path = NSBezierPath(roundedRect: bounds, xRadius: visualStyle == .assistant ? 11 : 14, yRadius: visualStyle == .assistant ? 11 : 14)
             mask.path = path.cgPath
             layer?.mask = nil
-            layer?.cornerRadius = 14
+            layer?.cornerRadius = visualStyle == .assistant ? 11 : 14
             layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
-            gradient.cornerRadius = 14
+            gradient.cornerRadius = visualStyle == .assistant ? 11 : 14
             gradient.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner]
         } else {
             gradient.colors = [NSColor.clear.cgColor, NSColor.clear.cgColor]
@@ -160,8 +223,12 @@ private final class ChatGradientBubble: NSView {
             return
         }
         let accent = ThemeManager.accent
-        gradient.colors = [accent.cgColor,
-                           accent.blended(withFraction: 0.24, of: .systemBlue)?.cgColor ?? accent.cgColor]
+        if visualStyle == .assistant {
+            gradient.colors = [accent.cgColor, accent.cgColor]
+        } else {
+            gradient.colors = [accent.cgColor,
+                               accent.blended(withFraction: 0.24, of: .systemBlue)?.cgColor ?? accent.cgColor]
+        }
     }
 }
 

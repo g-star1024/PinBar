@@ -7,8 +7,8 @@ import Foundation
 enum ScriptManager {
 
     static var folderURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PinBar/scripts", isDirectory: true)
+        let base = SpaceContext.dataDirectory
+            .appendingPathComponent("scripts", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }

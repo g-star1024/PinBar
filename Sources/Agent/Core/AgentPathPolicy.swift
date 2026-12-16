@@ -46,6 +46,10 @@ struct AgentPathPolicy {
         let standardized = candidate.standardizedFileURL
         let resolved = URL(fileURLWithPath: Self.fullyResolvedPath(standardized.path))
 
+        if Self.isSensitiveCredentialPath(resolved) {
+            throw AgentToolError.pathOutsideRoot(trimmed)
+        }
+
         if !Self.isContained(resolved, within: rootURL) {
             // 标准化路径本身就在 root 外 → 普通越界；
             // 标准化路径在 root 内但解析后逃逸 → symlink 逃逸。
@@ -96,6 +100,15 @@ struct AgentPathPolicy {
 
     static func isContained(_ url: URL, within root: URL) -> Bool {
         isContained(url.path, within: root.path)
+    }
+
+    /// 即使用户把 Agent 工作目录选到 Application Support，也不允许文件工具读取
+    /// PinBar 密码库。这里只保护本 App 的明密文 vault；不是通用沙箱。
+    static func isSensitiveCredentialPath(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
+        let vaultRoot = home + "/Library/Application Support/PinBar/Passwords"
+        return isContained(path, within: vaultRoot)
     }
 
     // MARK: - 读取限制

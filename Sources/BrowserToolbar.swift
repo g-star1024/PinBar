@@ -283,6 +283,7 @@ final class BottomToolbar: NSVisualEffectView {
         urlField.focusRingType = .none
         urlField.font = Typography.body()
         urlField.placeholderString = L("toolbar.url_placeholder")
+        PBTextFieldCellGeometry.install(on: urlField)
         urlField.textColor = .secondaryLabelColor
         urlField.lineBreakMode = .byTruncatingTail
         urlField.delegate = self
@@ -378,6 +379,7 @@ final class BottomToolbar: NSVisualEffectView {
     func setDetached(_ detached: Bool) {
         detachButton.setIcon(detached ? .reattach : .detach)
         detachButton.toolTip = L(detached ? "toolbar.reattach.tip" : "toolbar.detach.tip")
+        detachButton.setAccessibilityLabel(detachButton.toolTip ?? "")
         detachButton.isEnabled = true
     }
 
@@ -498,6 +500,13 @@ final class IconButton: NSControl {
 
     var onTap: (() -> Void)?
 
+    override var acceptsFirstResponder: Bool { isEnabled }
+    override var canBecomeKeyView: Bool { isEnabled }
+    override var focusRingType: NSFocusRingType {
+        get { .exterior }
+        set { super.focusRingType = newValue }
+    }
+
     override var isEnabled: Bool {
         didSet { updateStyle() }
     }
@@ -533,6 +542,7 @@ final class IconButton: NSControl {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(L(tip))
+        setAccessibilityIdentifier("pinbar.toolbar.\(tip)")
     }
 
     required init?(coder: NSCoder) {
@@ -584,22 +594,41 @@ final class IconButton: NSControl {
 
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
-        // press 反馈：0.92 缩放回弹（Motion.fast）
-        animateLayer(duration: Motion.fast) { [weak self] in
-            self?.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.92, y: 0.92))
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fast) {
-            self.animateLayer(duration: Motion.fast) {
-                self.layer?.setAffineTransform(.identity)
-            }
-        }
+        performPressFeedback()
         onTap?()
         super.mouseDown(with: event)
     }
 
+    override func keyDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        if event.keyCode == 49 || event.keyCode == 36 || event.keyCode == 76 {
+            performPressFeedback()
+            onTap?()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    private func performPressFeedback() {
+        guard !Motion.reduceMotion else {
+            layer?.setAffineTransform(.identity)
+            return
+        }
+        // press 反馈：0.92 缩放回弹（Motion.fast）
+        animateLayer(duration: Motion.fast) { [weak self] in
+            self?.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.92, y: 0.92))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fast) { [weak self] in
+            self?.animateLayer(duration: Motion.fast) {
+                self?.layer?.setAffineTransform(.identity)
+            }
+        }
+    }
+
     private func animateLayer(duration: TimeInterval, _ change: @escaping () -> Void) {
         CATransaction.begin()
-        CATransaction.setAnimationDuration(duration)
+        CATransaction.setDisableActions(Motion.reduceMotion)
+        CATransaction.setAnimationDuration(Motion.reduceMotion ? 0 : duration)
         change()
         CATransaction.commit()
     }

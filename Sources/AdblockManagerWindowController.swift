@@ -440,6 +440,7 @@ final class AdblockManagerWindowController: NSWindowController {
         let field = NSTextField()
         field.font = Typography.body()
         field.placeholderString = placeholder
+        PBTextFieldCellGeometry.install(on: field)
         field.setAccessibilityLabel(accessibilityLabel)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

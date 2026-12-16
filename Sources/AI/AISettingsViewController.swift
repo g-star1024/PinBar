@@ -9,9 +9,10 @@ final class AISettingsViewController: NSViewController,
 
     private let configStore: AIConfigStore
     private let keychain: KeychainStoring
-    private let client: AIClient
+    private let client: AISettingsTesting
 
     private var profiles: [AIProviderProfile] = []
+    private var visibleProfiles: [AIProviderProfile] = []
     private var editingID: UUID?
     private var draftID = UUID()
     private var isCreating = false
@@ -20,16 +21,32 @@ final class AISettingsViewController: NSViewController,
     private var connectionToken: UUID?
     private var baseline: FormSnapshot?
 
-    private let pageHeader = SettingsPageHeader(icon: "cpu", title: "", subtitle: "")
-    /// provider 列表卡片（列表滚动区嵌入其中）
-    private let listCard = SettingsCard(insets: NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6))
-    private var listHeightConstraint: NSLayoutConstraint?
-    /// 表单卡片（表单/空态/悬浮开关/安全说明都装在这里）
-    private let formCard = SettingsCard()
+    let headerActions = NSStackView()
+    private lazy var documentationButton = NSButton(
+        title: aiSettingsText("settings.documentation", zh: "使用文档", en: "Documentation"),
+        target: self,
+        action: #selector(openDocumentation)
+    )
+    private let workspaceView = DynamicColorView()
+    private let masterView = DynamicColorView()
+    private let detailView = DynamicColorView()
+    private let masterToolsView = NSView()
+    private let searchField = PBPreviewSearchField()
+    private let listEmptyLabel = NSTextField(wrappingLabelWithString: "")
     private let providersScrollView = NSScrollView()
     private let tableView = NSTableView()
     private let addButton = NSButton(title: "", target: nil, action: nil)
     private let deleteButton = NSButton(title: "", target: nil, action: nil)
+
+    private let detailHeaderView = NSView()
+    private let detailIconView = SettingsGradientIcon(size: 35, cornerRadius: 9)
+    private let detailTitleLabel = NSTextField(labelWithString: "")
+    private let detailMetaLabel = NSTextField(labelWithString: "")
+    private let headerStatusDot = NSView()
+    private let headerStatusLabel = NSTextField(labelWithString: "")
+    private let bodyView = NSView()
+    private let footerView = DynamicColorView()
+    private let formScroll = NSScrollView()
 
     private let formStack = NSStackView()
     private let formTitleLabel = NSTextField(labelWithString: "")
@@ -38,9 +55,11 @@ final class AISettingsViewController: NSViewController,
     private let baseURLField = NSTextField()
     private let modelField = NSTextField()
     private let apiKeyField = NSSecureTextField()
+    private let apiKeyHintLabel = NSTextField(labelWithString: "")
 
     private let connectionSpinner = NSProgressIndicator()
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let statusRow = NSStackView()
     private let testButton = NSButton(title: "", target: nil, action: nil)
     private let cancelButton = NSButton(title: "", target: nil, action: nil)
     private let saveButton = NSButton(title: "", target: nil, action: nil)
@@ -49,7 +68,8 @@ final class AISettingsViewController: NSViewController,
     private let emptyAddButton = NSButton(title: "", target: nil, action: nil)
     private let securityNoteLabel = NSTextField(wrappingLabelWithString: "")
     /// 访问窗右下角 AI 悬浮按钮开关
-    private let floatingButtonToggle = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let floatingButtonToggle = NSSwitch()
+    private let cliExperimentalToggle = NSSwitch()
 
     private enum StatusKind {
         case neutral
@@ -65,7 +85,7 @@ final class AISettingsViewController: NSViewController,
         var isDefault: Bool
     }
 
-    init(configStore: AIConfigStore, keychain: KeychainStoring, client: AIClient) {
+    init(configStore: AIConfigStore, keychain: KeychainStoring, client: AISettingsTesting) {
         self.configStore = configStore
         self.keychain = keychain
         self.client = client
@@ -95,94 +115,93 @@ final class AISettingsViewController: NSViewController,
     // MARK: - Interface
 
     private func buildInterface() {
-        pageHeader.setAndRender(icon: "cpu",
-                                title: LT("AI", "settings.title"),
-                                subtitle: LT("AI", "settings.subtitle"))
-        view.addSubview(pageHeader)
+        buildProviderList()
+        documentationButton.applySubtleStyle(font: .systemFont(ofSize: 11, weight: .semibold))
+        headerActions.addArrangedSubview(documentationButton)
+        headerActions.addArrangedSubview(deleteButton)
+        headerActions.addArrangedSubview(addButton)
+        headerActions.orientation = .horizontal
+        headerActions.spacing = Spacing.s
+        headerActions.translatesAutoresizingMaskIntoConstraints = false
 
-        // 单列布局：provider 列表卡片在顶部，表单卡片在下方，适配设置中心窄宿主。
-        buildProviderList()   // 滚动区已嵌入 listCard
-        view.addSubview(listCard)
+        workspaceView.translatesAutoresizingMaskIntoConstraints = false
+        PBWorkspaceChrome.apply(to: workspaceView)
+        view.addSubview(workspaceView)
 
-        let listButtons = NSStackView(views: [deleteButton, addButton])
-        listButtons.orientation = .horizontal
-        listButtons.spacing = Spacing.s
-        listButtons.translatesAutoresizingMaskIntoConstraints = false
-        pageHeader.addTrailingView(listButtons)
+        masterView.translatesAutoresizingMaskIntoConstraints = false
+        PBWorkspaceChrome.applyMaster(to: masterView)
+        detailView.translatesAutoresizingMaskIntoConstraints = false
+        PBWorkspaceChrome.applyDetail(to: detailView)
+        workspaceView.addSubview(masterView)
+        workspaceView.addSubview(detailView)
 
+        buildMasterTools()
+        buildDetailHeader()
         buildForm()
+        buildFooter()
+
+        formScroll.applyPreviewWorkspaceListChrome()
+        formScroll.drawsBackground = false
+
+        formScroll.translatesAutoresizingMaskIntoConstraints = false
+        bodyView.addSubview(formScroll)
+
+        let formDocument = FlippedPaneView()
+        formDocument.translatesAutoresizingMaskIntoConstraints = false
         formStack.translatesAutoresizingMaskIntoConstraints = false
-        formCard.addSubview(formStack)
+        formDocument.addSubview(formStack)
+        formScroll.documentView = formDocument
+
         emptyStateView.isHidden = true
-        formCard.addSubview(emptyStateView)
+        emptyStateView.translatesAutoresizingMaskIntoConstraints = false
+        bodyView.addSubview(emptyStateView)
 
-        // 修复：formCard 必须挂进视图树，否则跨卡约束激活会抛
-        // 「no common ancestor」异常（此前被 AppKit 吞掉，表现为 pane 内容不切换）。
-        view.addSubview(formCard)
-
-        floatingButtonToggle.title = LT("AI", "settings.float_button")
-        floatingButtonToggle.font = .systemFont(ofSize: Typography.emphasized)
+        floatingButtonToggle.controlSize = .small
         floatingButtonToggle.state = Preferences.aiFloatingButtonEnabled ? .on : .off
         floatingButtonToggle.target = self
         floatingButtonToggle.action = #selector(floatingButtonToggled(_:))
         floatingButtonToggle.translatesAutoresizingMaskIntoConstraints = false
-        formCard.addSubview(floatingButtonToggle)
 
-        securityNoteLabel.stringValue = LT("AI", "settings.security_note")
-        securityNoteLabel.font = Typography.caption()
-        securityNoteLabel.textColor = .secondaryLabelColor
-        securityNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        securityNoteLabel.translatesAutoresizingMaskIntoConstraints = false
-        formCard.addSubview(securityNoteLabel)
-
-        let margin: CGFloat = 20
-        let cardInset = formCard.insets
-        listHeightConstraint = listCard.heightAnchor.constraint(equalToConstant: 190)
-        listHeightConstraint?.isActive = true
         NSLayoutConstraint.activate([
-            pageHeader.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
-            pageHeader.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-            pageHeader.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            workspaceView.topAnchor.constraint(equalTo: view.topAnchor),
+            workspaceView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            workspaceView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            workspaceView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            listCard.topAnchor.constraint(equalTo: pageHeader.bottomAnchor, constant: Spacing.l),
-            listCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-            listCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            masterView.topAnchor.constraint(equalTo: workspaceView.topAnchor),
+            masterView.leadingAnchor.constraint(equalTo: workspaceView.leadingAnchor),
+            masterView.widthAnchor.constraint(equalToConstant: SettingsMetrics.masterWidth),
+            masterView.bottomAnchor.constraint(equalTo: workspaceView.bottomAnchor),
 
-            providersScrollView.topAnchor.constraint(equalTo: listCard.topAnchor, constant: 6),
-            providersScrollView.bottomAnchor.constraint(equalTo: listCard.bottomAnchor, constant: -6),
-            providersScrollView.leadingAnchor.constraint(equalTo: listCard.leadingAnchor, constant: 6),
-            providersScrollView.trailingAnchor.constraint(equalTo: listCard.trailingAnchor, constant: -6),
+            detailView.topAnchor.constraint(equalTo: workspaceView.topAnchor),
+            detailView.leadingAnchor.constraint(equalTo: masterView.trailingAnchor, constant: 1),
+            detailView.trailingAnchor.constraint(equalTo: workspaceView.trailingAnchor),
+            detailView.bottomAnchor.constraint(equalTo: workspaceView.bottomAnchor),
 
-            formCard.topAnchor.constraint(equalTo: listCard.bottomAnchor, constant: Spacing.m),
-            formCard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
-            formCard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
-            // 垂直链必须闭合到 pane 底部，否则 header/listCard/formCard 高度悬空，
-            // 求解器给出不可预测的布局（曾把 header 撑到 514pt 把卡片挤出窗外）。
-            formCard.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            formScroll.topAnchor.constraint(equalTo: bodyView.topAnchor),
+            formScroll.leadingAnchor.constraint(equalTo: bodyView.leadingAnchor),
+            formScroll.trailingAnchor.constraint(equalTo: bodyView.trailingAnchor),
+            formScroll.bottomAnchor.constraint(equalTo: bodyView.bottomAnchor),
 
-            formStack.topAnchor.constraint(equalTo: formCard.topAnchor, constant: cardInset.top),
-            formStack.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
-            formStack.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
+            formDocument.leadingAnchor.constraint(equalTo: formScroll.contentView.leadingAnchor),
+            formDocument.topAnchor.constraint(equalTo: formScroll.contentView.topAnchor),
+            formDocument.widthAnchor.constraint(equalTo: formScroll.widthAnchor),
 
-            emptyStateView.topAnchor.constraint(equalTo: formCard.topAnchor, constant: cardInset.top),
-            emptyStateView.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
-            emptyStateView.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
+            formStack.topAnchor.constraint(equalTo: formDocument.topAnchor, constant: 16),
+            formStack.leadingAnchor.constraint(equalTo: formDocument.leadingAnchor, constant: 18),
+            formStack.trailingAnchor.constraint(equalTo: formDocument.trailingAnchor, constant: -18),
+            formStack.bottomAnchor.constraint(equalTo: formDocument.bottomAnchor, constant: -16),
 
-            securityNoteLabel.bottomAnchor.constraint(equalTo: formCard.bottomAnchor, constant: -cardInset.bottom),
-            securityNoteLabel.leadingAnchor.constraint(equalTo: formCard.leadingAnchor, constant: cardInset.left),
-            securityNoteLabel.trailingAnchor.constraint(equalTo: formCard.trailingAnchor, constant: -cardInset.right),
-
-            // 等式锚定：若用 ≥ 下界，formStack 与底部行之间的间隙无上界，
-            // formCard 高度歧义会把整条垂直链拉出窗外。
-            floatingButtonToggle.topAnchor.constraint(equalTo: formStack.bottomAnchor,
-                                                      constant: Spacing.l),
-            floatingButtonToggle.bottomAnchor.constraint(equalTo: securityNoteLabel.topAnchor,
-                                                         constant: -Spacing.s),
-            floatingButtonToggle.leadingAnchor.constraint(equalTo: formCard.leadingAnchor,
-                                                          constant: cardInset.left),
-            floatingButtonToggle.trailingAnchor.constraint(equalTo: formCard.trailingAnchor,
-                                                            constant: -cardInset.right)
+            emptyStateView.centerXAnchor.constraint(equalTo: bodyView.centerXAnchor),
+            emptyStateView.centerYAnchor.constraint(equalTo: bodyView.centerYAnchor),
+            emptyStateView.leadingAnchor.constraint(greaterThanOrEqualTo: bodyView.leadingAnchor, constant: 24),
+            emptyStateView.trailingAnchor.constraint(lessThanOrEqualTo: bodyView.trailingAnchor, constant: -24)
         ])
+
+        let fillDocument = formDocument.heightAnchor.constraint(
+            greaterThanOrEqualTo: formScroll.contentView.heightAnchor)
+        fillDocument.priority = .defaultLow
+        fillDocument.isActive = true
 
         emptyStateView.setActionButton(emptyAddButton)
         emptyAddButton.title = LT("AI", "settings.add")
@@ -192,13 +211,211 @@ final class AISettingsViewController: NSViewController,
         emptyStateView.setAndRender(icon: "cpu",
                                     title: LT("AI", "settings.empty_title"),
                                     message: LT("AI", "settings.empty_message"))
-
-        // 表单卡至少占一段可视高度，避免空态被压扁
-        formCard.heightAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
     }
 
-    @objc private func floatingButtonToggled(_ sender: NSButton) {
+    private func buildMasterTools() {
+        masterToolsView.translatesAutoresizingMaskIntoConstraints = false
+        masterView.addSubview(masterToolsView)
+
+        searchField.placeholderString = aiSettingsText("settings.search_models", zh: "搜索模型", en: "Search models")
+        searchField.setAccessibilityLabel(searchField.placeholderString)
+        searchField.font = .systemFont(ofSize: 11)
+        searchField.controlSize = .small
+        searchField.sendsSearchStringImmediately = true
+        searchField.sendsWholeSearchString = false
+        searchField.target = self
+        searchField.action = #selector(searchChanged(_:))
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        masterToolsView.addSubview(searchField)
+
+        let separator = makeAISeparator()
+        masterToolsView.addSubview(separator)
+        NSLayoutConstraint.activate([
+            masterToolsView.topAnchor.constraint(equalTo: masterView.topAnchor),
+            masterToolsView.leadingAnchor.constraint(equalTo: masterView.leadingAnchor),
+            masterToolsView.trailingAnchor.constraint(equalTo: masterView.trailingAnchor),
+            masterToolsView.heightAnchor.constraint(equalToConstant: 51),
+            providersScrollView.topAnchor.constraint(equalTo: masterToolsView.bottomAnchor, constant: 7),
+
+            searchField.topAnchor.constraint(equalTo: masterToolsView.topAnchor, constant: 10),
+            searchField.leadingAnchor.constraint(equalTo: masterToolsView.leadingAnchor, constant: 10),
+            searchField.trailingAnchor.constraint(equalTo: masterToolsView.trailingAnchor, constant: -10),
+            searchField.heightAnchor.constraint(equalToConstant: 30),
+            separator.leadingAnchor.constraint(equalTo: masterToolsView.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: masterToolsView.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: masterToolsView.bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 1)
+        ])
+
+        listEmptyLabel.font = Typography.micro()
+        listEmptyLabel.textColor = .tertiaryLabelColor
+        listEmptyLabel.alignment = .center
+        listEmptyLabel.stringValue = LT("AI", "settings.empty_title")
+        listEmptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        listEmptyLabel.isHidden = true
+        masterView.addSubview(listEmptyLabel)
+        NSLayoutConstraint.activate([
+            listEmptyLabel.centerXAnchor.constraint(equalTo: masterView.centerXAnchor),
+            listEmptyLabel.centerYAnchor.constraint(equalTo: masterView.centerYAnchor),
+            listEmptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: masterView.leadingAnchor, constant: 18),
+            listEmptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: masterView.trailingAnchor, constant: -18)
+        ])
+    }
+
+    private func buildDetailHeader() {
+        detailHeaderView.translatesAutoresizingMaskIntoConstraints = false
+        detailView.addSubview(detailHeaderView)
+
+        detailTitleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
+        detailTitleLabel.lineBreakMode = .byTruncatingTail
+        detailTitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detailMetaLabel.font = .systemFont(ofSize: 10)
+        detailMetaLabel.textColor = .secondaryLabelColor
+        detailMetaLabel.lineBreakMode = .byTruncatingMiddle
+        detailMetaLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let titleStack = NSStackView(views: [detailTitleLabel, detailMetaLabel])
+        titleStack.orientation = .vertical
+        titleStack.alignment = .leading
+        titleStack.spacing = 4
+        titleStack.translatesAutoresizingMaskIntoConstraints = false
+        detailHeaderView.addSubview(detailIconView)
+        detailHeaderView.addSubview(titleStack)
+
+        headerStatusDot.wantsLayer = true
+        headerStatusDot.layer?.cornerRadius = 3
+        headerStatusDot.translatesAutoresizingMaskIntoConstraints = false
+        headerStatusDot.widthAnchor.constraint(equalToConstant: 6).isActive = true
+        headerStatusDot.heightAnchor.constraint(equalToConstant: 6).isActive = true
+        headerStatusLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        headerStatusLabel.lineBreakMode = .byTruncatingTail
+        headerStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let statusStack = NSStackView(views: [headerStatusDot, headerStatusLabel])
+        statusStack.orientation = .horizontal
+        statusStack.alignment = .centerY
+        statusStack.spacing = 5
+        statusStack.translatesAutoresizingMaskIntoConstraints = false
+        detailHeaderView.addSubview(statusStack)
+
+        let separator = makeAISeparator()
+        detailHeaderView.addSubview(separator)
+        NSLayoutConstraint.activate([
+            detailHeaderView.topAnchor.constraint(equalTo: detailView.topAnchor),
+            detailHeaderView.leadingAnchor.constraint(equalTo: detailView.leadingAnchor),
+            detailHeaderView.trailingAnchor.constraint(equalTo: detailView.trailingAnchor),
+            detailHeaderView.heightAnchor.constraint(equalToConstant: 66),
+
+            detailIconView.leadingAnchor.constraint(equalTo: detailHeaderView.leadingAnchor, constant: 18),
+            detailIconView.centerYAnchor.constraint(equalTo: detailHeaderView.centerYAnchor),
+            titleStack.leadingAnchor.constraint(equalTo: detailIconView.trailingAnchor, constant: 11),
+            titleStack.centerYAnchor.constraint(equalTo: detailHeaderView.centerYAnchor),
+            titleStack.trailingAnchor.constraint(lessThanOrEqualTo: statusStack.leadingAnchor, constant: -10),
+            statusStack.trailingAnchor.constraint(equalTo: detailHeaderView.trailingAnchor, constant: -18),
+            statusStack.centerYAnchor.constraint(equalTo: detailHeaderView.centerYAnchor),
+            statusStack.widthAnchor.constraint(lessThanOrEqualToConstant: 150),
+
+            separator.leadingAnchor.constraint(equalTo: detailHeaderView.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: detailHeaderView.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: detailHeaderView.bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 1)
+        ])
+
+        bodyView.translatesAutoresizingMaskIntoConstraints = false
+        detailView.addSubview(bodyView)
+        footerView.translatesAutoresizingMaskIntoConstraints = false
+        footerView.dynamicBackgroundColor = PBPreviewAppearance.surfaceSubtle
+        detailView.addSubview(footerView)
+        let footerSeparator = makeAISeparator()
+        footerView.addSubview(footerSeparator)
+        NSLayoutConstraint.activate([
+            bodyView.topAnchor.constraint(equalTo: detailHeaderView.bottomAnchor),
+            bodyView.leadingAnchor.constraint(equalTo: detailView.leadingAnchor),
+            bodyView.trailingAnchor.constraint(equalTo: detailView.trailingAnchor),
+
+            footerView.topAnchor.constraint(equalTo: bodyView.bottomAnchor),
+            footerView.leadingAnchor.constraint(equalTo: detailView.leadingAnchor),
+            footerView.trailingAnchor.constraint(equalTo: detailView.trailingAnchor),
+            footerView.bottomAnchor.constraint(equalTo: detailView.bottomAnchor),
+            footerView.heightAnchor.constraint(equalToConstant: 52),
+            footerSeparator.topAnchor.constraint(equalTo: footerView.topAnchor),
+            footerSeparator.leadingAnchor.constraint(equalTo: footerView.leadingAnchor),
+            footerSeparator.trailingAnchor.constraint(equalTo: footerView.trailingAnchor),
+            footerSeparator.heightAnchor.constraint(equalToConstant: 1)
+        ])
+    }
+
+    private func buildFooter() {
+        testButton.title = LT("AI", "settings.test")
+        testButton.target = self
+        testButton.action = #selector(testConnection(_:))
+        testButton.applySubtleStyle(font: .systemFont(ofSize: 11, weight: .semibold))
+
+        cancelButton.title = LT("AI", "settings.cancel")
+        cancelButton.target = self
+        cancelButton.action = #selector(cancelDraft(_:))
+        cancelButton.applySubtleStyle(font: .systemFont(ofSize: 11, weight: .semibold))
+
+        saveButton.title = aiSettingsText("settings.save_changes", zh: "保存更改", en: "Save")
+        saveButton.keyEquivalent = "\r"
+        saveButton.target = self
+        saveButton.action = #selector(saveProvider(_:))
+        saveButton.applyPrimaryStyle(font: .systemFont(ofSize: 11, weight: .semibold))
+        saveButton.setAccessibilityIdentifier("pinbar.ai.save")
+
+        statusRow.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        statusRow.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        statusLabel.setAccessibilityIdentifier("pinbar.ai.settings.connection_status")
+        connectionSpinner.setAccessibilityIdentifier("pinbar.ai.settings.testing")
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [testButton, statusRow, spacer, cancelButton, saveButton])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.distribution = .fill
+        row.spacing = 8
+        row.translatesAutoresizingMaskIntoConstraints = false
+        testButton.isHidden = true
+        cancelButton.isHidden = true
+        saveButton.isHidden = true
+        statusRow.isHidden = true
+        footerView.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: footerView.leadingAnchor, constant: 18),
+            row.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -18),
+            row.centerYAnchor.constraint(equalTo: footerView.centerYAnchor),
+            row.heightAnchor.constraint(equalToConstant: 30)
+        ])
+    }
+
+    @objc private func searchChanged(_ sender: NSSearchField) {
+        updateVisibleProfiles()
+        isUpdatingSelection = true
+        tableView.reloadData()
+        if let editingID, let row = visibleProfiles.firstIndex(where: { $0.id == editingID }) {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        } else {
+            tableView.deselectAll(nil)
+        }
+        isUpdatingSelection = false
+        updateVisibleRowSelection()
+        listEmptyLabel.isHidden = !visibleProfiles.isEmpty
+        listEmptyLabel.stringValue = profiles.isEmpty
+            ? aiSettingsText("settings.empty_title", zh: "尚未配置 AI 服务", en: "No AI providers configured")
+            : aiSettingsText("settings.search_no_results", zh: "没有匹配的模型", en: "No matching models")
+        tableView.isHidden = visibleProfiles.isEmpty
+    }
+
+    private func makeAISeparator() -> DynamicColorView {
+        PBWorkspaceChrome.makeSeparator()
+    }
+
+    @objc private func floatingButtonToggled(_ sender: NSSwitch) {
         Preferences.aiFloatingButtonEnabled = sender.state == .on
+    }
+
+    @objc private func cliExperimentalToggled(_ sender: NSSwitch) {
+        Preferences.set(sender.state == .on, for: .cliExperimentalToolsEnabled)
     }
 
     private func buildProviderList() {
@@ -206,8 +423,8 @@ final class AISettingsViewController: NSViewController,
         tableView.dataSource = self
         tableView.delegate = self
         tableView.headerView = nil
-        tableView.rowHeight = 58
-        tableView.intercellSpacing = NSSize(width: 0, height: 4)
+        tableView.rowHeight = 54
+        tableView.intercellSpacing = NSSize(width: 0, height: 3)
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = true
         tableView.style = .plain
@@ -224,28 +441,45 @@ final class AISettingsViewController: NSViewController,
         providersScrollView.drawsBackground = false
         providersScrollView.hasVerticalScroller = true
         providersScrollView.autohidesScrollers = true
+        providersScrollView.verticalScroller?.controlSize = .small
         providersScrollView.translatesAutoresizingMaskIntoConstraints = false
-        listCard.addSubview(providersScrollView)
+        masterView.addSubview(providersScrollView)
+        // masterToolsView 尚未创建；顶部约束在 buildMasterTools() 中激活。
+        NSLayoutConstraint.activate([
+            providersScrollView.leadingAnchor.constraint(equalTo: masterView.leadingAnchor, constant: 7),
+            providersScrollView.trailingAnchor.constraint(equalTo: masterView.trailingAnchor, constant: -7),
+            providersScrollView.bottomAnchor.constraint(equalTo: masterView.bottomAnchor, constant: -7)
+        ])
 
-        addButton.title = LT("AI", "settings.add")
+        addButton.title = aiSettingsText("settings.add_model", zh: "添加模型", en: "Add Model")
+        addButton.image = PBPreviewIcon.image("plus", size: 13)
+        addButton.imagePosition = .imageLeading
         addButton.target = self
         addButton.action = #selector(addProvider(_:))
-        addButton.applyPrimaryStyle()
+        addButton.applyPrimaryStyle(font: .systemFont(ofSize: 11, weight: .semibold))
 
         deleteButton.title = LT("AI", "settings.delete")
         deleteButton.target = self
         deleteButton.action = #selector(deleteProvider(_:))
-        deleteButton.applyDangerStyle()
+        deleteButton.applyDangerStyle(font: .systemFont(ofSize: 11, weight: .semibold))
         deleteButton.isEnabled = false
     }
 
     private func buildForm() {
         formStack.orientation = .vertical
         formStack.alignment = .leading
-        formStack.spacing = 10
+        formStack.spacing = 0
+        formStack.setAccessibilityIdentifier("pinbar.ai.settings.form_stack")
 
         formTitleLabel.stringValue = LT("AI", "settings.provider_details")
-        formTitleLabel.font = Typography.subhead(.bold)
+        formTitleLabel.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        formTitleLabel.textColor = .secondaryLabelColor
+
+        styleField(nameField)
+        styleField(baseURLField)
+        styleField(modelField)
+        styleField(apiKeyField)
+        styleField(kindPopup, height: 28)
 
         nameField.placeholderString = LT("AI", "settings.name_placeholder")
         nameField.delegate = self
@@ -268,86 +502,162 @@ final class AISettingsViewController: NSViewController,
         apiKeyField.delegate = self
         apiKeyField.setAccessibilityLabel(LT("AI", "settings.api_key"))
 
-        // 单列：标签在输入框上方，窄宿主下不挤压、不横向溢出。
-        let fieldsStack = NSStackView()
-        fieldsStack.orientation = .vertical
-        fieldsStack.alignment = .leading
-        fieldsStack.spacing = 10
-        fieldsStack.translatesAutoresizingMaskIntoConstraints = false
-        fieldsStack.addArrangedSubview(makeFieldBlock("settings.name", control: nameField))
-        fieldsStack.addArrangedSubview(makeFieldBlock("settings.kind", control: kindPopup))
-        fieldsStack.addArrangedSubview(makeFieldBlock("settings.base_url", control: baseURLField))
-        fieldsStack.addArrangedSubview(makeFieldBlock("settings.model", control: modelField))
-        fieldsStack.addArrangedSubview(makeFieldBlock("settings.api_key", control: apiKeyField))
-        for arranged in fieldsStack.arrangedSubviews {
-            arranged.leadingAnchor.constraint(equalTo: fieldsStack.leadingAnchor).isActive = true
-            arranged.trailingAnchor.constraint(equalTo: fieldsStack.trailingAnchor).isActive = true
-        }
+        let nameBlock = makeFieldBlock("settings.name", control: nameField)
+        let kindBlock = makeFieldBlock("settings.kind", control: kindPopup)
+        let topRow = NSStackView(views: [nameBlock, kindBlock])
+        topRow.orientation = .horizontal
+        topRow.alignment = .top
+        topRow.distribution = .fillEqually
+        topRow.spacing = 14
+        topRow.translatesAutoresizingMaskIntoConstraints = false
+
+        let urlBlock = makeFieldBlock("settings.base_url", control: baseURLField)
+        let modelBlock = makeFieldBlock("settings.model", control: modelField)
+        let keyBlock = makeFieldBlock("settings.api_key", control: apiKeyField)
+        apiKeyHintLabel.font = .systemFont(ofSize: 9.5)
+        apiKeyHintLabel.textColor = .tertiaryLabelColor
+        apiKeyHintLabel.lineBreakMode = .byWordWrapping
+        apiKeyHintLabel.maximumNumberOfLines = 0
+        apiKeyHintLabel.cell?.wraps = true
+        apiKeyHintLabel.preferredMaxLayoutWidth = 360
+        apiKeyHintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        apiKeyHintLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        securityNoteLabel.stringValue = LT("AI", "settings.security_note")
+        securityNoteLabel.font = .systemFont(ofSize: 10)
+        securityNoteLabel.textColor = .secondaryLabelColor
+        securityNoteLabel.maximumNumberOfLines = 0
+        securityNoteLabel.cell?.wraps = true
+        securityNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        securityNoteLabel.translatesAutoresizingMaskIntoConstraints = false
+        let shield = NSImageView()
+        shield.image = NSImage(systemSymbolName: "shield", accessibilityDescription: nil)
+        shield.contentTintColor = ThemeManager.accent
+        shield.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+        shield.translatesAutoresizingMaskIntoConstraints = false
+        shield.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        shield.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        let banner = DynamicColorView()
+        banner.dynamicBackgroundColor = ThemeManager.accent.withDynamicAlphaComponent(0.09)
+        banner.layer?.cornerRadius = 7
+        banner.layer?.cornerCurve = .continuous
+        banner.translatesAutoresizingMaskIntoConstraints = false
+        banner.addSubview(shield)
+        banner.addSubview(securityNoteLabel)
+        NSLayoutConstraint.activate([
+            shield.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 10),
+            shield.topAnchor.constraint(equalTo: banner.topAnchor, constant: 10),
+            securityNoteLabel.leadingAnchor.constraint(equalTo: shield.trailingAnchor, constant: 8),
+            securityNoteLabel.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -10),
+            securityNoteLabel.topAnchor.constraint(equalTo: banner.topAnchor, constant: 8),
+            securityNoteLabel.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -8)
+        ])
+
+        let accessTitle = makeSectionLabel(aiSettingsText("settings.access_window", zh: "访问窗", en: "Access window"))
+        let accessToggleTitle = makeFieldLabel(LT("AI", "settings.float_button"))
+        let accessToggleHint = NSTextField(wrappingLabelWithString: aiSettingsText(
+            "settings.float_button.hint",
+            zh: "在网页右下角显示 AI 入口；关闭后仍可从菜单打开助手。",
+            en: "Show the AI entry at the bottom-right of web pages. The assistant remains available from the menu when off."
+        ))
+        accessToggleHint.font = .systemFont(ofSize: 9.5)
+        accessToggleHint.textColor = .secondaryLabelColor
+        accessToggleHint.translatesAutoresizingMaskIntoConstraints = false
+        let accessText = NSStackView(views: [accessToggleTitle, accessToggleHint])
+        accessText.orientation = .vertical
+        accessText.alignment = .leading
+        accessText.spacing = 3
+        let accessControlRow = NSStackView(views: [accessText, floatingButtonToggle])
+        accessControlRow.orientation = .horizontal
+        accessControlRow.alignment = .centerY
+        accessControlRow.spacing = 12
+        accessControlRow.translatesAutoresizingMaskIntoConstraints = false
+        accessText.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        floatingButtonToggle.setContentHuggingPriority(.required, for: .horizontal)
+        floatingButtonToggle.setAccessibilityLabel(accessToggleTitle.stringValue)
+
+        let cliTitle = makeFieldLabel(LT("CLI", "settings.experimental_toggle"))
+        let cliCount = CLIAnythingCatalog.entries.filter {
+            CLIAnythingToolDescriptor(entry: $0).isEligibleForExperimentalAI
+        }.count
+        let cliHint = NSTextField(wrappingLabelWithString:
+            LT("CLI", "settings.experimental_hint") + "\n" +
+            LT("CLI", "settings.experimental.count", cliCount))
+        cliHint.font = .systemFont(ofSize: 9.5)
+        cliHint.textColor = .secondaryLabelColor
+        cliHint.translatesAutoresizingMaskIntoConstraints = false
+        let cliText = NSStackView(views: [cliTitle, cliHint])
+        cliText.orientation = .vertical
+        cliText.alignment = .leading
+        cliText.spacing = 3
+        let cliControlRow = NSStackView(views: [cliText, cliExperimentalToggle])
+        cliControlRow.orientation = .horizontal
+        cliControlRow.alignment = .centerY
+        cliControlRow.spacing = 12
+        cliControlRow.translatesAutoresizingMaskIntoConstraints = false
+        cliText.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        cliExperimentalToggle.setContentHuggingPriority(.required, for: .horizontal)
+        cliExperimentalToggle.state = Preferences.bool(.cliExperimentalToolsEnabled) ? .on : .off
+        cliExperimentalToggle.target = self
+        cliExperimentalToggle.action = #selector(cliExperimentalToggled(_:))
+        cliExperimentalToggle.setAccessibilityLabel(cliTitle.stringValue)
 
         connectionSpinner.style = .spinning
         connectionSpinner.controlSize = .small
         connectionSpinner.isDisplayedWhenStopped = false
         connectionSpinner.translatesAutoresizingMaskIntoConstraints = false
 
-        statusLabel.font = Typography.caption()
+        statusLabel.font = .systemFont(ofSize: 10)
         statusLabel.textColor = .secondaryLabelColor
+        statusLabel.maximumNumberOfLines = 1
+        statusLabel.cell?.wraps = false
+        statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let statusRow = NSStackView(views: [connectionSpinner, statusLabel])
+        statusRow.addArrangedSubview(connectionSpinner)
+        statusRow.addArrangedSubview(statusLabel)
         statusRow.orientation = .horizontal
         statusRow.alignment = .centerY
         statusRow.spacing = 6
         statusRow.translatesAutoresizingMaskIntoConstraints = false
 
-        testButton.title = LT("AI", "settings.test")
-        testButton.target = self
-        testButton.action = #selector(testConnection(_:))
-        testButton.applySubtleStyle()
-
-        cancelButton.title = LT("AI", "settings.cancel")
-        cancelButton.target = self
-        cancelButton.action = #selector(cancelDraft(_:))
-        cancelButton.isHidden = true
-        cancelButton.applySubtleStyle()
-
-        saveButton.title = LT("AI", "settings.save")
-        saveButton.keyEquivalent = "\r"
-        saveButton.target = self
-        saveButton.action = #selector(saveProvider(_:))
-        saveButton.applyPrimaryStyle()
-
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let buttonRow = NSStackView(views: [testButton, spacer, cancelButton, saveButton])
-        buttonRow.orientation = .horizontal
-        buttonRow.alignment = .centerY
-        buttonRow.distribution = .fill
-        buttonRow.spacing = 8
-        buttonRow.translatesAutoresizingMaskIntoConstraints = false
-
-        formStack.addArrangedSubview(formTitleLabel)
-        formStack.addArrangedSubview(fieldsStack)
-        formStack.addArrangedSubview(statusRow)
-        formStack.addArrangedSubview(buttonRow)
-        formStack.setCustomSpacing(14, after: formTitleLabel)
-        formStack.setCustomSpacing(12, after: fieldsStack)
-
-        for row in [fieldsStack, statusRow, buttonRow] {
+        let rows: [NSView] = [banner, formTitleLabel, topRow, urlBlock, modelBlock,
+                              keyBlock, apiKeyHintLabel, accessTitle, accessControlRow,
+                              cliControlRow]
+        for row in rows {
+            row.translatesAutoresizingMaskIntoConstraints = false
+            formStack.addArrangedSubview(row)
             row.leadingAnchor.constraint(equalTo: formStack.leadingAnchor).isActive = true
             row.trailingAnchor.constraint(equalTo: formStack.trailingAnchor).isActive = true
         }
-        statusRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
-        buttonRow.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        formStack.setCustomSpacing(15, after: banner)
+        formStack.setCustomSpacing(8, after: formTitleLabel)
+        formStack.setCustomSpacing(13, after: topRow)
+        formStack.setCustomSpacing(13, after: urlBlock)
+        formStack.setCustomSpacing(13, after: modelBlock)
+        formStack.setCustomSpacing(5, after: keyBlock)
+        formStack.setCustomSpacing(16, after: apiKeyHintLabel)
+        formStack.setCustomSpacing(7, after: accessTitle)
+        formStack.setCustomSpacing(10, after: accessControlRow)
     }
 
-    /// 标签在上、控件在下的单列字段块，控件占满整行。
+    private func styleField(_ field: NSView, height: CGFloat = 30) {
+        if let control = field as? NSControl {
+            control.font = .systemFont(ofSize: 11)
+            control.controlSize = .small
+        }
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.heightAnchor.constraint(equalToConstant: height).isActive = true
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        PBWorkspaceChrome.applyFormControl(field)
+    }
+
     private func makeFieldBlock(_ labelKey: String, control: NSView) -> NSStackView {
         let block = NSStackView()
         block.orientation = .vertical
         block.alignment = .leading
-        block.spacing = 4
+        block.spacing = 5
         block.translatesAutoresizingMaskIntoConstraints = false
         block.addArrangedSubview(makeFieldLabel(labelKey))
         block.addArrangedSubview(control)
@@ -357,9 +667,15 @@ final class AISettingsViewController: NSViewController,
     }
 
     private func makeFieldLabel(_ key: String) -> NSTextField {
-        let label = NSTextField(labelWithString: LT("AI", key))
-        label.font = .systemFont(ofSize: Typography.body, weight: .medium)
+        makeSectionLabel(LT("AI", key))
+    }
+
+    private func makeSectionLabel(_ text: String) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 10.5, weight: .semibold)
         label.textColor = .secondaryLabelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.setContentHuggingPriority(.required, for: .vertical)
         return label
     }
 
@@ -378,24 +694,48 @@ final class AISettingsViewController: NSViewController,
     }
 
     private func refreshList(selecting targetID: UUID?) {
-        isUpdatingSelection = true
-        tableView.reloadData()
-        updateListCardHeight()
-
-        let target = targetID.flatMap { id in profiles.first(where: { $0.id == id }) }
+        let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        updateVisibleProfiles()
+        var target = targetID.flatMap { id in profiles.first(where: { $0.id == id }) }
             ?? profiles.first(where: \.isDefault)
             ?? profiles.first
-        if let target, let row = profiles.firstIndex(where: { $0.id == target.id }) {
+        if let selected = target, !visibleProfiles.contains(where: { $0.id == selected.id }), !query.isEmpty {
+            searchField.stringValue = ""
+            updateVisibleProfiles()
+        }
+
+        isUpdatingSelection = true
+        tableView.reloadData()
+        if let selected = target,
+           let row = visibleProfiles.firstIndex(where: { $0.id == selected.id }) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         } else {
             tableView.deselectAll(nil)
+            target = nil
         }
         isUpdatingSelection = false
+        updateVisibleRowSelection()
+        listEmptyLabel.isHidden = !profiles.isEmpty
+        tableView.isHidden = visibleProfiles.isEmpty
 
-        if let target {
-            showProfile(target)
+        if let selected = target {
+            showProfile(selected)
         } else {
             showEmptyState()
+        }
+    }
+
+    private func updateVisibleProfiles() {
+        let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            visibleProfiles = profiles
+            return
+        }
+        visibleProfiles = profiles.filter { profile in
+            profile.name.localizedCaseInsensitiveContains(query)
+            || profile.model.localizedCaseInsensitiveContains(query)
+            || profile.baseURL.localizedCaseInsensitiveContains(query)
+            || profile.kind.displayName.localizedCaseInsensitiveContains(query)
         }
     }
 
@@ -403,10 +743,15 @@ final class AISettingsViewController: NSViewController,
         editingID = profile.id
         isCreating = false
         emptyStateView.isHidden = true
+        formScroll.isHidden = false
         formStack.isHidden = false
         deleteButton.isEnabled = true
-        cancelButton.isHidden = true
-
+        cancelButton.isHidden = false
+        testButton.isHidden = false
+        saveButton.isHidden = false
+        updateDetailHeader(name: profile.name.isEmpty ? profile.model : profile.name,
+                           meta: profile.kind.displayName,
+                           isDefault: profile.isDefault)
         populateForm(with: profile, isNew: false)
     }
 
@@ -423,14 +768,24 @@ final class AISettingsViewController: NSViewController,
         )
         editingID = nil
         isCreating = true
+        searchField.stringValue = ""
+        updateVisibleProfiles()
         isUpdatingSelection = true
+        tableView.reloadData()
         tableView.deselectAll(nil)
         isUpdatingSelection = false
+        updateVisibleRowSelection()
 
         emptyStateView.isHidden = true
+        formScroll.isHidden = false
         formStack.isHidden = false
         deleteButton.isEnabled = false
         cancelButton.isHidden = false
+        testButton.isHidden = false
+        saveButton.isHidden = false
+        updateDetailHeader(name: LT("AI", "settings.add"),
+                           meta: kind.displayName,
+                           isDefault: profiles.isEmpty)
         populateForm(with: profile, isNew: true)
         view.window?.makeFirstResponder(nameField)
     }
@@ -440,10 +795,42 @@ final class AISettingsViewController: NSViewController,
         isCreating = false
         baseline = nil
         formStack.isHidden = true
+        formScroll.isHidden = true
         emptyStateView.isHidden = false
         deleteButton.isEnabled = false
         cancelButton.isHidden = true
+        testButton.isHidden = true
+        saveButton.isHidden = true
+        statusRow.isHidden = true
+        updateDetailHeader(name: LT("AI", "settings.empty_title"), meta: "", isDefault: false)
         resetConnectionUI(clearStatus: true)
+    }
+
+    private func updateDetailHeader(name: String, meta: String, isDefault: Bool) {
+        detailTitleLabel.stringValue = name
+        detailMetaLabel.stringValue = meta
+        detailIconView.configure(title: name, key: editingID?.uuidString ?? draftID.uuidString,
+                                 symbol: "sparkles")
+        if isDefault {
+            updateHeaderStatus(LT("AI", "settings.default_badge"), kind: .neutral)
+            headerStatusDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        } else {
+            updateHeaderStatus(aiSettingsText("settings.not_tested", zh: "未测试", en: "Not tested"), kind: .neutral)
+        }
+    }
+
+    private func updateHeaderStatus(_ text: String, kind: StatusKind) {
+        headerStatusLabel.stringValue = text
+        headerStatusLabel.isHidden = text.isEmpty
+        headerStatusDot.isHidden = text.isEmpty
+        let color: NSColor
+        switch kind {
+        case .neutral: color = .tertiaryLabelColor
+        case .success: color = .systemGreen
+        case .error: color = .systemRed
+        }
+        headerStatusLabel.textColor = color
+        headerStatusDot.layer?.backgroundColor = color.cgColor
     }
 
     private func populateForm(with profile: AIProviderProfile, isNew: Bool) {
@@ -453,10 +840,12 @@ final class AISettingsViewController: NSViewController,
         baseURLField.stringValue = profile.baseURL
         modelField.stringValue = profile.model
         apiKeyField.stringValue = ""
-        apiKeyField.placeholderString = LT(
+        let keyPlaceholder = LT(
             "AI",
             isNew ? "settings.api_key_placeholder_new" : "settings.api_key_placeholder_existing"
         )
+        apiKeyField.placeholderString = isNew ? keyPlaceholder : "••••••••••••"
+        apiKeyHintLabel.stringValue = keyPlaceholder
         isPopulatingForm = false
 
         baseline = FormSnapshot(
@@ -472,7 +861,7 @@ final class AISettingsViewController: NSViewController,
     private func restoreTableSelection() {
         isUpdatingSelection = true
         if let editingID,
-           let row = profiles.firstIndex(where: { $0.id == editingID }) {
+           let row = visibleProfiles.firstIndex(where: { $0.id == editingID }) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         } else {
             tableView.deselectAll(nil)
@@ -481,6 +870,12 @@ final class AISettingsViewController: NSViewController,
     }
 
     // MARK: - Actions
+
+    @objc private func openDocumentation() {
+        if let url = URL(string: "https://github.com/g-star1024/PinBar/blob/main/README.md") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     @objc private func addProvider(_ sender: Any?) {
         confirmDiscardIfNeeded { [weak self] in
@@ -524,7 +919,18 @@ final class AISettingsViewController: NSViewController,
         } else {
             connectionSpinner.stopAnimation(nil)
             testButton.isEnabled = true
-            setStatus("", kind: .neutral)
+            setStatus(isFormDirty
+                      ? LT("AI", "settings.unsaved_changes")
+                      : LT("AI", "settings.all_changes_saved"),
+                      kind: .neutral)
+            let original = editingID.flatMap { id in profiles.first(where: { $0.id == id }) }
+            updateHeaderStatus(original?.isDefault == true
+                               ? LT("AI", "settings.default_badge")
+                               : aiSettingsText("settings.not_tested", zh: "未测试", en: "Not tested"),
+                               kind: .neutral)
+            if original?.isDefault == true {
+                headerStatusDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+            }
         }
     }
 
@@ -577,6 +983,7 @@ final class AISettingsViewController: NSViewController,
         testButton.isEnabled = false
         connectionSpinner.startAnimation(nil)
         setStatus(LT("AI", "settings.testing"), kind: .neutral)
+        updateHeaderStatus(aiSettingsText("settings.testing_short", zh: "正在测试", en: "Testing"), kind: .neutral)
 
         client.testConnection(profile: profile, apiKey: apiKey) { [weak self] result in
             guard let self, self.connectionToken == token else { return }
@@ -586,8 +993,10 @@ final class AISettingsViewController: NSViewController,
             switch result {
             case .success:
                 self.setStatus(LT("AI", "settings.test_success"), kind: .success)
+                self.updateHeaderStatus(aiSettingsText("settings.connected", zh: "连接正常", en: "Connected"), kind: .success)
             case .failure(let error):
                 self.setStatus(error.localizedDescription, kind: .error)
+                self.updateHeaderStatus(aiSettingsText("settings.connection_failed", zh: "连接失败", en: "Connection failed"), kind: .error)
             }
         }
     }
@@ -634,7 +1043,7 @@ final class AISettingsViewController: NSViewController,
         updateVisibleRowSelection()
         guard !isUpdatingSelection else { return }
         let row = tableView.selectedRow
-        guard row >= 0, profiles.indices.contains(row) else {
+        guard row >= 0, visibleProfiles.indices.contains(row) else {
             restoreTableSelection()
             return
         }
@@ -642,8 +1051,8 @@ final class AISettingsViewController: NSViewController,
         confirmDiscardIfNeeded { [weak self] in
             guard let self else { return }
             let selectedRow = self.tableView.selectedRow
-            guard self.profiles.indices.contains(selectedRow) else { return }
-            self.showProfile(self.profiles[selectedRow])
+            guard self.visibleProfiles.indices.contains(selectedRow) else { return }
+            self.showProfile(self.visibleProfiles[selectedRow])
         }
     }
 
@@ -739,12 +1148,17 @@ final class AISettingsViewController: NSViewController,
         connectionSpinner.stopAnimation(nil)
         testButton.isEnabled = true
         if clearStatus {
-            setStatus("", kind: .neutral)
+            setStatus(isFormDirty
+                      ? LT("AI", "settings.unsaved_changes")
+                      : LT("AI", "settings.all_changes_saved"),
+                      kind: .neutral)
         }
     }
 
     private func setStatus(_ text: String, kind: StatusKind) {
         statusLabel.stringValue = text
+        statusLabel.toolTip = text
+        statusRow.isHidden = text.isEmpty || formStack.isHidden
         switch kind {
         case .neutral:
             statusLabel.textColor = .secondaryLabelColor
@@ -775,12 +1189,8 @@ final class AISettingsViewController: NSViewController,
         }
     }
 
-    private func updateListCardHeight() {
-        listHeightConstraint?.constant = min(190, max(76, CGFloat(profiles.count) * 62 + 12))
-    }
-
     private func updateVisibleRowSelection() {
-        for row in 0..<profiles.count {
+        for row in 0..<visibleProfiles.count {
             guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false)
                 as? ProviderTableCellView else { continue }
             cell.setRowSelected(row == tableView.selectedRow)
@@ -790,11 +1200,11 @@ final class AISettingsViewController: NSViewController,
     // MARK: - Table data source
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        profiles.count
+        visibleProfiles.count
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard profiles.indices.contains(row) else { return nil }
+        guard visibleProfiles.indices.contains(row) else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("AIProviderCell")
         let cell: ProviderTableCellView
         if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? ProviderTableCellView {
@@ -803,10 +1213,12 @@ final class AISettingsViewController: NSViewController,
             cell = ProviderTableCellView(frame: .zero)
             cell.identifier = identifier
         }
-        let profile = profiles[row]
+        let profile = visibleProfiles[row]
         cell.configure(profile: profile,
                        row: row,
-                       subtitle: profile.baseURL,
+                       subtitle: [profile.model,
+                                  profile.isDefault ? LT("AI", "settings.default_badge") : nil]
+                           .compactMap { $0 }.joined(separator: " · "),
                        selected: tableView.selectedRow == row,
                        target: self,
                        starAction: #selector(defaultStarClicked(_:)))
@@ -815,8 +1227,8 @@ final class AISettingsViewController: NSViewController,
 
     @objc private func defaultStarClicked(_ sender: NSButton) {
         let row = sender.tag
-        guard profiles.indices.contains(row), !profiles[row].isDefault else { return }
-        let id = profiles[row].id
+        guard visibleProfiles.indices.contains(row), !visibleProfiles[row].isDefault else { return }
+        let id = visibleProfiles[row].id
         // 切换默认值不应丢弃正在编辑的其他字段：有未保存修改时先确认。
         confirmDiscardIfNeeded { [weak self] in
             guard let self else { return }
@@ -834,7 +1246,7 @@ final class AISettingsViewController: NSViewController,
 
 private final class ProviderTableCellView: NSTableCellView {
     private let rowBackground = SettingsRowBackground()
-    private let iconView = SettingsGradientIcon(size: 34)
+    private let iconView = SettingsGradientIcon(size: 30)
     private let nameLabel = NSTextField(labelWithString: "")
     private let kindBadge = SettingsBadge(text: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
@@ -857,7 +1269,8 @@ private final class ProviderTableCellView: NSTableCellView {
         starButton.toolTip = LT("AI", "settings.set_default")
         starButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let titleRow = NSStackView(views: [nameLabel, kindBadge])
+        kindBadge.isHidden = true
+        let titleRow = NSStackView(views: [nameLabel])
         titleRow.orientation = .horizontal
         titleRow.alignment = .centerY
         titleRow.spacing = 7
@@ -936,4 +1349,13 @@ private final class ProviderTableCellView: NSTableCellView {
     func setRowSelected(_ selected: Bool) {
         rowBackground.isRowSelected = selected
     }
+}
+
+
+/// 本次只允许修改控制器文件；新增的视觉文案在 strings 尚未同步时提供双语兜底。
+private func aiSettingsText(_ key: String, zh: String, en: String) -> String {
+    let value = LT("AI", key)
+    guard value == key else { return value }
+    let language = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
+    return language.hasPrefix("zh") ? zh : en
 }

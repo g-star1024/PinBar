@@ -41,6 +41,19 @@ extension AIAssistantWindowController {
                     })
             }
         }
+
+        if Preferences.bool(.cliExperimentalToolsEnabled) {
+            try registerCLITools(on: registry)
+        }
+    }
+
+    func registerCLITools(on registry: AgentToolRegistry) throws {
+        for entry in CLIAnythingCatalog.entries
+        where CLIAnythingToolDescriptor(entry: entry).isEligibleForExperimentalAI {
+            if let tool = CLIAnythingTool(entry: entry) {
+                try registry.registerExternal(tool)
+            }
+        }
     }
 
     /// 外部工具（MCP / Skills）的轻量适配器：把阻塞执行闭包放到后台队列，
@@ -179,16 +192,32 @@ extension AIAssistantWindowController {
             && !agentInputTextView.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    static func compactWorkingDirectory(_ url: URL, maxComponents: Int = 2) -> String {
+        let path = url.standardizedFileURL.path
+        let home = NSHomeDirectory()
+        let relative = path == home ? "~" : path.hasPrefix(home + "/")
+            ? "~/" + path.dropFirst(home.count + 1)
+            : path
+        let components = relative.split(separator: "/", omittingEmptySubsequences: true)
+        guard components.count > maxComponents else { return relative }
+        return "…/" + components.suffix(maxComponents).joined(separator: "/")
+    }
+
     func updateAgentControls() {
         let running = agentRun != nil
         agentSendButton.isEnabled = !running && canSendAgentTask()
         agentStopButton.isHidden = !running
         agentStopButton.isEnabled = running
-        agentSendButton.alphaValue = agentSendButton.isEnabled ? 1 : 0.45
+        agentSendButton.alphaValue = 1
         agentInputTextView.isEditable = !running
         agentChooseDirButton.isEnabled = !running
         agentInputPlaceholderLabel.isHidden = running || !agentInputTextView.string.isEmpty
-        agentWorkdirPathLabel.stringValue = agentWorkingDirectory?.path
-            ?? LT("Assistant", "assistant.agent.workdir.none")
+        if let directory = agentWorkingDirectory {
+            agentWorkdirPathLabel.stringValue = Self.compactWorkingDirectory(directory)
+            agentWorkdirPathLabel.toolTip = directory.path
+        } else {
+            agentWorkdirPathLabel.stringValue = LT("Assistant", "assistant.agent.workdir.none")
+            agentWorkdirPathLabel.toolTip = nil
+        }
     }
 }

@@ -1,0 +1,10 @@
+"approval.no_sandbox" = "该 CLI 不是沙箱：即使工作目录受限，它仍可能读取你有权访问的文件、访问网络或控制外部 App。";
+"approval.experimental_supply_chain" = "实验性上游工具：依赖与完整许可证/SBOM 审查尚未全部闭环，只应在你信任本次命令和来源时批准。";
+"error.unavailable" = "该 CLI 尚未通过固定来源、许可证和启动检查，或已被禁用。";
+"error.invalid_arguments" = "arguments 必须是最多 128 个非空字节受限的字符串；working_directory 必须是工作区内的相对目录。";
+"error.python_missing" = "未找到可用的 Python 3 运行时。请安装 Python 3，或通过 PINBAR_CLI_PYTHON 指定解释器。";
+"error.entry_missing" = "App 内 CLI 入口或 Python module:callable 无效。";
+"error.resource_path" = "App 内 CLI 源码路径缺失或越界。";
+"settings.experimental_toggle" = "向 AI 开放实验性 CLI-Anything 工具";
+"settings.experimental_hint" = "默认关闭。开启后仅注册已暂存且通过开发环境 --help 探针的条目；依赖、宿主 App 和完整 SBOM 仍可能未就绪。每次执行都需确认，不构成沙箱或正式发布许可。";
+"settings.experimental.count" = "当前可注册 %d 个帮助探针通过的实验入口；107 是审计条目数，不是 107 个可运行工具。";

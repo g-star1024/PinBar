@@ -29,8 +29,8 @@ enum ThemeManager {
 
     static let themes: [PinBarTheme] = [
         PinBarTheme(id: "indigo",   nameKey: "theme.indigo",
-                    light: NSColor(srgbRed: 0.36, green: 0.32, blue: 0.88, alpha: 1),
-                    dark:  NSColor(srgbRed: 0.56, green: 0.50, blue: 1.00, alpha: 1)),
+                    light: NSColor(srgbRed: 0x5b / 255, green: 0x5b / 255, blue: 0xd6 / 255, alpha: 1),
+                    dark:  NSColor(srgbRed: 0x8b / 255, green: 0x8b / 255, blue: 0xf0 / 255, alpha: 1)),
         PinBarTheme(id: "blue",     nameKey: "theme.blue",
                     light: NSColor(srgbRed: 0.18, green: 0.49, blue: 0.96, alpha: 1),
                     dark:  NSColor(srgbRed: 0.40, green: 0.67, blue: 1.00, alpha: 1)),

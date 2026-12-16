@@ -51,7 +51,7 @@ final class FaviconCache {
                                   in: .userDomainMask,
                                   appropriateFor: nil,
                                   create: true) {
-            let dir = base.appendingPathComponent("PinBar/favicons-v3", isDirectory: true)
+            let dir = SpaceContext.dataDirectory.appendingPathComponent("favicons-v3", isDirectory: true)
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             diskDirectory = dir
         } else {

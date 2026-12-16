@@ -45,9 +45,7 @@ final class BundledSkillStore {
 
     private var stateRoot: URL {
         if let stateRootURLOverride { return stateRootURLOverride }
-        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support
-            .appendingPathComponent("PinBar", isDirectory: true)
+        return SpaceContext.dataDirectory
             .appendingPathComponent(Self.stateFolder, isDirectory: true)
     }
 

@@ -10,7 +10,13 @@ import AppKit
 /// 还会沿外部 required 链把整个助手窗口撑破屏幕。改为：wrapper 作 documentView
 /// （无任何挂接约束），栈在 wrapper 内钉四边决定高度，wrapper.frame 每次布局
 /// 时按 fitting 尺寸手动设置——滚动完全自由，高度随内容增长。
+enum AIChatVisualStyle {
+    case assistant
+    case overlay
+}
+
 final class ChatMessageStreamView: NSView {
+    let visualStyle: AIChatVisualStyle
 
     private let scrollView = NSScrollView()
     private let clipView = NSClipView()
@@ -18,12 +24,16 @@ final class ChatMessageStreamView: NSView {
     private let stackView = NSStackView()
     private var bubbleRows: [ChatBubbleRowView] = []
     private var documentWidthConstraint: NSLayoutConstraint!
+    private(set) var contentInsets = NSEdgeInsets()
+    private(set) var messageSpacing: CGFloat = 0
 
     /// 流式生成中的最后一条 assistant 气泡；nil 表示当前没有进行中的气泡。
     private var streamingRow: ChatBubbleRowView?
+    var bubbleRowsForTesting: [ChatBubbleRowView] { bubbleRows }
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(visualStyle: AIChatVisualStyle = .overlay) {
+        self.visualStyle = visualStyle
+        super.init(frame: .zero)
         buildInterface()
     }
 
@@ -31,7 +41,6 @@ final class ChatMessageStreamView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // MARK: 构建
 
     private func buildInterface() {
         translatesAutoresizingMaskIntoConstraints = false
@@ -47,16 +56,25 @@ final class ChatMessageStreamView: NSView {
         scrollView.contentView = clipView
 
         stackView.orientation = .vertical
-        stackView.alignment = .leading
-        stackView.spacing = Spacing.l
+        stackView.alignment = visualStyle == .assistant ? .centerX : .leading
+        // 预览：独立窗口消息间距 22pt；悬浮窗 16pt。
+        messageSpacing = visualStyle == .assistant ? 22 : 16
+        stackView.spacing = messageSpacing
         stackView.translatesAutoresizingMaskIntoConstraints = false
+        documentView.frame = NSRect(x: 0, y: 0,
+                                   width: visualStyle == .assistant ? 720 : 390,
+                                   height: 0)
         documentView.addSubview(stackView)
         // 栈只钉 leading/trailing/top：高度由内容（行高约束）自然决定，
         // documentView.frame 高度 = 栈高 + 顶部边距，在 syncDocumentFrame 中手动设置。
+        let insets = visualStyle == .assistant
+            ? NSEdgeInsets(top: 22, left: 28, bottom: 10, right: 28)
+            : NSEdgeInsets(top: 15, left: 14, bottom: 8, right: 14)
+        contentInsets = insets
         NSLayoutConstraint.activate([
-            stackView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
-            stackView.topAnchor.constraint(equalTo: documentView.topAnchor, constant: Spacing.m)
+            stackView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: insets.left),
+            stackView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -insets.right),
+            stackView.topAnchor.constraint(equalTo: documentView.topAnchor, constant: insets.top)
         ])
         // 宽度钉成常量（随视口宽度更新），内容换行宽度由此驱动。
         documentWidthConstraint = documentView.widthAnchor.constraint(equalToConstant: 0)
@@ -75,7 +93,7 @@ final class ChatMessageStreamView: NSView {
 
     override func layout() {
         super.layout()
-        bubbleRows.forEach { $0.setContainerWidth(clipView.bounds.width) }
+        bubbleRows.forEach { $0.setContainerWidth(messageWidth) }
         syncDocumentFrame()
     }
 
@@ -85,7 +103,7 @@ final class ChatMessageStreamView: NSView {
         guard width > 0 else { return }
         documentWidthConstraint.constant = width
         documentView.layoutSubtreeIfNeeded()
-        let height = max(0, stackView.frame.height + Spacing.m)
+        let height = max(0, stackView.frame.height + contentInsets.top + contentInsets.bottom)
         documentView.frame = NSRect(x: 0, y: 0, width: width, height: height)
     }
 
@@ -139,7 +157,9 @@ final class ChatMessageStreamView: NSView {
         let hint = NSTextField(wrappingLabelWithString:
             LT("Assistant", "assistant.chat.transcript_empty"))
         hint.font = .systemFont(ofSize: Typography.emphasized)
-        hint.textColor = .secondaryLabelColor
+        hint.textColor = visualStyle == .assistant
+            ? AIAssistantTheme.text3(for: hint.effectiveAppearance)
+            : .secondaryLabelColor
         hint.alignment = .center
         hint.translatesAutoresizingMaskIntoConstraints = false
         stackView.addArrangedSubview(hint)
@@ -150,13 +170,23 @@ final class ChatMessageStreamView: NSView {
         hintWidth.isActive = true
     }
 
+    private var messageWidth: CGFloat {
+        let available = max(0, clipView.bounds.width - contentInsets.left - contentInsets.right)
+        return visualStyle == .assistant ? min(available, 720) : available
+    }
+
     private func addBubble(message: AIMessage) {
-        let row = ChatBubbleRowView(message: message)
-        row.setContainerWidth(clipView.bounds.width)
+        let row = ChatBubbleRowView(message: message, visualStyle: visualStyle)
+        row.setContainerWidth(messageWidth)
         stackView.addArrangedSubview(row)
-        if message.role == .user {
-            // 用户气泡靠右：行宽撑满栈宽，气泡内部自身右对齐。
-            row.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
+        // 悬浮窗行宽等于安全宽度；独立助手正文列最大 720pt 并居中。
+        let rowWidth = row.widthAnchor.constraint(equalTo: stackView.widthAnchor)
+        rowWidth.priority = .defaultHigh
+        rowWidth.isActive = true
+        if visualStyle == .assistant {
+            row.widthAnchor.constraint(lessThanOrEqualToConstant: 720).isActive = true
+            row.leadingAnchor.constraint(greaterThanOrEqualTo: stackView.leadingAnchor).isActive = true
+            row.trailingAnchor.constraint(lessThanOrEqualTo: stackView.trailingAnchor).isActive = true
         }
         bubbleRows.append(row)
     }

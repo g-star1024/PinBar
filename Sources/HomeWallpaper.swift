@@ -134,9 +134,7 @@ enum HomeBackgroundStore {
     /// Application Support/PinBar 目录（不存在则创建）
     static func directory() throws -> URL {
         let manager = FileManager.default
-        let directory = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                        appropriateFor: nil, create: true)
-            .appendingPathComponent("PinBar", isDirectory: true)
+        let directory = SpaceContext.dataDirectory
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }

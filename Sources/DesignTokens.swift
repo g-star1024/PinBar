@@ -50,6 +50,7 @@ enum Radius {
 /// 图标内部绘制（IconGenerator）等图形文字可例外并就近注释。
 enum Typography {
     static let title: CGFloat = 20       // 页面/面板大标题
+    static let settingsPageTitle: CGFloat = 22 // 设置中心固定页头标题
     static let subhead: CGFloat = 15     // 卡片/弹窗标题
     static let subheadline: CGFloat = 14 // 次级弹窗标题
     static let headline: CGFloat = 16    // 区块标题
@@ -76,6 +77,132 @@ enum Spacing {
     static let m: CGFloat = 12
     static let l: CGFloat = 16
     static let xl: CGFloat = 24
+}
+
+/// 设置中心高保真预览（settings-center-redesign.html）的量化基准。
+enum SettingsMetrics {
+    static let windowWidth: CGFloat = 960
+    static let windowHeight: CGFloat = 640
+    static var designContentSize: NSSize { NSSize(width: windowWidth, height: windowHeight) }
+    static let titlebarHeight: CGFloat = 42
+    static let sidebarWidth: CGFloat = 204
+    static let sidebarCollapsedWidth: CGFloat = 64
+    static let pageHeaderHeight: CGFloat = 91
+    static let contentInset: CGFloat = 28
+    static let contentBottom: CGFloat = 26
+    static let workspaceHeight: CGFloat = 466
+    static let masterWidth: CGFloat = 236
+    static let scriptMasterWidth: CGFloat = 226
+    static let cardRadius: CGFloat = 10
+    static let buttonHeight: CGFloat = 29
+    static let buttonRadius: CGFloat = 7
+    static let fieldHeight: CGFloat = 28
+    static let rowMinHeight: CGFloat = 53
+}
+
+/// settings-center-redesign.html 的动态中性色与矢量图标。
+enum PBPreviewAppearance {
+    static func text2(for appearance: NSAppearance) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0xb5 / 255, green: 0xb5 / 255, blue: 0xc0 / 255, alpha: 1)
+                : NSColor(srgbRed: 0x5d / 255, green: 0x5d / 255, blue: 0x68 / 255, alpha: 1)
+        }
+    }
+
+    static func text3(for appearance: NSAppearance) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0x96 / 255, green: 0x96 / 255, blue: 0xa1 / 255, alpha: 1)
+                : NSColor(srgbRed: 0x73 / 255, green: 0x73 / 255, blue: 0x7e / 255, alpha: 1)
+        }
+    }
+
+    static var line: NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor.white.withAlphaComponent(0.085)
+                : NSColor(srgbRed: 20 / 255, green: 20 / 255, blue: 35 / 255, alpha: 0.085)
+        }
+    }
+
+    static var lineStrong: NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor.white.withAlphaComponent(0.14)
+                : NSColor(srgbRed: 20 / 255, green: 20 / 255, blue: 35 / 255, alpha: 0.13)
+        }
+    }
+
+    static var windowBackground: NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0x20 / 255, green: 0x20 / 255, blue: 0x24 / 255, alpha: 1)
+                : NSColor(srgbRed: 0xf6 / 255, green: 0xf6 / 255, blue: 0xf8 / 255, alpha: 1)
+        }
+    }
+
+    static var sidebarBackground: NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 31 / 255, green: 31 / 255, blue: 35 / 255, alpha: 0.88)
+                : NSColor(srgbRed: 235 / 255, green: 235 / 255, blue: 240 / 255, alpha: 0.82)
+        }
+    }
+
+    static var surface: NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0x2a / 255, green: 0x2a / 255, blue: 0x30 / 255, alpha: 1)
+                : .white
+        }
+    }
+
+    static var surfaceSubtle: NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0x25 / 255, green: 0x25 / 255, blue: 0x2a / 255, alpha: 1)
+                : NSColor(srgbRed: 0xf7 / 255, green: 0xf7 / 255, blue: 0xf9 / 255, alpha: 1)
+        }
+    }
+}
+
+/// 与预览 HTML `<symbol>` 完全相同的 24×24 线性路径，模板渲染以跟随文字颜色。
+enum PBPreviewIcon {
+    private static let paths: [String: String] = [
+        "search": #"<circle cx="11" cy="11" r="7" fill="none" stroke="black" stroke-width="1.8"/><path d="m16.5 16.5 4 4" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round"/>"#,
+        "general": #"<circle cx="12" cy="12" r="3" fill="none" stroke="black" stroke-width="1.7"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.6 1h.09v4H21a1.7 1.7 0 0 0-1.6 1Z" fill="none" stroke="black" stroke-width="1.5" stroke-linejoin="round"/>"#,
+        "appearance": #"<path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.3-3 1.8 1.8 0 0 1 1.3-3H18a3 3 0 0 0 3-3c0-5-4-9-9-9Z" fill="none" stroke="black" stroke-width="1.7"/><circle cx="7.5" cy="10" r="1" fill="black"/><circle cx="10" cy="6.8" r="1" fill="black"/><circle cx="14.2" cy="6.7" r="1" fill="black"/>"#,
+        "privacy": #"<path d="M12 3 5 6v5c0 4.5 2.8 8.1 7 10 4.2-1.9 7-5.5 7-10V6l-7-3Z" fill="none" stroke="black" stroke-width="1.7"/><path d="m9 12 2 2 4-4" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        "features": #"<rect x="4" y="4" width="6" height="6" rx="1.5" fill="none" stroke="black" stroke-width="1.7"/><rect x="14" y="4" width="6" height="6" rx="1.5" fill="none" stroke="black" stroke-width="1.7"/><rect x="4" y="14" width="6" height="6" rx="1.5" fill="none" stroke="black" stroke-width="1.7"/><rect x="14" y="14" width="6" height="6" rx="1.5" fill="none" stroke="black" stroke-width="1.7"/>"#,
+        "script": #"<path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-13-4 16" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        "ai": #"<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Zm7 13 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" fill="none" stroke="black" stroke-width="1.6" stroke-linejoin="round"/>"#,
+        "mcp": #"<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="black" stroke-width="1.7"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9" fill="none" stroke="black" stroke-width="1.7"/>"#,
+        "skills": #"<path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" fill="none" stroke="black" stroke-width="1.7" stroke-linejoin="round"/>"#,
+        "pro": #"<path d="m4 8 4 4 4-7 4 7 4-4-2 11H6L4 8Zm3 13h10" fill="none" stroke="black" stroke-width="1.7" stroke-linejoin="round"/>"#,
+        "about": #"<circle cx="12" cy="12" r="9" fill="none" stroke="black" stroke-width="1.7"/><path d="M12 11v6m0-10v.2" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"/>"#,
+        "help": #"<circle cx="12" cy="12" r="9" fill="none" stroke="black" stroke-width="1.7"/><path d="M9.5 9a2.5 2.5 0 1 1 3.8 2.1c-.9.6-1.3 1-1.3 2.4m0 3v.2" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round"/>"#,
+        "refresh": #"<path d="M20 7v5h-5M4 17v-5h5m10.2-3A7.5 7.5 0 0 0 6 6.5L4 9m16 6-2 2.5A7.5 7.5 0 0 1 4.8 15" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        "plus": #"<path d="M12 5v14M5 12h14" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"/>"#,
+        "folder": #"<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="black" stroke-width="1.7"/>"#,
+        "code": #"<path d="m8 7-5 5 5 5m8-10 5 5-5 5" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        "shield": #"<path d="M12 3 5 6v5c0 4.5 2.8 8.1 7 10 4.2-1.9 7-5.5 7-10V6l-7-3Z" fill="none" stroke="black" stroke-width="1.7"/>"#,
+        "link": #"<path d="m10 14 4-4m-6 6-1 1a3.5 3.5 0 0 1-5-5l3-3a3.5 3.5 0 0 1 5 0m4-2 1-1a3.5 3.5 0 0 1 5 5l-3 3a3.5 3.5 0 0 1-5 0" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round"/>"#,
+        "copy": #"<rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="black" stroke-width="1.7"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="black" stroke-width="1.7"/>"#,
+        "trash": #"<path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7m4 4v6m4-6v6" fill="none" stroke="black" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        "upload": #"<path d="M12 16V4m-4 4 4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        "more": #"<circle cx="5" cy="12" r="1.3" fill="black"/><circle cx="12" cy="12" r="1.3" fill="black"/><circle cx="19" cy="12" r="1.3" fill="black"/>"#,
+        "info": #"<circle cx="12" cy="12" r="9" fill="none" stroke="black" stroke-width="1.7"/><path d="M12 11v6m0-10v.2" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"/>"#
+    ]
+
+    static func image(_ name: String, size: CGFloat = 15) -> NSImage? {
+        guard let body = paths[name] else { return nil }
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">\#(body)</svg>"#
+        guard let data = svg.data(using: .utf8), let image = NSImage(data: data) else { return nil }
+        image.size = NSSize(width: size, height: size)
+        image.isTemplate = true
+        return image
+    }
 }
 
 enum Metrics {

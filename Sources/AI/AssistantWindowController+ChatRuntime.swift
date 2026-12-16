@@ -20,12 +20,14 @@ extension AIAssistantWindowController {
             sidebarModelLabel.stringValue = profile.model
             sidebarModelKindLabel.stringValue = profile.name
             modelButton.title = profile.model
+            agentModelButton.title = profile.model
             sidebarModelIcon.configure(title: profile.name, key: profile.id.uuidString, symbol: "cpu")
         } else {
             modelLabel.stringValue = LT("Assistant", "assistant.chat.model.none")
             sidebarModelLabel.stringValue = LT("Assistant", "assistant.chat.model.none")
             sidebarModelKindLabel.stringValue = ""
             modelButton.title = LT("Assistant", "assistant.chat.model.none")
+            agentModelButton.title = LT("Assistant", "assistant.chat.model.none")
         }
         if activeRequestID == nil && !chatService.isStreaming && pendingDeleteID == nil {
             statusLabel.stringValue = LT("Assistant", "assistant.chat.status.ready")
@@ -52,6 +54,7 @@ extension AIAssistantWindowController {
     func updateControls() {
         let streaming = activeRequestID != nil || chatService.isStreaming
         let hasProvider = configStore.defaultProfile != nil
+        applyEmptyStateContent(hasProvider: hasProvider)
         let inputIsEmpty = inputTextView.string
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
@@ -61,11 +64,15 @@ extension AIAssistantWindowController {
             && !inputIsEmpty
         stopButton.isHidden = !streaming
         stopButton.isEnabled = streaming
-        sendButton.alphaValue = sendButton.isEnabled ? 1 : 0.45
+        sendButton.alphaValue = 1
         newConversationButton.isEnabled = pendingDeleteID == nil
         deleteConversationButton.isEnabled = pendingDeleteID == nil
             && tableView.selectedRow >= 0
             && !summaries.isEmpty
+        if currentConversationID == nil && !streaming {
+            emptyStateContainer.isHidden = false
+            messageStream.isHidden = true
+        }
     }
 
     func refreshPlaceholder() {

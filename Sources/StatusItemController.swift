@@ -19,7 +19,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
 
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
-    private var browser: BrowserViewController!
+    private(set) var browser: BrowserViewController!
 
     private var detachWindow: NSWindow?
     private var windowCloseObserver: NSObjectProtocol?
@@ -845,13 +845,13 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     }
 
     @objc private func openSupportWebsite() {
-        if let url = URL(string: "https://menubarx.app") {
+        if let url = URL(string: "https://g-star1024.github.io/PinBar/") {
             NSWorkspace.shared.open(url)
         }
     }
 
     @objc private func openFeedback() {
-        if let url = URL(string: "mailto:support@pinbar.app?subject=PinBar%20Feedback") {
+        if let url = URL(string: "mailto:itworker-001@out.com?subject=PinBar%20Feedback") {
             NSWorkspace.shared.open(url)
         }
     }

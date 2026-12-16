@@ -556,18 +556,18 @@ final class ScriptGM: NSObject, WKScriptMessageHandlerWithReply {
     private func allowedHosts(for scriptID: UUID) -> Set<String> {
         lock.lock()
         defer { lock.unlock() }
-        let all = UserDefaults.standard.dictionary(forKey: allowedConnectKey) as? [String: [String]] ?? [:]
+        let all = SpaceContext.defaults.dictionary(forKey: allowedConnectKey) as? [String: [String]] ?? [:]
         return Set(all[scriptID.uuidString] ?? [])
     }
 
     private func addAllowedHost(_ host: String, scriptID: UUID) {
         lock.lock()
         defer { lock.unlock() }
-        var all = UserDefaults.standard.dictionary(forKey: allowedConnectKey) as? [String: [String]] ?? [:]
+        var all = SpaceContext.defaults.dictionary(forKey: allowedConnectKey) as? [String: [String]] ?? [:]
         var hosts = Set(all[scriptID.uuidString] ?? [])
         hosts.insert(host)
         all[scriptID.uuidString] = Array(hosts).sorted()
-        UserDefaults.standard.set(all, forKey: allowedConnectKey)
+        SpaceContext.defaults.set(all, forKey: allowedConnectKey)
     }
 
     private static func permissionHost(_ url: URL) -> String {
@@ -582,9 +582,9 @@ final class ScriptGM: NSObject, WKScriptMessageHandlerWithReply {
     func revokeConnectGrants(for scriptID: UUID) {
         lock.lock()
         defer { lock.unlock() }
-        var all = UserDefaults.standard.dictionary(forKey: allowedConnectKey) as? [String: [String]] ?? [:]
+        var all = SpaceContext.defaults.dictionary(forKey: allowedConnectKey) as? [String: [String]] ?? [:]
         all.removeValue(forKey: scriptID.uuidString)
-        UserDefaults.standard.set(all, forKey: allowedConnectKey)
+        SpaceContext.defaults.set(all, forKey: allowedConnectKey)
     }
 
     private static func connectMatches(_ entries: [String], host: String?, port: Int) -> Bool {
@@ -632,8 +632,7 @@ final class ScriptGMStorage {
     private var cache: [UUID: [String: Any]] = [:]
 
     private var directory: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("PinBar/gm-storage", isDirectory: true)
+        return SpaceContext.dataDirectory.appendingPathComponent("gm-storage", isDirectory: true)
     }
 
     private func fileURL(for id: UUID) -> URL {

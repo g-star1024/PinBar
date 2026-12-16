@@ -83,7 +83,7 @@ final class ShortcutCenter {
 
     private let globalKey = "pinbar.shortcut.global.v1"
     private let sitesKey = "pinbar.shortcut.sites.v1"
-    private let defaults = UserDefaults.standard
+    private let defaults = SpaceContext.defaults
 
     private(set) var global: AppShortcut = .defaultGlobal
     private(set) var siteShortcuts: [UUID: AppShortcut] = [:]

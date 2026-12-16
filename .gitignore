@@ -19,3 +19,10 @@ MenubarX_arm64
 
 # 发布产物（走 GitHub Releases）
 *.zip
+dist/
+
+# CLI-Anything 固定上游审计克隆与取证缓存（证据报告位于 build/，不入库）
+Vendor/CLI-Anything/
+__pycache__/
+*.pyc
+default.profraw

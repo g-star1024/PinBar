@@ -187,7 +187,13 @@ final class AIStreamTask: NSObject, URLSessionDataDelegate, AIStreamCancelling {
     }
 }
 
-final class AIClient {
+protocol AISettingsTesting: AnyObject {
+    func testConnection(profile: AIProviderProfile,
+                        apiKey: String?,
+                        completion: @escaping (Result<AIResponse, AIError>) -> Void)
+}
+
+final class AIClient: AISettingsTesting {
     private let configuration: URLSessionConfiguration
 
     init(sessionConfiguration: URLSessionConfiguration? = nil) {

@@ -54,7 +54,8 @@ extension AIAssistantWindowController {
         agentRoundCount = 0
         agentCurrentRoundCard = nil
         agentCurrentRoundQueryLabel = nil
-        agentTimelineView.isHidden = false
+        agentTimelineView.isHidden = true
+        agentTaskEmptyLabel.isHidden = false
         agentTimelineView.string = ""
         for view in agentTimelineStack.arrangedSubviews where view !== agentTimelineView {
             agentTimelineStack.removeArrangedSubview(view)
@@ -71,12 +72,13 @@ extension AIAssistantWindowController {
     private func beginAgentRound(_ round: Int) {
         agentRoundCount = max(agentRoundCount, round)
         agentTimelineView.isHidden = true
-        let card = SettingsCard()
+        agentTaskEmptyLabel.isHidden = true
+        let card = AIAssistantCard()
         card.translatesAutoresizingMaskIntoConstraints = false
         let badge = SettingsBadge(text: LT("Assistant", "assistant.agent.round", round))
         let query = NSTextField(labelWithString: agentUserTaskText)
-        query.font = Typography.caption(.medium)
-        query.textColor = .labelColor
+        query.font = .systemFont(ofSize: Typography.body, weight: .semibold)
+        query.textColor = AIAssistantTheme.text
         query.lineBreakMode = .byTruncatingTail
         query.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let header = NSStackView(views: [badge, query])
@@ -122,16 +124,16 @@ extension AIAssistantWindowController {
         row.wantsLayer = true
         row.layer?.cornerRadius = 8
         row.layer?.cornerCurve = .continuous
-        row.dynamicBackgroundColor = NSColor.labelColor.withDynamicAlphaComponent(0.045)
+        row.dynamicBackgroundColor = AIAssistantTheme.surfaceSubtle
         row.translatesAutoresizingMaskIntoConstraints = false
 
         let dot = SettingsStatusDot(state: color == .systemRed ? .warning :
                 (color == .systemGreen ? .connected : .disabled))
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = bold
-            ? .systemFont(ofSize: Typography.caption + 0.5, weight: .semibold)
-            : .systemFont(ofSize: Typography.caption)
-        label.textColor = color == .labelColor ? .labelColor : color
+            ? .systemFont(ofSize: Typography.body, weight: .semibold)
+            : .systemFont(ofSize: Typography.body)
+        label.textColor = color == .labelColor ? AIAssistantTheme.text2(for: label.effectiveAppearance) : color
         label.isSelectable = true
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -164,8 +166,8 @@ extension AIAssistantWindowController {
         } else {
             let label = NSTextField(wrappingLabelWithString: text)
             label.tag = 901
-            label.font = .systemFont(ofSize: Typography.emphasized)
-            label.textColor = .labelColor
+            label.font = .systemFont(ofSize: Typography.body + 0.5)
+            label.textColor = AIAssistantTheme.text
             label.isSelectable = true
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             content.addArrangedSubview(label)

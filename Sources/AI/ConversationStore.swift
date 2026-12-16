@@ -73,6 +73,19 @@ struct ConversationSummary: Equatable, Identifiable {
 final class ConversationStore {
     let directoryURL: URL
     private let fileManager: FileManager
+    private static let writeLock = NSLock()
+    private static var fileLocks: [String: NSLock] = [:]
+
+    private func withFileLock<T>(_ body: () throws -> T) rethrows -> T {
+        let key = fileURL(for: UUID()).deletingLastPathComponent().path
+        Self.writeLock.lock()
+        let lock = Self.fileLocks[key] ?? NSLock()
+        Self.fileLocks[key] = lock
+        Self.writeLock.unlock()
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
 
     /// 注入 directoryURL 时，它直接作为 conversations 目录。
     init(directoryURL: URL? = nil, fileManager: FileManager = .default) {
@@ -80,9 +93,7 @@ final class ConversationStore {
         if let directoryURL {
             self.directoryURL = directoryURL
         } else {
-            let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            self.directoryURL = support
-                .appendingPathComponent("PinBar", isDirectory: true)
+            self.directoryURL = SpaceContext.dataDirectory
                 .appendingPathComponent("AI", isDirectory: true)
                 .appendingPathComponent("conversations", isDirectory: true)
         }
@@ -100,10 +111,54 @@ final class ConversationStore {
     /// 保存时刷新 updatedAt，并返回实际落盘的快照。
     @discardableResult
     func save(_ conversation: Conversation) throws -> Conversation {
+        try withFileLock {
+            var candidate = conversation
+            candidate.schemaVersion = Conversation.currentSchemaVersion
+            candidate.updatedAt = Date()
+
+            do {
+                try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                encoder.dateEncodingStrategy = .iso8601
+                let data = try encoder.encode(candidate)
+                try data.write(to: fileURL(for: candidate.id), options: .atomic)
+                return candidate
+            } catch {
+                throw AIError.storage
+            }
+        }
+    }
+
+    /// 以调用方加载时的消息集合为基线，仅更新本实例拥有的消息并追加新消息。
+    /// 其他窗口追加的 user/assistant 消息不会被旧快照覆盖；replacedMessageIDs
+    /// 防止重试替换掉的失败 assistant 又被当作“新增消息”合并回来。
+    @discardableResult
+    func mergeSave(_ conversation: Conversation,
+                   baselineMessageIDs: Set<UUID>,
+                   replacedMessageIDs: Set<UUID> = []) throws -> Conversation {
+        try withFileLock {
+            guard let current = try loadUnlocked(id: conversation.id) else {
+                throw AIError.conversationNotFound
+            }
+            var candidate = conversation
+            let localIDs = Set(conversation.messages.map(\.id))
+            let remoteOnly = current.messages.filter { message in
+                !baselineMessageIDs.contains(message.id)
+                    && !localIDs.contains(message.id)
+                    && !replacedMessageIDs.contains(message.id)
+            }
+            candidate.messages.append(contentsOf: remoteOnly)
+            if candidate.title.isEmpty { candidate.title = current.title }
+            if candidate.providerID == nil { candidate.providerID = current.providerID }
+            return try saveUnlocked(candidate)
+        }
+    }
+
+    private func saveUnlocked(_ conversation: Conversation) throws -> Conversation {
         var candidate = conversation
         candidate.schemaVersion = Conversation.currentSchemaVersion
         candidate.updatedAt = Date()
-
         do {
             try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
@@ -118,6 +173,10 @@ final class ConversationStore {
     }
 
     func load(id: UUID) throws -> Conversation? {
+        try withFileLock { try loadUnlocked(id: id) }
+    }
+
+    private func loadUnlocked(id: UUID) throws -> Conversation? {
         let url = fileURL(for: id)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         do {
@@ -166,12 +225,14 @@ final class ConversationStore {
     }
 
     func delete(id: UUID) throws {
-        let url = fileURL(for: id)
-        guard fileManager.fileExists(atPath: url.path) else { return }
-        do {
-            try fileManager.removeItem(at: url)
-        } catch {
-            throw AIError.storage
+        try withFileLock {
+            let url = fileURL(for: id)
+            guard fileManager.fileExists(atPath: url.path) else { return }
+            do {
+                try fileManager.removeItem(at: url)
+            } catch {
+                throw AIError.storage
+            }
         }
     }
 

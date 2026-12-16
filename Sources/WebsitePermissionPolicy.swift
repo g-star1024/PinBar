@@ -53,7 +53,7 @@ final class WebsitePermissionPolicy {
 
     private func reloadFromDefaults(notify: Bool) {
         let loaded: [WebsitePermissionRule]
-        if let data = UserDefaults.standard.data(forKey: storageKey) {
+        if let data = SpaceContext.defaults.data(forKey: storageKey) {
             guard let decoded = try? JSONDecoder().decode([WebsitePermissionRule].self, from: data) else {
                 return
             }
@@ -116,9 +116,9 @@ final class WebsitePermissionPolicy {
 
     private func save() {
         if rules.isEmpty {
-            UserDefaults.standard.removeObject(forKey: storageKey)
+            SpaceContext.defaults.removeObject(forKey: storageKey)
         } else if let data = try? JSONEncoder().encode(rules) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+            SpaceContext.defaults.set(data, forKey: storageKey)
         }
         NotificationCenter.default.post(name: Self.permissionsChanged, object: nil)
     }

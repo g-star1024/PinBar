@@ -25,6 +25,7 @@
 "error.provider_not_found" = "找不到可用的 AI 提供商，请先完成配置。";
 "error.conversation_version" = "会话数据版本 %d 不受支持，请更新应用后重试。";
 "error.busy" = "已有回复正在生成，请先停止当前请求。";
+"error.conversation_generating" = "同一会话正在另一个窗口生成回复。请等待完成，或先在该窗口停止。";
 
 /* AI provider settings */
 "settings.title" = "AI 模型";
@@ -34,12 +35,14 @@
 "settings.add" = "新增";
 "settings.delete" = "删除";
 "settings.save" = "保存";
-"settings.cancel" = "取消";
+"settings.cancel" = "放弃更改";
 "settings.ok" = "好";
 "settings.test" = "测试连接";
 "settings.testing" = "正在测试连接…";
 "settings.test_success" = "连接成功。";
 "settings.saved" = "配置已保存。";
+"settings.unsaved_changes" = "有未保存的修改";
+"settings.all_changes_saved" = "当前配置已保存";
 "settings.default_badge" = "默认";
 "settings.set_default" = "设为默认服务";
 "settings.name" = "名称";

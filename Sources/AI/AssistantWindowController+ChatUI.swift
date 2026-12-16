@@ -21,8 +21,9 @@ extension AIAssistantWindowController {
 
         inputTextView.isRichText = false
         inputTextView.drawsBackground = false
-        inputTextView.font = .systemFont(ofSize: Typography.emphasized)
-        inputTextView.textColor = .labelColor
+        inputTextView.font = .systemFont(ofSize: Typography.body + 0.5)
+        inputTextView.textColor = AIAssistantTheme.text
+        inputTextView.insertionPointColor = ThemeManager.accent
         inputTextView.delegate = self
         inputTextView.onEnter = { [weak self] in
             self?.sendCurrentMessage()
@@ -36,8 +37,8 @@ extension AIAssistantWindowController {
         inputTextView.textContainerInset = NSSize(width: 0, height: Spacing.s)
         inputScroll.documentView = inputTextView
 
-        inputPlaceholderLabel.font = .systemFont(ofSize: Typography.emphasized)
-        inputPlaceholderLabel.textColor = .tertiaryLabelColor
+        inputPlaceholderLabel.font = .systemFont(ofSize: Typography.body + 0.5)
+        inputPlaceholderLabel.textColor = AIAssistantTheme.text3(for: inputPlaceholderLabel.effectiveAppearance)
         inputPlaceholderLabel.lineBreakMode = .byTruncatingTail
         inputPlaceholderLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -47,15 +48,15 @@ extension AIAssistantWindowController {
         sendButton.imagePosition = .imageOnly
         sendButton.bezelStyle = .inline
         sendButton.isBordered = false
-        sendButton.applyPrimaryStyle(font: .systemFont(ofSize: Typography.body, weight: .bold))
-        sendButton.layer?.cornerRadius = 15
+        sendButton.applyAssistantStyle(.primary, font: .systemFont(ofSize: Typography.body, weight: .bold))
+        sendButton.layer?.cornerRadius = 8
         sendButton.target = self
         sendButton.action = #selector(sendClicked)
         sendButton.translatesAutoresizingMaskIntoConstraints = false
 
         stopButton.bezelStyle = .inline
         stopButton.isBordered = false
-        stopButton.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
+        stopButton.applyAssistantStyle(.secondary, font: .systemFont(ofSize: Typography.caption, weight: .medium))
         stopButton.target = self
         stopButton.action = #selector(stopClicked)
         stopButton.translatesAutoresizingMaskIntoConstraints = false
@@ -63,25 +64,45 @@ extension AIAssistantWindowController {
         // 输入卡底部工具条：技能调用 + 模型切换（豆包/Trae 式）。
         chatToolbar.translatesAutoresizingMaskIntoConstraints = false
 
-        skillButton.bezelStyle = .inline
-        skillButton.isBordered = false
         skillButton.image = NSImage(systemSymbolName: "sparkles",
                                     accessibilityDescription: nil)
         skillButton.imagePosition = .imageLeading
+        skillButton.applyAssistantStyle(.ghost, font: .systemFont(ofSize: Typography.body, weight: .medium))
         skillButton.target = self
         skillButton.action = #selector(skillButtonClicked)
         skillButton.translatesAutoresizingMaskIntoConstraints = false
         chatToolbar.addSubview(skillButton)
 
-        modelButton.bezelStyle = .inline
-        modelButton.isBordered = false
         modelButton.image = NSImage(systemSymbolName: "cpu",
                                     accessibilityDescription: nil)
         modelButton.imagePosition = .imageLeading
+        modelButton.applyAssistantStyle(.ghost, font: .systemFont(ofSize: Typography.body, weight: .medium))
         modelButton.target = self
         modelButton.action = #selector(modelButtonClicked)
         modelButton.translatesAutoresizingMaskIntoConstraints = false
         chatToolbar.addSubview(modelButton)
+
+        chatHeaderView.translatesAutoresizingMaskIntoConstraints = false
+        chatHeaderView.dynamicBackgroundColor = AIAssistantTheme.surface
+        chatHeaderView.dynamicBorderColor = AIAssistantTheme.line
+        chatHeaderView.layer?.borderWidth = 0
+        let headerSeparator = DynamicColorView(frame: .zero)
+        headerSeparator.translatesAutoresizingMaskIntoConstraints = false
+        headerSeparator.dynamicBackgroundColor = AIAssistantTheme.line
+        chatHeaderTitleLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        chatHeaderTitleLabel.textColor = AIAssistantTheme.text
+        chatHeaderTitleLabel.lineBreakMode = .byTruncatingTail
+        chatHeaderSubtitleLabel.font = .systemFont(ofSize: 9)
+        chatHeaderSubtitleLabel.textColor = AIAssistantTheme.text3(for: chatHeaderSubtitleLabel.effectiveAppearance)
+        chatHeaderSubtitleLabel.lineBreakMode = .byTruncatingTail
+        let headerText = NSStackView(views: [chatHeaderTitleLabel, chatHeaderSubtitleLabel])
+        headerText.orientation = .horizontal
+        headerText.alignment = .firstBaseline
+        headerText.spacing = 7
+        headerText.translatesAutoresizingMaskIntoConstraints = false
+        chatHeaderView.addSubview(headerText)
+        chatHeaderView.addSubview(headerSeparator)
+        chatColumn.addSubview(chatHeaderView)
 
         NSLayoutConstraint.activate([
             chatColumn.topAnchor.constraint(equalTo: chatPage.topAnchor),
@@ -89,7 +110,19 @@ extension AIAssistantWindowController {
             chatColumn.trailingAnchor.constraint(equalTo: chatPage.trailingAnchor),
             chatColumn.bottomAnchor.constraint(equalTo: chatPage.bottomAnchor),
 
-            messageStream.topAnchor.constraint(equalTo: chatColumn.topAnchor, constant: 4),
+            chatHeaderView.topAnchor.constraint(equalTo: chatColumn.topAnchor),
+            chatHeaderView.leadingAnchor.constraint(equalTo: chatColumn.leadingAnchor),
+            chatHeaderView.trailingAnchor.constraint(equalTo: chatColumn.trailingAnchor),
+            chatHeaderView.heightAnchor.constraint(equalToConstant: 51),
+            headerText.leadingAnchor.constraint(equalTo: chatHeaderView.leadingAnchor, constant: 18),
+            headerText.trailingAnchor.constraint(lessThanOrEqualTo: chatHeaderView.trailingAnchor, constant: -18),
+            headerText.centerYAnchor.constraint(equalTo: chatHeaderView.centerYAnchor),
+            headerSeparator.leadingAnchor.constraint(equalTo: chatHeaderView.leadingAnchor),
+            headerSeparator.trailingAnchor.constraint(equalTo: chatHeaderView.trailingAnchor),
+            headerSeparator.bottomAnchor.constraint(equalTo: chatHeaderView.bottomAnchor),
+            headerSeparator.heightAnchor.constraint(equalToConstant: 1),
+
+            messageStream.topAnchor.constraint(equalTo: chatHeaderView.bottomAnchor, constant: 4),
             messageStream.leadingAnchor.constraint(equalTo: chatColumn.leadingAnchor),
             messageStream.trailingAnchor.constraint(equalTo: chatColumn.trailingAnchor),
 
@@ -97,15 +130,15 @@ extension AIAssistantWindowController {
             inputCard.leadingAnchor.constraint(equalTo: chatColumn.leadingAnchor, constant: Spacing.l),
             inputCard.trailingAnchor.constraint(equalTo: chatColumn.trailingAnchor, constant: -Spacing.l),
             inputCard.bottomAnchor.constraint(equalTo: chatColumn.bottomAnchor, constant: -Spacing.m),
-            inputCard.heightAnchor.constraint(equalToConstant: 134),
+            inputCard.heightAnchor.constraint(equalToConstant: 126),
 
             skillButton.leadingAnchor.constraint(equalTo: chatToolbar.leadingAnchor),
             skillButton.centerYAnchor.constraint(equalTo: chatToolbar.centerYAnchor),
-            skillButton.heightAnchor.constraint(equalToConstant: 22),
+            skillButton.heightAnchor.constraint(equalToConstant: 24),
 
             modelButton.leadingAnchor.constraint(equalTo: skillButton.trailingAnchor, constant: Spacing.s),
             modelButton.centerYAnchor.constraint(equalTo: chatToolbar.centerYAnchor),
-            modelButton.heightAnchor.constraint(equalToConstant: 22)
+            modelButton.heightAnchor.constraint(equalToConstant: 24)
         ])
 
         inputCard.install(inputScroll: inputScroll,
@@ -118,31 +151,35 @@ extension AIAssistantWindowController {
     func buildEmptyState() {
         emptyStateContainer.translatesAutoresizingMaskIntoConstraints = false
         emptyStateContainer.isHidden = true
-        chatPage.addSubview(emptyStateContainer, positioned: .above, relativeTo: chatColumn)
+        chatColumn.addSubview(emptyStateContainer, positioned: .above, relativeTo: messageStream)
 
         emptyStateStack.orientation = .vertical
         emptyStateStack.alignment = .centerX
-        emptyStateStack.spacing = Spacing.m
+        emptyStateStack.spacing = Spacing.s
         emptyStateStack.translatesAutoresizingMaskIntoConstraints = false
 
         // accent 淡底渐变徽标圆环
         let iconCircle = NSView()
         iconCircle.wantsLayer = true
-        iconCircle.layer?.cornerRadius = 32
+        iconCircle.layer?.cornerRadius = 15
         iconCircle.layer?.cornerCurve = .continuous
         iconCircle.translatesAutoresizingMaskIntoConstraints = false
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 26, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: 22, weight: .medium))
         icon.contentTintColor = ThemeManager.accent
         icon.translatesAutoresizingMaskIntoConstraints = false
         iconCircle.addSubview(icon)
 
-        emptyTitleLabel.font = Typography.subhead(.bold)
-        emptyMessageLabel.font = .systemFont(ofSize: Typography.emphasized)
-        emptyMessageLabel.textColor = .secondaryLabelColor
+        emptyTitleLabel.font = .systemFont(ofSize: 21, weight: .semibold)
+        emptyTitleLabel.textColor = AIAssistantTheme.text
+        emptyMessageLabel.font = .systemFont(ofSize: 11)
+        emptyMessageLabel.textColor = AIAssistantTheme.text3(for: emptyMessageLabel.effectiveAppearance)
         emptyMessageLabel.alignment = .center
-        emptyMessageLabel.preferredMaxLayoutWidth = 360
+        emptyMessageLabel.lineBreakMode = .byWordWrapping
+        emptyMessageLabel.cell?.wraps = true
+        emptyMessageLabel.maximumNumberOfLines = 0
+        emptyMessageLabel.preferredMaxLayoutWidth = 340
 
         emptySettingsButton.title = LT("Assistant", "assistant.empty.open_settings")
         emptySettingsButton.bezelStyle = .inline
@@ -150,7 +187,7 @@ extension AIAssistantWindowController {
         emptySettingsButton.target = self
         emptySettingsButton.action = #selector(openAISettingsClicked)
         emptySettingsButton.keyEquivalent = "\r"
-        emptySettingsButton.applyPrimaryStyle()
+        emptySettingsButton.applyAssistantStyle(.primary)
 
         emptySuggestionsStack.orientation = .vertical
         emptySuggestionsStack.alignment = .centerX
@@ -160,54 +197,103 @@ extension AIAssistantWindowController {
         emptyStateStack.addArrangedSubview(emptyMessageLabel)
         emptyStateStack.addArrangedSubview(emptySettingsButton)
         emptyStateStack.addArrangedSubview(emptySuggestionsStack)
-        emptyStateStack.setCustomSpacing(Spacing.l, after: iconCircle)
-        emptyStateStack.setCustomSpacing(Spacing.l, after: emptyMessageLabel)
+        emptyStateStack.setCustomSpacing(Spacing.m, after: iconCircle)
+        emptyStateStack.setCustomSpacing(Spacing.m, after: emptyMessageLabel)
 
-        // 豆包式建议提示词 chips：点击填入输入框
         let suggestions = [
             LT("Assistant", "assistant.chat.suggest.1"),
             LT("Assistant", "assistant.chat.suggest.2"),
             LT("Assistant", "assistant.chat.suggest.3"),
             LT("Assistant", "assistant.chat.suggest.4")
         ]
-        var chipRows: [NSView] = []
-        for pair in stride(from: 0, to: suggestions.count, by: 2).map({ Array(suggestions[$0..<min($0 + 2, suggestions.count)]) }) {
+        let descriptions = [
+            LT("Assistant", "assistant.chat.suggest.detail.1"),
+            LT("Assistant", "assistant.chat.suggest.detail.2"),
+            LT("Assistant", "assistant.chat.suggest.detail.3"),
+            LT("Assistant", "assistant.chat.suggest.detail.4")
+        ]
+        emptySuggestionsStack.orientation = .vertical
+        emptySuggestionsStack.alignment = .leading
+        emptySuggestionsStack.spacing = 8
+        emptySuggestionsStack.translatesAutoresizingMaskIntoConstraints = false
+        for pairIndex in stride(from: 0, to: suggestions.count, by: 2).map({ $0 }) {
             let row = NSStackView()
             row.orientation = .horizontal
-            row.spacing = Spacing.s
-            for text in pair {
-                let chip = NSButton(title: text, target: self,
-                                    action: #selector(suggestChipClicked(_:)))
-                chip.bezelStyle = .inline
-                chip.isBordered = false
-                chip.applySubtleStyle(font: .systemFont(ofSize: Typography.caption, weight: .medium))
-                chip.contentTintColor = .secondaryLabelColor
-                row.addArrangedSubview(chip)
+            row.distribution = .fillEqually
+            row.spacing = 8
+            row.translatesAutoresizingMaskIntoConstraints = false
+            for index in pairIndex..<min(pairIndex + 2, suggestions.count) {
+                let card = NSButton(frame: .zero)
+                card.bezelStyle = .inline
+                card.isBordered = false
+                card.alignment = .left
+                card.target = self
+                card.action = #selector(suggestChipClicked(_:))
+                card.identifier = NSUserInterfaceItemIdentifier(suggestions[index])
+                card.wantsLayer = true
+                card.layer?.cornerRadius = 8
+                card.layer?.cornerCurve = .continuous
+                card.layer?.borderWidth = 1
+                card.layer?.borderColor = AIAssistantTheme.line.resolvedCGColor(for: card.effectiveAppearance)
+                card.layer?.backgroundColor = AIAssistantTheme.surfaceSubtle.resolvedCGColor(for: card.effectiveAppearance)
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = .left
+                paragraph.lineSpacing = 3
+                paragraph.headIndent = 12
+                paragraph.firstLineHeadIndent = 12
+                paragraph.tailIndent = -12
+                let title = NSMutableAttributedString(
+                    string: suggestions[index] + "\n",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+                        .foregroundColor: AIAssistantTheme.text2(for: card.effectiveAppearance),
+                        .paragraphStyle: paragraph
+                    ]
+                )
+                title.append(NSAttributedString(
+                    string: descriptions[index],
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 9),
+                        .foregroundColor: AIAssistantTheme.text3(for: card.effectiveAppearance),
+                        .paragraphStyle: paragraph
+                    ]
+                ))
+                card.attributedTitle = title
+                card.translatesAutoresizingMaskIntoConstraints = false
+                card.heightAnchor.constraint(greaterThanOrEqualToConstant: 58).isActive = true
+                card.widthAnchor.constraint(greaterThanOrEqualToConstant: 0).isActive = true
+                row.addArrangedSubview(card)
             }
-            chipRows.append(row)
-        }
-        for row in chipRows {
             emptySuggestionsStack.addArrangedSubview(row)
+            row.leadingAnchor.constraint(equalTo: emptySuggestionsStack.leadingAnchor).isActive = true
+            row.trailingAnchor.constraint(equalTo: emptySuggestionsStack.trailingAnchor).isActive = true
         }
-        emptyStateStack.setCustomSpacing(Spacing.xl, after: emptySettingsButton)
+
+        emptyStateStack.setCustomSpacing(Spacing.l, after: emptySettingsButton)
 
         emptyStateContainer.addSubview(emptyStateStack)
         NSLayoutConstraint.activate([
-            emptyStateContainer.topAnchor.constraint(equalTo: chatPage.topAnchor),
-            emptyStateContainer.leadingAnchor.constraint(equalTo: chatPage.leadingAnchor),
-            emptyStateContainer.trailingAnchor.constraint(equalTo: chatPage.trailingAnchor),
+            emptyStateContainer.topAnchor.constraint(equalTo: chatColumn.topAnchor),
+            emptyStateContainer.leadingAnchor.constraint(equalTo: chatColumn.leadingAnchor),
+            emptyStateContainer.trailingAnchor.constraint(equalTo: chatColumn.trailingAnchor),
             emptyStateContainer.bottomAnchor.constraint(equalTo: inputCard.topAnchor, constant: -8),
             emptyStateStack.centerXAnchor.constraint(equalTo: emptyStateContainer.centerXAnchor),
-            emptyStateStack.centerYAnchor.constraint(equalTo: emptyStateContainer.centerYAnchor),
-            emptyStateStack.leadingAnchor.constraint(greaterThanOrEqualTo: emptyStateContainer.leadingAnchor, constant: Spacing.xl),
-            emptyStateStack.trailingAnchor.constraint(lessThanOrEqualTo: emptyStateContainer.trailingAnchor, constant: -Spacing.xl),
-            iconCircle.widthAnchor.constraint(equalToConstant: 64),
-            iconCircle.heightAnchor.constraint(equalToConstant: 64),
+            emptyStateStack.topAnchor.constraint(greaterThanOrEqualTo: emptyStateContainer.topAnchor, constant: 24),
+            emptyStateStack.bottomAnchor.constraint(lessThanOrEqualTo: emptyStateContainer.bottomAnchor, constant: -24),
+            emptyStateStack.leadingAnchor.constraint(greaterThanOrEqualTo: emptyStateContainer.leadingAnchor, constant: 24),
+            emptyStateStack.trailingAnchor.constraint(lessThanOrEqualTo: emptyStateContainer.trailingAnchor, constant: -24),
+            emptySuggestionsStack.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+            emptyMessageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 340),
+            iconCircle.widthAnchor.constraint(equalToConstant: 50),
+            iconCircle.heightAnchor.constraint(equalToConstant: 50),
             icon.centerXAnchor.constraint(equalTo: iconCircle.centerXAnchor),
             icon.centerYAnchor.constraint(equalTo: iconCircle.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 26),
-            icon.heightAnchor.constraint(equalToConstant: 26)
+            icon.widthAnchor.constraint(equalToConstant: 22),
+            icon.heightAnchor.constraint(equalToConstant: 22)
         ])
+        let centered = emptyStateStack.centerYAnchor.constraint(equalTo: emptyStateContainer.centerYAnchor)
+        centered.priority = .init(750)
+        centered.isActive = true
         applyEmptyBadgeTheme(iconCircle)
         NotificationCenter.default.addObserver(
             forName: .pinbarThemeChanged, object: nil, queue: .main
@@ -222,15 +308,15 @@ extension AIAssistantWindowController {
     private func applyEmptyBadgeTheme(_ circle: NSView) {
         let accent = ThemeManager.accent
         circle.layer?.backgroundColor = accent
-            .withDynamicAlphaComponent(0.12).resolvedCGColor(for: circle.effectiveAppearance)
+            .withDynamicAlphaComponent(0.10).resolvedCGColor(for: circle.effectiveAppearance)
         circle.layer?.borderWidth = 1
         circle.layer?.borderColor = accent
-            .withDynamicAlphaComponent(0.22).resolvedCGColor(for: circle.effectiveAppearance)
+            .withDynamicAlphaComponent(0.15).resolvedCGColor(for: circle.effectiveAppearance)
     }
 
     /// 点击建议 chip：文本填入输入框并聚焦
     @objc func suggestChipClicked(_ sender: NSButton) {
-        let text = sender.title
+        let text = sender.identifier?.rawValue ?? sender.title
         guard !text.isEmpty else { return }
         inputTextView.string = text
         refreshPlaceholder()
@@ -240,13 +326,20 @@ extension AIAssistantWindowController {
     // MARK: 消息气泡流
 
     func renderTranscript(conversation: Conversation?) {
+        let title = conversation?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        chatHeaderTitleLabel.stringValue = title.isEmpty
+            ? LT("Assistant", "assistant.chat.header.title")
+            : title
+        chatHeaderSubtitleLabel.stringValue = conversation == nil
+            ? LT("Assistant", "assistant.chat.header.new")
+            : "\(conversation?.messages.count ?? 0) " + LT("Assistant", "assistant.chat.header.messages")
         messageStream.render(conversation: conversation)
         updateTranscriptEmptyState(messageCount: conversation?.messages.count ?? 0)
     }
 
     /// 发送后立即隐藏欢迎区；流式增量不经过磁盘重渲染，因此单独更新。
     func updateTranscriptEmptyState(messageCount: Int) {
-        let isEmpty = messageCount == 0 && activeRequestID == nil
+        let isEmpty = (currentConversationID == nil || messageCount == 0) && activeRequestID == nil
         emptyStateContainer.isHidden = !isEmpty
         messageStream.isHidden = isEmpty
     }
@@ -260,6 +353,14 @@ extension AIAssistantWindowController {
 
     /// 技能菜单：列出所有已启用技能，单击即选中，再次点「不使用技能」清除。
     @objc func skillButtonClicked() {
+        showSkillMenu(anchor: skillButton)
+    }
+
+    @objc func agentSkillButtonClicked() {
+        showSkillMenu(anchor: agentSkillButton)
+    }
+
+    private func showSkillMenu(anchor: NSButton) {
         let menu = NSMenu()
         let clearItem = NSMenuItem(
             title: LT("Assistant", "assistant.chat.skill.none"),
@@ -288,8 +389,8 @@ extension AIAssistantWindowController {
                 menu.addItem(item)
             }
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: skillButton.bounds.maxY + 4),
-                   in: skillButton)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4),
+                   in: anchor)
     }
 
     @objc func skillMenuItemClicked(_ sender: NSMenuItem) {
@@ -300,12 +401,21 @@ extension AIAssistantWindowController {
            let skill = SkillCoordinator.shared.enabledSkills().first(where: { $0.id == identifier }) {
             selectedSkillName = skill.name
         }
-        skillButton.title = selectedSkillName
-            ?? LT("Assistant", "assistant.chat.skill.none")
+        let title = selectedSkillName ?? LT("Assistant", "assistant.chat.skill.none")
+        skillButton.title = title
+        agentSkillButton.title = title
     }
 
     /// 模型菜单：列出全部 provider 配置，选中即切换默认模型（与设置中心一致，全局生效）。
     @objc func modelButtonClicked() {
+        showModelMenu(anchor: modelButton)
+    }
+
+    @objc func agentModelButtonClicked() {
+        showModelMenu(anchor: agentModelButton)
+    }
+
+    private func showModelMenu(anchor: NSButton) {
         try? configStore.load()
         let menu = NSMenu()
         let currentID = configStore.defaultProfile?.id
@@ -319,8 +429,8 @@ extension AIAssistantWindowController {
             item.state = profile.id == currentID ? .on : .off
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: modelButton.bounds.maxY + 4),
-                   in: modelButton)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4),
+                   in: anchor)
     }
 
     @objc func modelMenuItemClicked(_ sender: NSMenuItem) {

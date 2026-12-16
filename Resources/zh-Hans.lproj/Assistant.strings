@@ -74,3 +74,17 @@
 "assistant.agent.status.done" = "任务完成";
 "assistant.agent.status.failed" = "任务失败：%1$@";
 "assistant.agent.status.cancelled" = "任务已取消";
+
+"assistant.chat.header.title" = "AI 助手";
+
+"assistant.chat.header.new" = "新会话";
+
+"assistant.chat.header.messages" = "条消息";
+
+"assistant.chat.suggest.detail.1" = "提取要点，快速理解当前网页";
+
+"assistant.chat.suggest.detail.2" = "生成可安装、可编辑的增强脚本";
+
+"assistant.chat.suggest.detail.3" = "按兴趣发现高质量学习资源";
+
+"assistant.chat.suggest.detail.4" = "保留原意，进行多语言翻译";

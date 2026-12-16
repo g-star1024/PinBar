@@ -141,15 +141,15 @@ final class DownloadManager: NSObject {
     private var managerWindowController: DownloadManagerWindowController?
     private lazy var legacySession: URLSession = {
         let configuration = URLSessionConfiguration.default
-        configuration.httpCookieStorage = HTTPCookieStorage.shared
-        configuration.httpShouldSetCookies = true
+        // 不使用全局 shared cookie jar；请求 cookie 来自当前空间的 WKWebsiteDataStore。
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
         return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }()
 
     private override init() {
         let fileManager = FileManager.default
-        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = support.appendingPathComponent("PinBar", isDirectory: true)
+        let directory = SpaceContext.dataDirectory
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         storageURL = directory.appendingPathComponent("downloads.json")
         super.init()
@@ -781,16 +781,9 @@ extension DownloadManager {
             self.launchLegacyTask(for: item, request: request)
         }
 
-        if let cookieStore = webView?.configuration.websiteDataStore.httpCookieStore {
-            cookieStore.getAllCookies { cookies in
-                for cookie in cookies {
-                    HTTPCookieStorage.shared.setCookie(cookie)
-                }
-                DispatchQueue.main.async(execute: launch)
-            }
-        } else {
-            launch()
-        }
+        // launchLegacyTask 会从当前空间的 cookie store 按 URL 精确筛选；
+        // 不再把整批 Cookie 写入全局 HTTPCookieStorage.shared，避免跨空间残留。
+        launch()
     }
 
     fileprivate func cancelLegacyDownload(_ item: DownloadItem) {
@@ -835,12 +828,31 @@ extension DownloadManager {
     }
 
     private func launchLegacyTask(for item: DownloadItem, request: URLRequest) {
-        let task = legacySession.downloadTask(with: request)
-        task.taskDescription = "\(item.id.uuidString)|\(item.generation)"
-        activeDownloadObjects[item.id] = task
-        task.resume()
-        postChange()
-        legacyToast(for: item, text: "↓ \(item.fileName)")
+        let generation = item.generation
+        let url = request.url
+        SpaceContext.makeWebsiteDataStore().httpCookieStore.getAllCookies { [weak self] cookies in
+            DispatchQueue.main.async {
+                guard let self,
+                      let current = self.items.first(where: { $0.id == item.id }),
+                      current.generation == generation else { return }
+                var request = request
+                if let url {
+                    let matching = cookies.filter { $0.pinbarMatches(url: url) }
+                    let headers = HTTPCookie.requestHeaderFields(with: matching)
+                    for (key, value) in headers {
+                        if request.value(forHTTPHeaderField: key) == nil {
+                            request.setValue(value, forHTTPHeaderField: key)
+                        }
+                    }
+                }
+                let task = self.legacySession.downloadTask(with: request)
+                task.taskDescription = "\(item.id.uuidString)|\(generation)"
+                self.activeDownloadObjects[item.id] = task
+                task.resume()
+                self.postChange()
+                self.legacyToast(for: current, text: "↓ \(current.fileName)")
+            }
+        }
     }
 
     private func legacyContext(for task: URLSessionTask) -> (DownloadItem, Int)? {
@@ -951,5 +963,35 @@ extension DownloadManager: URLSessionDownloadDelegate {
                     didCompleteWithError error: Error?) {
         guard let error, let (item, _) = legacyContext(for: task) else { return }
         failLegacyDownload(item, error: error)
+    }
+}
+
+
+extension HTTPCookie {
+    /// 仅用于旧版显式下载请求的 Cookie 选择。
+    /// 系统会把 Set-Cookie 的显式 Domain 规范化成前导点；没有前导点的是 host-only。
+    /// 手工构造的测试 Cookie 也遵循这一表示，不猜测额外的私有属性。
+    func pinbarMatches(url: URL, now: Date = Date()) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if let expiresDate, expiresDate <= now { return false }
+        if isSecure && scheme != "https" { return false }
+
+        let rawDomain = domain.lowercased()
+        let isDomainCookie = rawDomain.hasPrefix(".")
+        let cookieDomain = isDomainCookie ? String(rawDomain.dropFirst()) : rawDomain
+        guard !cookieDomain.isEmpty else { return false }
+        if isDomainCookie {
+            guard host == cookieDomain || host.hasSuffix("." + cookieDomain) else { return false }
+        } else {
+            guard host == cookieDomain else { return false }
+        }
+
+        let requestPath = url.path.isEmpty ? "/" : url.path
+        let cookiePath = path.isEmpty ? "/" : path
+        guard requestPath.hasPrefix("/"), cookiePath.hasPrefix("/") else { return false }
+        if requestPath == cookiePath { return true }
+        if cookiePath.hasSuffix("/") { return requestPath.hasPrefix(cookiePath) }
+        return requestPath.hasPrefix(cookiePath + "/")
     }
 }

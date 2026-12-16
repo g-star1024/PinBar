@@ -211,6 +211,7 @@ enum AIError: Error, Equatable, LocalizedError {
     case providerNotFound
     case unsupportedConversationVersion(Int)
     case busy
+    case conversationGenerating
 
     var errorDescription: String? {
         switch self {
@@ -266,6 +267,8 @@ enum AIError: Error, Equatable, LocalizedError {
             return LT("AI", "error.conversation_version", version)
         case .busy:
             return LT("AI", "error.busy")
+        case .conversationGenerating:
+            return LT("AI", "error.conversation_generating")
         }
     }
 
@@ -292,6 +295,7 @@ enum AIError: Error, Equatable, LocalizedError {
         case .unsupportedConversationVersion(let version):
             return "unsupportedConversationVersion(\(version))"
         case .busy: return "busy"
+        case .conversationGenerating: return "conversationGenerating"
         }
     }
 }

@@ -9,17 +9,18 @@ extension SettingsWindowController {
 
     private func sectionTitle(_ key: String) -> NSTextField {
         let l = NSTextField(labelWithString: L(key))
-        l.font = Typography.caption(.semibold)
+        l.font = .systemFont(ofSize: 11, weight: .semibold)
         l.textColor = .secondaryLabelColor
+        l.setContentHuggingPriority(.required, for: .vertical)
         return l
     }
 
     private func groupCard(rows: [NSView]) -> NSView {
         let card = DynamicColorView()
         card.dynamicBackgroundColor = .controlBackgroundColor
-        card.layer?.cornerRadius = Radius.card
-        card.layer?.borderWidth = 0.5
-        card.dynamicBorderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.22)
+        card.layer?.cornerRadius = SettingsMetrics.cardRadius
+        card.layer?.borderWidth = 1
+        card.dynamicBorderColor = NSColor.separatorColor.withDynamicAlphaComponent(0.30)
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -37,7 +38,7 @@ extension SettingsWindowController {
                 line.heightAnchor.constraint(equalToConstant: 1).isActive = true
                 // 铁律：先入层级再激活相对父视图的约束，否则 no common ancestor 直接崩溃
                 stack.addArrangedSubview(line)
-                line.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: Spacing.l).isActive = true
+                line.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: 15).isActive = true
                 line.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
             }
         }
@@ -55,41 +56,51 @@ extension SettingsWindowController {
                             hint: String? = nil, meta: NSView? = nil) -> NSView {
         let row = NSView()
         let label = NSTextField(labelWithString: L(labelKey))
-        label.alignment = .right
+        label.alignment = .left
+        label.font = .systemFont(ofSize: 12, weight: .medium)
         label.translatesAutoresizingMaskIntoConstraints = false
 
-        let controlColumn: NSView
+        let mainColumn = NSStackView(views: [label])
+        mainColumn.orientation = .vertical
+        mainColumn.alignment = .leading
+        mainColumn.spacing = 3
         if let hint {
-            let h = NSTextField(labelWithString: hint)
-            h.font = Typography.micro()
-            h.textColor = .secondaryLabelColor
-            let col = NSStackView(views: [control, h])
-            col.orientation = .vertical
-            col.alignment = .leading
-            col.spacing = 4
-            controlColumn = col
-        } else {
-            controlColumn = control
+            let detail = NSTextField(wrappingLabelWithString: hint)
+            detail.font = .systemFont(ofSize: 10.5)
+            detail.textColor = .secondaryLabelColor
+            detail.preferredMaxLayoutWidth = 430
+            mainColumn.addArrangedSubview(detail)
         }
-        controlColumn.translatesAutoresizingMaskIntoConstraints = false
+        mainColumn.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(mainColumn)
 
-        var lineViews: [NSView] = [label, controlColumn]
-        if let meta { lineViews.append(meta) }
-        let line = NSStackView(views: lineViews)
-        line.orientation = .horizontal
-        line.spacing = Spacing.m
-        line.alignment = .centerY
-        line.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(line)
+        control.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(control)
+        if let meta {
+            meta.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(meta)
+        }
 
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
-            line.topAnchor.constraint(equalTo: row.topAnchor, constant: Spacing.s),
-            line.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -Spacing.s),
-            line.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: Spacing.l),
-            line.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -Spacing.l),
-            label.widthAnchor.constraint(equalToConstant: 176)
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight),
+            mainColumn.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 10),
+            mainColumn.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -10),
+            mainColumn.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            mainColumn.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 15),
+            mainColumn.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor, constant: -18),
+
+            control.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 10),
+            control.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -10),
+            control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            control.trailingAnchor.constraint(equalTo: meta?.leadingAnchor ?? row.trailingAnchor,
+                                              constant: meta == nil ? -15 : -Spacing.m)
         ])
+        if let meta {
+            NSLayoutConstraint.activate([
+                meta.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+                meta.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -15)
+            ])
+        }
         return row
     }
 
@@ -103,9 +114,13 @@ extension SettingsWindowController {
     private func paneColumn(_ views: [NSView]) -> NSView {
         let stack = NSStackView(views: views)
         stack.orientation = .vertical
-        stack.spacing = Spacing.l
+        stack.spacing = 0
         stack.alignment = .leading
         stack.translatesAutoresizingMaskIntoConstraints = false
+        for (index, view) in views.enumerated() {
+            stack.setCustomSpacing(view is NSTextField ? 7 : 19, after: view)
+            if index == views.count - 1 { break }
+        }
         // 短页面由底部占位吸收剩余高度，避免卡片或设置行被纵向拉伸
         let spacer = NSView()
         spacer.translatesAutoresizingMaskIntoConstraints = false
@@ -207,8 +222,6 @@ extension SettingsWindowController {
         let hotkeyChip = actionButton("settings.configure_shortcuts", #selector(showShortcuts))
         hotkeyChip.widthAnchor.constraint(equalToConstant: 190).isActive = true
 
-        let version = metaText("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1")")
-
         return paneColumn([
             sectionTitle("settings.sec.launch"),
             groupCard(rows: [
@@ -235,12 +248,6 @@ extension SettingsWindowController {
                 settingRow(labelKey: "settings.newtab_bookmark", control: bookmarksNewTabSwitch),
                 settingRow(labelKey: "settings.bookmarks.delete_all",
                            control: actionButton("settings.bookmarks.delete_all", #selector(deleteAllBookmarks))),
-            ]),
-            sectionTitle("settings.sec.update"),
-            groupCard(rows: [
-                settingRow(labelKey: "settings.check_update",
-                           control: actionButton("settings.check_update", #selector(checkForUpdates)),
-                           meta: version),
             ]),
         ])
     }
@@ -465,6 +472,6 @@ extension SettingsWindowController {
     }
 
     @objc func openReferenceSite() {
-        NSWorkspace.shared.open(URL(string: "https://menubarx.app")!)
+        NSWorkspace.shared.open(URL(string: "https://g-star1024.github.io/PinBar/")!)
     }
 }

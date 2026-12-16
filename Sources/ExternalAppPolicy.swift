@@ -17,7 +17,7 @@ final class ExternalAppPolicy {
     private let defaults: UserDefaults
     private(set) var rules: [Rule] = []
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = SpaceContext.defaults) {
         self.defaults = defaults
         load()
         NotificationCenter.default.addObserver(

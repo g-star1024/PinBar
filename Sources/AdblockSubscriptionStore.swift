@@ -36,13 +36,23 @@ final class AdblockSubscriptionStore {
         if let directoryURL {
             directory = directoryURL
         } else {
-            let support = FileManager.default.urls(for: .applicationSupportDirectory,
-                                                   in: .userDomainMask)[0]
-            directory = support.appendingPathComponent("PinBar", isDirectory: true)
+            directory = SpaceContext.dataDirectory
         }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         fileURL = directory.appendingPathComponent("adblock-enhancements.json")
 
+        snapshot = Snapshot(subscriptions: AdblockSubscription.builtIns)
+        reloadFromDisk()
+        NotificationCenter.default.addObserver(
+            forName: BackupVault.backupDidRollbackNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.reloadFromDisk()
+        }
+    }
+
+    /// 恢复失败且事务已回滚后，丢弃导入后的内存快照，避免下一次保存覆盖旧文件。
+    func reloadFromDisk() {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         if let data = try? Data(contentsOf: fileURL),
@@ -51,11 +61,10 @@ final class AdblockSubscriptionStore {
             where !decoded.subscriptions.contains(where: { $0.id == builtIn.id }) {
                 decoded.subscriptions.append(builtIn)
             }
-            for (id, var state) in decoded.listStates {
-                if state.isUpdating {
-                    state.isUpdating = false
-                    decoded.listStates[id] = state
-                }
+            for (id, var state) in decoded.listStates where state.isUpdating {
+                var updated = state
+                updated.isUpdating = false
+                decoded.listStates[id] = updated
             }
             snapshot = decoded
         } else {

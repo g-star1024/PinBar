@@ -5,7 +5,6 @@
 **Menu-bar browser for macOS — 常驻菜单栏的轻量浏览器窗口**
 
 一个图标，一个常驻窗口：任何网页钉在菜单栏里，随手可见、随手可关。
-Clean-room 复刻自 [MenubarX](https://menubarx.app) 的交互模型，从零重写，无一行原代码。
 
 `Swift 5.9` · `AppKit + WebKit` · `Universal (Apple Silicon + Intel)` · `macOS 11+` · `中英双语`
 
@@ -29,8 +28,10 @@ Clean-room 复刻自 [MenubarX](https://menubarx.app) 的交互模型，从零�
 | 脚本 | greasyfork / openuserjs 链接直接安装、元数据解析（@match/@run-at）、应用内编辑器、JS 错误桥接、按站点匹配、全部更新 |
 | 广告拦截 | EasyList + EasyListChina、编译缓存优先、7 天自动更新、站点白名单 |
 | 下载 | 自动转存「下载」文件夹、重名递增、完成提示 |
+| AI 助手 | 独立助手与浏览器侧会话、多模型配置、流式回复、技能、MCP 工具、失败重试与草稿保留 |
+| 空间与备份 | 多空间隔离、工作区切换、本地加密快照、WebDAV 备份、恢复前安全快照 |
 | 其它 | AdBlock、PiP、静音、位置模拟、网页深色、快捷搜索、错误兜底页、本地文件拖放预览、pinbar:// Scheme、开机自启、⌃X 全局显隐 |
-| 设置 | 五栏设置中心（通用/功能/Pro/关于/新鲜事）、配置导入导出、缓存清理、登录态保留 |
+| 设置 | 分类设置中心、开发者检查器、配置导入导出、缓存清理、登录态保留 |
 
 ## 构建
 
@@ -47,7 +48,7 @@ xcodebuild -project PinBar.xcodeproj -scheme PinBar \
 
 ## 开发铁律（摘要）
 
-0. **Clean-room**：只依据行为观察与公开 API 复刻，逆向产物、MenubarX 资源与二进制一律不入库、不搬运
+0. **Clean-room**：只依据行为观察与公开 API 实现，第三方资源与二进制一律不入库、不搬运
 1. `*.xcodeproj` 由 XcodeGen 生成，不入库
 2. 业务代码禁止直连 `UserDefaults`，统一走 `Preferences`
 3. `WKWebView` 只创建一次常驻复用；重建走 `rebuildWebView()`
@@ -70,6 +71,10 @@ PinBar/
 └── CHANGELOG.md
 ```
 
+## 鸣谢
+
+感谢 [MenubarX](https://menubarx.app) 带来的菜单栏浏览器交互启发。
+
 ## 许可
 
-MIT。PinBar 是学习性开源项目，与 MenubarX 无关；MenubarX 名称归其作者所有。
+PinBar 自有代码按 MIT 许可。`Resources/CLIAnything/` 中的第三方 CLI-Anything harness、上游模板、清单与依赖不适用该概括声明；它们保留各自许可与来源边界，当前仅作为固定审计/开发资源，不代表已完成再分发授权或法务 clearance。6 项商业/专有 CLI 未收录，完整审计证据与发布阻塞见 `Tools/cli-audit/`。

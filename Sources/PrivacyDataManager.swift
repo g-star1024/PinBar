@@ -50,14 +50,14 @@ final class PrivacyDataManager {
     ]).union(fileSystemTypes)
 
     func clearCache(completion: (() -> Void)? = nil) {
-        WKWebsiteDataStore.default().removeData(ofTypes: Self.cacheTypes,
+        SpaceContext.makeWebsiteDataStore().removeData(ofTypes: Self.cacheTypes,
                                                 modifiedSince: .distantPast) {
             DispatchQueue.main.async { completion?() }
         }
     }
 
     func clearAllWebsiteData(completion: (() -> Void)? = nil) {
-        WKWebsiteDataStore.default().removeData(
+        SpaceContext.makeWebsiteDataStore().removeData(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
             modifiedSince: .distantPast
         ) {
@@ -66,7 +66,7 @@ final class PrivacyDataManager {
     }
 
     func fetchRecords(completion: @escaping ([WKWebsiteDataRecord]) -> Void) {
-        WKWebsiteDataStore.default().fetchDataRecords(
+        SpaceContext.makeWebsiteDataStore().fetchDataRecords(
             ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()
         ) { records in
             DispatchQueue.main.async {
@@ -81,7 +81,7 @@ final class PrivacyDataManager {
             completion?()
             return
         }
-        WKWebsiteDataStore.default().removeData(ofTypes: types, for: records) {
+        SpaceContext.makeWebsiteDataStore().removeData(ofTypes: types, for: records) {
             DispatchQueue.main.async { completion?() }
         }
     }
@@ -134,11 +134,11 @@ final class PrivacyDataManager {
         guard days > 0 else { return }
         let check = { [weak self] in
             guard let self else { return }
-            let last = UserDefaults.standard.double(forKey: self.lastPeriodicCleanupKey)
+            let last = SpaceContext.defaults.double(forKey: self.lastPeriodicCleanupKey)
             let due = last == 0 || Date().timeIntervalSince1970 - last >= TimeInterval(days * 86_400)
             guard due else { return }
             self.clearCache {
-                UserDefaults.standard.set(Date().timeIntervalSince1970,
+                SpaceContext.defaults.set(Date().timeIntervalSince1970,
                                           forKey: self.lastPeriodicCleanupKey)
             }
         }

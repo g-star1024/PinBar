@@ -21,7 +21,7 @@ struct SiteOverride: Codable {
 enum SiteOverrides {
 
     private static let key = "pinbar.siteOverrides"
-    private static let defaults = UserDefaults.standard
+    private static let defaults = SpaceContext.defaults
 
     static var all: [String: SiteOverride] {
         get {
@@ -146,7 +146,7 @@ enum ConfigTransfer {
         ScriptStore.shared.replaceScripts(existing)
         // 白名单取并集
         let merged = Set(AdBlocker.shared.whitelistedHosts).union(payload.whitelist).sorted()
-        UserDefaults.standard.set(merged, forKey: "pinbar.adBlockWhitelist")
+        SpaceContext.defaults.set(merged, forKey: "pinbar.adBlockWhitelist")
         return true
     }
 }

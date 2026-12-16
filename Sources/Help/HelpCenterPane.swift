@@ -60,6 +60,7 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         )
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
+        identifier = NSUserInterfaceItemIdentifier("pinbar.help.guide")
         buildUI()
         applyFilter(scrollToTop: false)
     }
@@ -103,6 +104,7 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         headerStack.alignment = .leading
         headerStack.spacing = Spacing.m
         headerStack.translatesAutoresizingMaskIntoConstraints = false
+        headerStack.identifier = NSUserInterfaceItemIdentifier("pinbar.help.guide.header")
         addSubview(headerStack)
 
         scrollView.drawsBackground = false
@@ -112,6 +114,7 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         scrollView.autohidesScrollers = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.setAccessibilityLabel(LT("HelpCenter", "help.content.accessibility"))
+        scrollView.identifier = NSUserInterfaceItemIdentifier("pinbar.help.guide.scroll")
         addSubview(scrollView)
 
         documentView.translatesAutoresizingMaskIntoConstraints = false
@@ -144,16 +147,17 @@ private final class HelpCenterRootView: NSView, NSSearchFieldDelegate {
         noResultsCard.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
 
         NSLayoutConstraint.activate([
-            headerStack.topAnchor.constraint(equalTo: topAnchor),
-            headerStack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            headerStack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            // 独立窗口与设置页共用 28/26pt 内容边距，避免标题、搜索和卡片贴边。
+            headerStack.topAnchor.constraint(equalTo: topAnchor, constant: 26),
+            headerStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
+            headerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
             titleRow.widthAnchor.constraint(equalTo: headerStack.widthAnchor),
             searchField.widthAnchor.constraint(equalTo: headerStack.widthAnchor),
 
             scrollView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: Spacing.l),
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -26),
             scrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 280),
 
             documentView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
