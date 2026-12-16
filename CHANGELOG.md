@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.11.2 — 2026-12-16
+
+### 修复 / Fixed
+- 修复 GitHub Actions 从 `project.yml` 重新生成工程时，将 14 个 CLI harness 的同名 Python 文件扁平拷贝到 `Contents/Resources` 所导致的 duplicate output / exit code 65。
+- `Resources/CLIAnything` 现在以 folder reference 保留完整目录层级，与运行时 `Contents/Resources/CLIAnything` 定位一致；本地已验证 arm64+x86_64 universal Release 构建、ad-hoc 签名及全部 14 个 `appBundlePath` 资源存在。
+- 本版本不改变 CLI 默认禁用、逐项启用、审批、许可证或再分发策略。107 项仍全部 `releaseAllowed=false`，公开 CI 包仍为 ad-hoc 签名且未公证。
+
 ## v0.11.1 — 2026-12-16
 
 ### 新增 / Added

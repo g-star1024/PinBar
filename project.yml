@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.11.1"
-    CURRENT_PROJECT_VERSION: "32"
+    MARKETING_VERSION: "0.11.2"
+    CURRENT_PROJECT_VERSION: "33"
     CODE_SIGN_IDENTITY: "PinBar Signing"
     CODE_SIGN_STYLE: Manual
     COMBINE_HIDPI_IMAGES: YES
@@ -30,8 +30,14 @@ targets:
       - path: Resources
         excludes:
           - "BundledSkills/**"
+          - "CLIAnything/**"
       # folder reference：保留 BundledSkills 目录层级，避免同名资源平铺冲突
       - path: Resources/BundledSkills
+        type: folder
+        buildPhase: resources
+      # 14 个 harness 含大量同名 Python 文件；必须保留 CLIAnything/ 层级，
+      # 既避免 Xcode 扁平拷贝导致 duplicate output，也匹配运行时 resourceRoot。
+      - path: Resources/CLIAnything
         type: folder
         buildPhase: resources
     settings:
