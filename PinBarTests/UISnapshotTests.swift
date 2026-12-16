@@ -16,9 +16,15 @@ final class UISnapshotTests: XCTestCase {
     private var container: NSView!
     private var window: NSWindow!
     private var guideWindow: NSWindow?
+    private var savedStandardDomain: [String: Any]?
 
     override func setUp() {
         super.setUp()
+        // 这些快照测试会修改外观/背景偏好。先保存完整 bundle 域，tearDown
+        // 无条件恢复，避免测试宿主清除用户正在使用的真实壁纸配置。
+        savedStandardDomain = UserDefaults.standard.persistentDomain(
+            forName: Bundle.main.bundleIdentifier ?? "com.pinbar.app"
+        )
         container = NSView(frame: NSRect(x: 0, y: 0, width: 780, height: 540))
         container.wantsLayer = true
         container.appearance = NSAppearance(named: .aqua)
@@ -51,6 +57,15 @@ final class UISnapshotTests: XCTestCase {
         window?.contentView = nil
         window = nil
         container = nil
+        if let bundleID = Bundle.main.bundleIdentifier {
+            if let savedStandardDomain {
+                UserDefaults.standard.setPersistentDomain(savedStandardDomain, forName: bundleID)
+            } else {
+                UserDefaults.standard.removePersistentDomain(forName: bundleID)
+            }
+            UserDefaults.standard.synchronize()
+        }
+        savedStandardDomain = nil
         super.tearDown()
     }
 
@@ -455,7 +470,7 @@ final class UISnapshotTests: XCTestCase {
     func testSettingsIconControlsHaveAccessibleNames() throws {
         let controller = SettingsWindowController.shared
         var unnamed: [String] = []
-        for pane in ["general", "appearance", "privacy", "features", "spaces", "passwords",
+        for pane in ["general", "appearance", "privacy", "features", "downloads", "spaces", "passwords",
                      "scripts", "ai", "mcp", "skills", "pro", "about", "help"] {
             controller.showSettings(pane: pane)
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.08))
@@ -853,7 +868,12 @@ final class UISnapshotTests: XCTestCase {
             return target
         }
 
-        _ = try reveal("pinbar.passwords.setup", pane: "passwords")
+        // 共享密码库可能已由用户创建。测试不能假定 always notSetup，
+        // 更不能为了截图删除真实密码库；按当前状态选择可见主操作。
+        let passwordsAction = PasswordVaultStore.shared.state == .notSetup
+            ? "pinbar.passwords.setup"
+            : "pinbar.passwords.unlock"
+        _ = try reveal(passwordsAction, pane: "passwords")
         let save = try reveal("pinbar.ai.save", pane: "ai")
         XCTAssertTrue(save is NSButton)
         captureOnscreenWindow(window, name: "settings-ai-small-scrolled")
@@ -940,7 +960,7 @@ final class UISnapshotTests: XCTestCase {
             assertPreviewControlWidth(controller.sizePopup, 210, name: "窗口尺寸")
             captureOnscreenWindow(settingsWindow, name: "settings-general")
         }
-        for pane in ["appearance", "privacy", "features", "spaces", "passwords", "scripts", "ai", "mcp", "skills", "pro", "about", "help"] {
+        for pane in ["appearance", "privacy", "features", "downloads", "spaces", "passwords", "scripts", "ai", "mcp", "skills", "pro", "about", "help"] {
             controller.showSettings(pane: pane)
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
             guard let settingsWindow = controller.window else {
@@ -961,7 +981,7 @@ final class UISnapshotTests: XCTestCase {
                 XCTAssertEqual(ordinaryRows.first?.frame.width ?? 0, expectedWidth, accuracy: 2,
                                "普通设置卡片必须铺满实际内容栏 (pane=\(pane))")
             }
-            if ["ai", "mcp", "skills", "scripts"].contains(pane) {
+            if ["ai", "mcp", "skills", "scripts", "downloads"].contains(pane) {
                 let workspaces = settingsWindow.contentView?.descendants().filter {
                     $0.identifier?.rawValue == "PreviewWorkspace"
                 } ?? []

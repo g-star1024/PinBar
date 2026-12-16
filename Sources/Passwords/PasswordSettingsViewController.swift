@@ -1,4 +1,5 @@
 import AppKit
+import LocalAuthentication
 
 /// 密码管理器设置页。所有密码操作通过全局 vault；该控制器不把明文写入 UserDefaults。
 final class PasswordSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
@@ -64,6 +65,7 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         confirmField.setAccessibilityIdentifier("pinbar.passwords.confirm")
         recoveryField.setAccessibilityIdentifier("pinbar.passwords.recovery")
         setupButton.setAccessibilityIdentifier("pinbar.passwords.setup")
+        unlockButton.setAccessibilityIdentifier("pinbar.passwords.unlock")
         [masterField, confirmField, recoveryField].forEach {
             // 必须保留 NSSecureTextFieldCell，并复制 placeholder、bezel、
             // editable/selectable 等配置；直接换成空白 cell 会让输入框看似消失。
@@ -358,24 +360,37 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
     }
 
     @objc private func unlockWithTouchID() {
-        do {
-            try vault.unlockWithBiometrics()
-            refresh()
-        } catch {
-            if let vaultError = error as? PasswordVaultError,
-               case .keychain(let status) = vaultError,
-               status == errSecUserCanceled || status == errSecAuthFailed {
-                // 系统认证取消/失败后提供设备密码回退，不绕过 Keychain。
-                Task { @MainActor [weak self] in
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.vault.unlockWithBiometrics()
+                self.refresh()
+            } catch {
+                if Self.isAuthenticationCancellation(error) {
+                    // 系统认证取消/失败后提供设备密码回退，不绕过 Keychain。
                     do {
-                        try await self?.vault.unlockWithDevicePasswordFallback()
-                        self?.refresh()
-                    } catch { self?.showError(error) }
+                        try await self.vault.unlockWithDevicePasswordFallback()
+                        self.refresh()
+                    } catch { self.showError(error) }
+                    return
                 }
-                return
+                self.showError(error)
             }
-            showError(error)
         }
+    }
+
+    private static func isAuthenticationCancellation(_ error: Error) -> Bool {
+        if case PasswordVaultError.biometricsFailed = error { return true }
+        if let vaultError = error as? PasswordVaultError,
+           case .keychain(let status) = vaultError,
+           status == errSecUserCanceled || status == errSecAuthFailed {
+            return true
+        }
+        let nsError = error as NSError
+        return nsError.domain == LAError.errorDomain
+            && [LAError.userCancel.rawValue, LAError.appCancel.rawValue,
+                LAError.authenticationFailed.rawValue, LAError.userFallback.rawValue]
+                .contains(nsError.code)
     }
 
     @objc private func toggleTouchID() {

@@ -109,6 +109,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         ("appearance", "pane.appearance", "appearance", "paintbrush"),
         ("privacy", "pane.privacy", "privacy", "shield"),
         ("features", "pane.features", "features", "square.grid.2x2"),
+        ("downloads", "pane.downloads", "downloads", "arrow.down.circle"),
         ("spaces", "pane.spaces", "spaces", "square.stack.3d.up"),
         ("passwords", "pane.passwords", "passwords", "key"),
         ("scripts", "pane.scripts", "script", "doc.text"),
@@ -132,7 +133,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
 
         var tabIDs: [String] {
             switch self {
-            case .common: return ["general", "appearance", "privacy", "features", "spaces", "passwords"]
+            case .common: return ["general", "appearance", "privacy", "features", "downloads", "spaces", "passwords"]
             case .automation: return ["scripts"]
             case .intelligence: return ["ai", "mcp", "skills"]
             case .support: return ["pro", "about", "help"]
@@ -154,6 +155,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         "appearance": "settings.page_subtitle.appearance",
         "privacy": "settings.page_subtitle.privacy",
         "features": "settings.page_subtitle.features",
+        "downloads": "settings.page_subtitle.downloads",
         "spaces": "settings.page_subtitle.spaces",
         "passwords": "settings.page_subtitle.passwords",
         "scripts": "settings.page_subtitle.scripts",
@@ -169,11 +171,12 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         "general": "general basic startup restore session home homepage search engine user agent 通用 基础 启动 恢复 会话 主页 首页 搜索引擎",
         "appearance": "appearance theme dark light wallpaper background icon rounded 外观 主题 深色 浅色 壁纸 背景 图标 圆角",
         "privacy": "privacy ads adblock tracking anti fingerprint proxy location cache clear cleaning 隐私 广告 拦截 跟踪 指纹 代理 位置 缓存 清理",
-        "features": "features icloud cloud sync inspector mobile optimize bookmarks new tab external download 功能 云同步 检查器 移动端 书签 标签页 外部 下载",
+        "features": "features icloud cloud sync inspector mobile optimize bookmarks new tab external 功能 云同步 检查器 移动端 书签 标签页 外部",
+        "downloads": "download downloads manager progress pause cancel retry reveal finder open remove clear history 下载 下载管理 进度 取消 重试 历史 文件夹",
         "spaces": "spaces workspaces backup webdav cloud restore 空间 工作区 备份 云备份 恢复 webdav",
         "passwords": "password vault touch id autofill login credentials 密码 钥匙串 指纹 自动填充 登录",
         "scripts": "scripts userscript user script javascript css tampermonkey greasyfork 脚本 用户脚本 油猴",
-        "ai": "ai assistant chat model provider openai claude gemini 人工智能 助手 模型",
+        "ai": "ai assistant chat model provider openai claude gemini cli command line agent tools experimental 人工智能 助手 模型 命令行 智能体 工具 实验",
         "mcp": "mcp model context protocol server tools 工具 服务器",
         "skills": "skills skill prompt instructions 技能 提示词",
         "pro": "pro premium license unlock 专业版 高级 会员 授权",
@@ -667,7 +670,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         let pane = cachedPane(id)
         installHeaderActions(for: id)
         let isScriptsPane = id == "scripts"
-        let isWorkspacePane = id == "ai" || id == "mcp" || id == "skills"
+        let isWorkspacePane = id == "ai" || id == "mcp" || id == "skills" || id == "downloads"
         let isEdgeToEdgePane = isScriptsPane || isWorkspacePane
         if isEdgeToEdgePane {
             pane.identifier = NSUserInterfaceItemIdentifier("PreviewWorkspace")
@@ -684,7 +687,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
             pane.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor,
                                           constant: -SettingsMetrics.contentBottom)
         ])
-        if isEdgeToEdgePane {
+        if isEdgeToEdgePane && !wasCached {
             pane.heightAnchor.constraint(equalToConstant: SettingsMetrics.workspaceHeight).isActive = true
         }
         if isScriptsPane {
@@ -743,6 +746,8 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         case "appearance": view = buildPreviewAppearancePane()
         case "privacy": view = buildPreviewPrivacyPane()
         case "features": view = buildPreviewFeaturesPane()
+        case "downloads":
+            view = DownloadManagerContentView(manager: DownloadManager.shared)
         case "spaces":
             do { view = SpacesSettingsPane(registry: try SpaceRegistry()).makeView() }
             catch {
@@ -1081,8 +1086,9 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         showScripts()
     }
 
+    /// 设置内的下载入口直接切换到独立下载页；状态栏仍可打开独立窗口。
     @objc func showDownloadManager() {
-        DownloadManager.shared.showManager()
+        showSettings(pane: "downloads")
     }
 
     /// 背景下拉项序号：0 系统 / 1 纯色 / 2 图片 / 3 壁纸
@@ -1158,19 +1164,28 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
     }
 
     @objc func chooseHomeBackgroundImage() {
-        // 选图与复制逻辑与首页背景卡片共用 HomeBackgroundStore
-        guard let path = HomeBackgroundStore.chooseAndImportImage() else { return }
-        Preferences.homeBackgroundImagePath = path
-        Preferences.homeBackgroundMode = "image"
-        homeBackgroundPopup.selectItem(at: 2)
-        updateHomeBackgroundControls()
-        notifyHomeBackgroundChanged()
+        // 选图与复制逻辑与首页背景卡片共用 HomeBackgroundStore。
+        // 取消与导入失败必须区分，避免用户以为设置已经保存。
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let path = try HomeBackgroundStore.importImage(from: url)
+            Preferences.homeBackgroundImagePath = path
+            Preferences.homeBackgroundMode = "image"
+            homeBackgroundPopup.selectItem(at: 2)
+            updateHomeBackgroundControls()
+            notifyHomeBackgroundChanged()
+        } catch {
+            presentError(error)
+        }
     }
 
     @objc func clearHomeBackgroundImage() {
-        if let path = Preferences.homeBackgroundImagePath {
-            try? FileManager.default.removeItem(atPath: path)
-        }
+        HomeBackgroundStore.discardImportedImage(at: Preferences.homeBackgroundImagePath)
         Preferences.homeBackgroundImagePath = nil
         Preferences.homeBackgroundMode = "system"
         homeBackgroundPopup.selectItem(at: 0)

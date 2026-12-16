@@ -7,12 +7,22 @@ final class MockPasswordVaultKeychain: PasswordVaultKeychainStoring {
     var saveCount = 0
     var deleteCount = 0
     var loadError: Error?
+    var biometricAuthenticated = true
+    var biometricError: Error?
     var deviceAuthenticated = false
     var deviceFallbackError: Error?
     var domainState: Data?
+    private(set) var biometricCount = 0
     private(set) var fallbackCount = 0
+    private(set) var loadCount = 0
 
     func biometryDomainState() -> Data? { domainState }
+
+    func authenticateForBiometrics(reason: String) async throws -> Bool {
+        biometricCount += 1
+        if let biometricError { throw biometricError }
+        return biometricAuthenticated
+    }
 
     func authenticateForDeviceFallback(reason: String) async throws -> Bool {
         fallbackCount += 1
@@ -23,6 +33,7 @@ final class MockPasswordVaultKeychain: PasswordVaultKeychainStoring {
     func hasBiometricKey() throws -> Bool { value != nil }
 
     func loadBiometricKey() throws -> Data? {
+        loadCount += 1
         if let loadError { throw loadError }
         return value
     }
@@ -169,7 +180,7 @@ final class PasswordVaultTests: XCTestCase {
         #endif
     }
 
-    func testRecoveryKeyAndBiometricWrapperUnlockAndLockClearsPlaintext() throws {
+    func testRecoveryKeyAndBiometricWrapperUnlockAndLockClearsPlaintext() async throws {
         let store = makeStore()
         let recovery = try store.setup(masterPassword: "master password")
         XCTAssertEqual(recovery.count, 64)
@@ -181,7 +192,7 @@ final class PasswordVaultTests: XCTestCase {
         store.lock()
         XCTAssertThrowsError(try store.add(PasswordEntry(title: "blocked", username: "",
                                                           password: "", website: "")))
-        try store.unlockWithBiometrics()
+        try await store.unlockWithBiometrics()
         XCTAssertEqual(store.entries.count, 1)
         store.lock()
         try store.unlock(recoveryKey: recovery)
@@ -197,11 +208,37 @@ final class PasswordVaultTests: XCTestCase {
 
         let reloaded = makeStore()
         XCTAssertEqual(reloaded.state, .locked)
-        try reloaded.unlockWithBiometrics()
+        try await reloaded.unlockWithBiometrics()
         XCTAssertEqual(reloaded.entries.count, 1)
         reloaded.lock()
         keychain.value = Data(repeating: 0, count: 32)
-        XCTAssertThrowsError(try reloaded.unlockWithBiometrics())
+        do {
+            try await reloaded.unlockWithBiometrics()
+            XCTFail("损坏的包装密钥不应解锁")
+        } catch {
+            XCTAssertEqual(reloaded.state, .locked)
+        }
+    }
+
+    func testBiometricAuthenticationIsRequiredBeforeLoadingWrappedKey() async throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        try store.setBiometricsEnabled(true)
+        store.lock()
+
+        keychain.biometricAuthenticated = false
+        do {
+            try await store.unlockWithBiometrics()
+            XCTFail("未通过 Touch ID 认证不应解锁")
+        } catch PasswordVaultError.biometricsFailed {
+            XCTAssertEqual(store.state, .locked)
+            XCTAssertEqual(keychain.loadCount, 0, "认证前不得读取可解密的 vault key")
+        }
+
+        keychain.biometricAuthenticated = true
+        try await store.unlockWithBiometrics()
+        XCTAssertEqual(store.state, .unlocked)
+        XCTAssertEqual(keychain.loadCount, 1)
     }
 
     func testDevicePasswordFallbackStillRequiresWrappedVaultKey() async throws {
@@ -303,7 +340,7 @@ final class PasswordVaultTests: XCTestCase {
                                                        target: URL(string: "https://example.com.evil.test")!))
     }
 
-    func testChangedBiometryEnrollmentInvalidatesWrappedKey() throws {
+    func testChangedBiometryEnrollmentInvalidatesWrappedKey() async throws {
         keychain.domainState = Data("enrollment-v1".utf8)
         let store = makeStore()
         _ = try store.setup(masterPassword: "master password")
@@ -312,7 +349,12 @@ final class PasswordVaultTests: XCTestCase {
         store.lock()
 
         keychain.domainState = Data("enrollment-v2".utf8)
-        XCTAssertThrowsError(try store.unlockWithBiometrics())
+        do {
+            try await store.unlockWithBiometrics()
+            XCTFail("指纹录入变化后不应解锁")
+        } catch {
+            XCTAssertEqual(store.state, .locked)
+        }
         XCTAssertNil(keychain.value, "指纹录入变化后必须删除旧包装项")
         XCTAssertFalse(store.hasBiometricUnlock())
         XCTAssertEqual(store.state, .locked)

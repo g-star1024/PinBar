@@ -189,11 +189,63 @@ final class AIFloatingPlacementTests: XCTestCase {
         let filtered = visibleRows()
         XCTAssertEqual(filtered.count, 1, "代理应定位到隐私与广告，实际 \(filtered)")
         XCTAssertEqual(filtered.first?.accessibilityLabel(), L("pane.privacy"))
+        search.stringValue = "CLI"
+        controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification,
+                                                      object: search))
+        XCTAssertEqual(visibleRows().map { $0.accessibilityLabel() }, [LT("AI", "settings.title")],
+                       "CLI 应能直接搜索到 AI 模型设置")
+        search.stringValue = "download"
+        controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification,
+                                                      object: search))
+        XCTAssertEqual(visibleRows().map { $0.accessibilityLabel() }, [L("pane.downloads")])
         search.stringValue = ""
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification,
                                                       object: search))
         XCTAssertEqual(visibleRows().count, all.count)
         controller.close()
+    }
+
+    @MainActor
+    func testDownloadsSettingsPaneSharesManagerAndRestoresAfterRepeatedSelection() throws {
+        let controller = SettingsWindowController.shared
+        defer { controller.close() }
+
+        for _ in 0...2 {
+            controller.showSettings(pane: "downloads")
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+
+        let content = try XCTUnwrap(controller.window?.contentView)
+        func descendants(of view: NSView) -> [NSView] {
+            view.subviews.flatMap { [$0] + descendants(of: $0) }
+        }
+        let managerSubviews = descendants(of: content)
+        let managerView = try XCTUnwrap(managerSubviews.first {
+            $0 is DownloadManagerContentView
+        })
+        let tableView = try XCTUnwrap(managerSubviews.first {
+            $0.identifier?.rawValue == "pinbar.downloads.table"
+        } as? NSTableView)
+        let emptyLabel = try XCTUnwrap(managerSubviews.first {
+            $0.identifier?.rawValue == "pinbar.downloads.empty"
+        })
+        let clearButton = try XCTUnwrap(managerSubviews.first {
+            $0.identifier?.rawValue == "pinbar.downloads.clear"
+        } as? NSButton)
+
+        XCTAssertEqual(tableView.numberOfRows, DownloadManager.shared.items.count)
+        XCTAssertEqual(emptyLabel.isHidden, !DownloadManager.shared.items.isEmpty)
+        XCTAssertEqual(clearButton.isEnabled,
+                       DownloadManager.shared.items.contains { !$0.isActive })
+        XCTAssertEqual(managerView.constraints.filter {
+            $0.firstAttribute == .height && $0.relation == .equal
+                && abs($0.constant - SettingsMetrics.workspaceHeight) < 0.5
+        }.count, 1, "重复进入下载页不应重复添加固定高度约束")
+
+        controller.showSettings(pane: "general")
+        controller.showSettings(pane: "downloads")
+        XCTAssertTrue(descendants(of: content).contains { $0 is DownloadManagerContentView },
+                      "切走再回来应保留同一个下载管理器及其通知监听")
     }
 
     func testCriticalAIContractsRemainOutsideVisualComposer() throws {

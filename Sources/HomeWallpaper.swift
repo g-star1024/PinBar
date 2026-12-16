@@ -139,7 +139,7 @@ enum HomeBackgroundStore {
         return directory
     }
 
-    /// 弹出系统选图面板，复制到 Application Support/PinBar 并返回绝对路径；用户取消返回 nil。
+    /// 弹出系统选图面板，复制到当前空间的数据目录并返回绝对路径；用户取消返回 nil。
     static func chooseAndImportImage() -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
@@ -147,18 +147,44 @@ enum HomeBackgroundStore {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        do {
-            let manager = FileManager.default
-            let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension
-            let destination = try directory().appendingPathComponent("HomeBackground.\(ext)")
-            if manager.fileExists(atPath: destination.path) {
-                try manager.removeItem(at: destination)
-            }
-            try manager.copyItem(at: url, to: destination)
-            return destination.path
-        } catch {
-            return nil
+        return try? importImage(from: url)
+    }
+
+    /// 唯一文件名避免重复选图覆盖仍被其他偏好/备份引用的图片。
+    /// 成功导入后才返回路径；调用方随后原子更新背景偏好。
+    static func importImage(from source: URL,
+                            directory: URL? = nil,
+                            fileManager: FileManager = .default) throws -> String {
+        let folder = try directory ?? self.directory()
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let ext = source.pathExtension
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+        let pathExtension = ext.isEmpty ? "png" : ext
+        let destination = folder.appendingPathComponent(
+            "HomeBackground-\(UUID().uuidString).\(pathExtension)"
+        )
+        try fileManager.copyItem(at: source, to: destination)
+        guard let image = NSImage(contentsOf: destination), image.size.width > 0,
+              image.size.height > 0 else {
+            try? fileManager.removeItem(at: destination)
+            throw HomeBackgroundStoreError.invalidImage
         }
+        return destination.path
+    }
+
+    /// 只解除偏好引用；不删除文件。旧实现会在切换/清除背景时立即删除图片，
+    /// 导致仍被其他空间、备份或撤销状态引用的路径失效。
+    static func discardImportedImage(at path: String?) {
+        _ = path
+    }
+}
+
+enum HomeBackgroundStoreError: LocalizedError {
+    case invalidImage
+
+    var errorDescription: String? {
+        L("home.background.import_failed")
     }
 }
 

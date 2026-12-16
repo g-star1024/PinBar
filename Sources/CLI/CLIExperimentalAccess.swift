@@ -26,25 +26,86 @@ struct CLIExperimentalAccess {
     }
 
     func isEnabled(for entry: CLIAnythingCatalogEntry) -> Bool {
-        guard Self.isUserSelectable(entry) else { return false }
+        guard Self.isUserSelectable(entry), !isHidden(entry) else { return false }
         return enabledIDs().contains(entry.id)
     }
 
-    func setEnabled(_ enabled: Bool, for entry: CLIAnythingCatalogEntry) {
-        guard Self.isUserSelectable(entry) else { return }
+    /// - Parameter useBundledCandidate: 普通“启用”在有内置候选时为 true，
+    ///   会清除旧的外部路径，确保按钮语义与实际执行来源一致。外部程序选择
+    ///   流程传 false，以保留用户刚刚显式选择的路径。
+    func setEnabled(_ enabled: Bool,
+                    for entry: CLIAnythingCatalogEntry,
+                    useBundledCandidate: Bool = true) {
+        guard Self.isUserSelectable(entry), !isHidden(entry) else { return }
         var ids = enabledIDs()
         if enabled {
             ids.insert(entry.id)
+            if useBundledCandidate && Self.hasBundledExecutionCandidate(entry) {
+                var paths = executablePaths()
+                paths.removeValue(forKey: entry.id)
+                Preferences.set(paths, for: .cliExperimentalExecutablePaths, in: defaults)
+            }
         } else {
             ids.remove(entry.id)
-        }
-        Preferences.set(ids.sorted(), for: .cliExperimentalEnabledIDs, in: defaults)
-        if !enabled {
             var paths = executablePaths()
             paths.removeValue(forKey: entry.id)
             Preferences.set(paths, for: .cliExperimentalExecutablePaths, in: defaults)
         }
+        Preferences.set(ids.sorted(), for: .cliExperimentalEnabledIDs, in: defaults)
         bumpAuthorizationRevision()
+    }
+
+    func hiddenIDs() -> Set<String> {
+        Set(Preferences.stringArray(.cliExperimentalHiddenIDs, in: defaults) ?? [])
+    }
+
+    func isHidden(_ entry: CLIAnythingCatalogEntry) -> Bool {
+        hiddenIDs().contains(entry.id)
+    }
+
+    /// 从“我的 CLI 列表”移除。只撤销本机授权/路径并隐藏目录条目，
+    /// 不删除 App 包内 catalog、审计证据或固定资源；禁止项同样可隐藏。
+    func setHidden(_ hidden: Bool, for entry: CLIAnythingCatalogEntry) {
+        var hiddenIDs = hiddenIDs()
+        if hidden {
+            hiddenIDs.insert(entry.id)
+            var enabled = enabledIDs()
+            enabled.remove(entry.id)
+            Preferences.set(enabled.sorted(), for: .cliExperimentalEnabledIDs, in: defaults)
+            var paths = executablePaths()
+            paths.removeValue(forKey: entry.id)
+            Preferences.set(paths, for: .cliExperimentalExecutablePaths, in: defaults)
+        } else {
+            hiddenIDs.remove(entry.id)
+        }
+        Preferences.set(hiddenIDs.sorted(), for: .cliExperimentalHiddenIDs, in: defaults)
+        bumpAuthorizationRevision()
+    }
+
+    @discardableResult
+    func setEnabledBatch(_ enabled: Bool,
+                         for entries: [CLIAnythingCatalogEntry]) -> [CLIAnythingCatalogEntry] {
+        var changed: [CLIAnythingCatalogEntry] = []
+        for entry in entries where !isHidden(entry) {
+            if enabled {
+                guard Self.isUserSelectable(entry), executionSourceAvailable(entry) else { continue }
+                // 有内置候选时批量启用固定使用内置副本；只有无内置候选、
+                // 但用户已经显式选择并验证外部程序的条目才保留 external。
+                setEnabled(true, for: entry,
+                           useBundledCandidate: Self.hasBundledExecutionCandidate(entry))
+            } else {
+                setEnabled(false, for: entry)
+            }
+            changed.append(entry)
+        }
+        return changed
+    }
+
+    func executionSourceAvailable(_ entry: CLIAnythingCatalogEntry) -> Bool {
+        if let path = executablePath(for: entry) {
+            return Self.validatedUserExecutable(at: path) != nil
+        }
+        return Self.hasBundledExecutionCandidate(entry)
     }
 
     func executablePaths() -> [String: String] {
@@ -58,7 +119,7 @@ struct CLIExperimentalAccess {
 
     /// 用户明确选择自己安装的可执行文件。空字符串等同于清除。
     func setExecutablePath(_ path: String?, for entry: CLIAnythingCatalogEntry) {
-        guard Self.isUserSelectable(entry) else { return }
+        guard Self.isUserSelectable(entry), !isHidden(entry) else { return }
         var paths = executablePaths()
         let trimmed = path?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty {
@@ -96,7 +157,8 @@ struct CLIExperimentalAccess {
     /// 生成计划与审批后启动之间的授权快照。任何开关、单项状态或外部路径
     /// 变化都会产生不同 token；旧审批不能在撤销后（即使又重新启用）复活。
     func executionAuthorizationToken(for entry: CLIAnythingCatalogEntry) -> String? {
-        guard Self.isUserSelectable(entry), isMasterEnabled(), isEnabled(for: entry) else {
+        guard Self.isUserSelectable(entry), !isHidden(entry),
+              isMasterEnabled(), isEnabled(for: entry) else {
             return nil
         }
         let revision = defaults.integer(

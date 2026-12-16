@@ -3,17 +3,36 @@ import XCTest
 
 /// v0.7.0 起始页重设计的纯逻辑测试：搜索引擎映射、背景偏好 clamp/缺省、壁纸枚举完整性。
 final class HomeRedesignTests: XCTestCase {
+    private var savedDomain: [String: Any]?
 
     override func setUp() {
         super.setUp()
-        // 每个用例前清掉相关键，保证缺省值断言不受其他用例污染
+        // 保存并恢复完整偏好域，禁止单元测试清除用户真实壁纸。
+        if let bundleID = Bundle.main.bundleIdentifier {
+            savedDomain = UserDefaults.standard.persistentDomain(forName: bundleID)
+        }
         let defaults = UserDefaults.standard
         for key in [Preferences.Key.quickSearchEngine,
                     .homeBackgroundOpacity,
                     .homeBackgroundBlur,
-                    .homeWallpaperID] {
+                    .homeWallpaperID,
+                    .homeBackgroundMode,
+                    .homeBackgroundImagePath] {
             defaults.removeObject(forKey: key.rawValue)
         }
+    }
+
+    override func tearDown() {
+        if let bundleID = Bundle.main.bundleIdentifier {
+            if let savedDomain {
+                UserDefaults.standard.setPersistentDomain(savedDomain, forName: bundleID)
+            } else {
+                UserDefaults.standard.removePersistentDomain(forName: bundleID)
+            }
+            UserDefaults.standard.synchronize()
+        }
+        savedDomain = nil
+        super.tearDown()
     }
 
     func testSearchEngineTemplateMapping() {
@@ -62,6 +81,60 @@ final class HomeRedesignTests: XCTestCase {
         XCTAssertEqual(Preferences.homeBackgroundBlur, 30, accuracy: 0.001)
         Preferences.homeBackgroundBlur = 12
         XCTAssertEqual(Preferences.homeBackgroundBlur, 12, accuracy: 0.001)
+    }
+
+    func testImportedBackgroundImagesRemainAvailableWhenReplacingSelection() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PinBarBackgroundTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let source = directory.appendingPathComponent("source.png")
+        let image = NSImage(size: NSSize(width: 24, height: 16))
+        image.lockFocus()
+        NSColor.systemBlue.setFill()
+        NSRect(x: 0, y: 0, width: 24, height: 16).fill()
+        image.unlockFocus()
+        let rep = try XCTUnwrap(image.tiffRepresentation)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: rep))
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try png.write(to: source)
+
+        let first = try HomeBackgroundStore.importImage(from: source, directory: directory)
+        let second = try HomeBackgroundStore.importImage(from: source, directory: directory)
+        XCTAssertNotEqual(first, second, "重复选图不能覆盖旧文件")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second))
+
+        HomeBackgroundStore.discardImportedImage(at: first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first),
+                      "清除引用不能删除可能仍被备份/其他空间引用的图片")
+
+        Preferences.homeBackgroundImagePath = second
+        Preferences.homeBackgroundMode = "image"
+        UserDefaults.standard.synchronize()
+        let reloaded = UserDefaults.standard.string(
+            forKey: Preferences.Key.homeBackgroundImagePath.rawValue
+        )
+        XCTAssertEqual(reloaded, second)
+        XCTAssertEqual(Preferences.homeBackgroundMode, "image")
+        XCTAssertNotNil(NSImage(contentsOfFile: reloaded ?? ""))
+    }
+
+    func testWallpaperSelectionAndOpacitySurviveDefaultsReload() {
+        Preferences.homeWallpaperID = HomeWallpaper.aurora.rawValue
+        Preferences.homeBackgroundMode = "wallpaper"
+        Preferences.homeBackgroundOpacity = 0.64
+        Preferences.homeBackgroundBlur = 8
+        UserDefaults.standard.synchronize()
+
+        let defaults = UserDefaults.standard
+        XCTAssertEqual(defaults.string(forKey: Preferences.Key.homeWallpaperID.rawValue),
+                        HomeWallpaper.aurora.rawValue)
+        XCTAssertEqual(defaults.string(forKey: Preferences.Key.homeBackgroundMode.rawValue),
+                        "wallpaper")
+        XCTAssertEqual(Preferences.homeBackgroundOpacity, 0.64, accuracy: 0.001)
+        XCTAssertEqual(Preferences.homeBackgroundBlur, 8)
     }
 
     func testWallpaperRenderProducesImageAndCaches() {

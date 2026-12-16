@@ -89,7 +89,8 @@ protocol PasswordVaultKeychainStoring: AnyObject {
     func hasBiometricKey() throws -> Bool
     func saveBiometricKey(_ data: Data) throws
     func deleteBiometricKey() throws
-    /// 设备密码回退由 LAContext 策略控制；测试注入可模拟失败。
+    /// 生物识别与设备密码均由 LAContext 显式控制；测试注入可模拟失败。
+    func authenticateForBiometrics(reason: String) async throws -> Bool
     func authenticateForDeviceFallback(reason: String) async throws -> Bool
 }
 
@@ -120,7 +121,6 @@ final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
         var query = self.query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        query[kSecUseOperationPrompt as String] = LT("Passwords", "biometric.prompt")
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
@@ -141,25 +141,22 @@ final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
     }
 
     func saveBiometricKey(_ data: Data) throws {
-        var error: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(
-            kCFAllocatorDefault,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .userPresence,
-            &error
-        ) else {
-            throw PasswordVaultError.biometricsUnavailable
-        }
+        // 不使用 SecAccessControl(.userPresence)：ad-hoc / 无 provisioning 的
+        // Developer ID 构建在 macOS 上会在 SecItemAdd 阶段返回 -34018。
+        // 认证由 unlockWithBiometrics 的 LAContext 显式完成，读取前必须通过。
+        // 该项仍限制为本设备、解锁后可访问，不进入 iCloud 钥匙串。
         var attributes = query
         attributes[kSecValueData as String] = data
-        attributes[kSecAttrAccessControl as String] = access
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         let status = SecItemAdd(attributes as CFDictionary, nil)
         if status == errSecDuplicateItem {
-            let update = [kSecValueData as String: data,
-                          kSecAttrAccessControl as String: access] as CFDictionary
-            let updateStatus = SecItemUpdate(query as CFDictionary, update)
-            guard updateStatus == errSecSuccess else {
-                throw PasswordVaultError.keychain(updateStatus)
+            // 旧版本可能留下带 access control 的项；普通 update 无法移除其
+            // 访问控制属性，先删除这一生物识别包装项再重建。只删除随机
+            // vault key 的包装，不触碰密码库 JSON 或其他 Keychain 项。
+            try deleteBiometricKey()
+            let addStatus = SecItemAdd(attributes as CFDictionary, nil)
+            guard addStatus == errSecSuccess else {
+                throw PasswordVaultError.keychain(addStatus)
             }
         } else if status != errSecSuccess {
             throw PasswordVaultError.keychain(status)
@@ -177,6 +174,13 @@ final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
         let context = LAContext()
         var error: NSError?
         return context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
+    }
+
+    func authenticateForBiometrics(reason: String) async throws -> Bool {
+        let context = LAContext()
+        context.localizedFallbackTitle = LT("Passwords", "action.use_device_password")
+        return try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                                                 localizedReason: reason)
     }
 
     func authenticateForDeviceFallback(reason: String) async throws -> Bool {
@@ -359,22 +363,21 @@ final class PasswordVaultStore {
         try? FileManager.default.removeItem(at: biometryStateURL)
     }
 
-    func unlockWithBiometrics() throws {
+    func unlockWithBiometrics() async throws {
         try checkUnlockRateLimit()
         invalidateBiometryIfEnrollmentChanged()
         guard let file = vaultFile else { throw PasswordVaultError.notSetup }
         do {
-            guard let data = try keychain.loadBiometricKey() else {
-                throw PasswordVaultError.biometricsUnavailable
-            }
-            guard data.count == 32 else { throw PasswordVaultError.biometricsFailed }
-            let key = SymmetricKey(data: data)
-            try open(with: key, file: file)
-            recordUnlockSuccess()
+            let authenticated = try await keychain.authenticateForBiometrics(
+                reason: LT("Passwords", "biometric.prompt")
+            )
+            guard authenticated else { throw PasswordVaultError.biometricsFailed }
+            try openBiometricWrapper(file: file)
         } catch {
-            // 用户取消生物识别不应推进密码猜测限速；只有实际解密/Keychain
-            // 数据失败才计入。此处保留错误类型供 UI 区分。
+            // 用户取消/系统认证失败不应推进密码猜测限速；只有实际解密/Keychain
+            // 数据失败才计入。LAError 同样属于认证取消，不能记成密码库失败。
             if case PasswordVaultError.biometricsUnavailable = error { throw error }
+            if Self.isSystemAuthenticationCancellation(error) { throw error }
             throw recordUnlockFailure(error)
         }
     }
@@ -382,11 +385,39 @@ final class PasswordVaultStore {
     /// 设备密码仅用于系统身份认证。成功后仍须读取此前启用的 Keychain 包装项；
     /// 不会生成无主密码的后门，也不会把设备密码写入磁盘。
     func unlockWithDevicePasswordFallback() async throws {
+        try checkUnlockRateLimit()
+        invalidateBiometryIfEnrollmentChanged()
+        guard let file = vaultFile else { throw PasswordVaultError.notSetup }
         let authenticated = try await keychain.authenticateForDeviceFallback(
             reason: LT("Passwords", "biometric.prompt")
         )
         guard authenticated else { throw PasswordVaultError.biometricsFailed }
-        try unlockWithBiometrics()
+        do {
+            try openBiometricWrapper(file: file)
+            recordUnlockSuccess()
+        } catch {
+            if case PasswordVaultError.biometricsUnavailable = error { throw error }
+            throw recordUnlockFailure(error)
+        }
+    }
+
+    private static func isSystemAuthenticationCancellation(_ error: Error) -> Bool {
+        if case PasswordVaultError.biometricsFailed = error { return true }
+        let nsError = error as NSError
+        return nsError.domain == LAError.errorDomain
+            && [LAError.userCancel.rawValue, LAError.appCancel.rawValue,
+                LAError.authenticationFailed.rawValue, LAError.userFallback.rawValue]
+                .contains(nsError.code)
+    }
+
+    private func openBiometricWrapper(file: PasswordVaultFile) throws {
+        guard let data = try keychain.loadBiometricKey() else {
+            throw PasswordVaultError.biometricsUnavailable
+        }
+        guard data.count == 32 else { throw PasswordVaultError.biometricsFailed }
+        let key = SymmetricKey(data: data)
+        try open(with: key, file: file)
+        recordUnlockSuccess()
     }
 
     /// 仅查询包装项是否存在；不读取可解密的 vault key，也不触发系统认证。

@@ -95,6 +95,7 @@
 "toolbar.menu" = "Menu";
 "menu.window_options" = "Window Options";
 "menu.reorder_hint" = "Reorder icons?";
+"pane.downloads" = "Downloads";
 "pane.features" = "Features";
 "pane.scripts" = "Scripts";
 "pane.pro" = "Pro";
@@ -329,6 +330,7 @@ v0.1.0
 "settings.home_background.custom_image" = "Background Image:";
 "settings.home_background.choose" = "Choose Image…";
 "settings.home_background.clear" = "Clear Image";
+"home.background.import_failed" = "The selected image could not be read. Choose a valid PNG, JPEG or another image format supported by macOS.";
 "pane.appearance" = "Appearance";
 "pane.privacy" = "Privacy & Ads";
 "settings.theme" = "Theme Color:";
@@ -439,7 +441,7 @@ v0.1.0
 
 /* Downloads and bookmark opening */
 "settings.downloads" = "Downloads:";
-"settings.downloads.open" = "Open Download Manager…";
+"settings.downloads.open" = "Manage Downloads…";
 "settings.downloads.hint" = "View progress, cancel, retry, browse history, and reveal files in Finder";
 "menu.downloads" = "Download Manager…";
 "menu.bookmark_open_panel" = "Open in Independent Panel";
@@ -726,6 +728,7 @@ v0.1.0
 "settings.page_subtitle.appearance" = "Themes, accent colors and home-grid backgrounds";
 "settings.page_subtitle.privacy" = "Blocking, tracking protection and local browsing data";
 "settings.page_subtitle.features" = "Browsing enhancements, script access and proxy";
+"settings.page_subtitle.downloads" = "Track progress, retry failures, open files and clear history";
 "settings.page_subtitle.scripts" = "Install, manage and edit JavaScript / CSS";
 "settings.page_subtitle.ai" = "Manage providers, credentials and the browser assistant";
 "settings.page_subtitle.mcp" = "Connect local and remote tool servers";

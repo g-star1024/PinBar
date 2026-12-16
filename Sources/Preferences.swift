@@ -36,6 +36,7 @@ enum Preferences {
         case cliExperimentalToolsEnabled = "pinbar.cliExperimentalToolsEnabled"
         case cliExperimentalEnabledIDs = "pinbar.cliExperimentalEnabledIDs"
         case cliExperimentalExecutablePaths = "pinbar.cliExperimentalExecutablePaths"
+        case cliExperimentalHiddenIDs = "pinbar.cliExperimentalHiddenIDs"
         case cliExperimentalAuthorizationRevision = "pinbar.cliExperimentalAuthorizationRevision"
         case devicePreset = "pinbar.devicePreset"
         // v0.3.0 新增

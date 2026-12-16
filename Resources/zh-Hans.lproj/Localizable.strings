@@ -96,6 +96,7 @@
 "menu.window_options" = "窗口选项";
 "menu.reorder_hint" = "调整图标顺序?";
 "pane.features" = "功能";
+"pane.downloads" = "下载管理";
 "pane.scripts" = "脚本";
 "pane.pro" = "Pro";
 "pane.news" = "新鲜事";
@@ -330,6 +331,7 @@ v0.1.0
 "settings.home_background.custom_image" = "背景图片:";
 "settings.home_background.choose" = "选择图片…";
 "settings.home_background.clear" = "清除图片";
+"home.background.import_failed" = "无法读取所选图片。请选择有效的 PNG、JPEG 或其他 macOS 支持的图片文件后重试。";
 "pane.appearance" = "外观";
 "pane.privacy" = "隐私与广告";
 "settings.theme" = "主题颜色:";
@@ -440,7 +442,7 @@ v0.1.0
 
 /* 下载入口与书签打开方式 */
 "settings.downloads" = "下载管理:";
-"settings.downloads.open" = "打开下载管理器…";
+"settings.downloads.open" = "管理下载…";
 "settings.downloads.hint" = "查看进度、取消、重试、历史记录，并在 Finder 中显示";
 "menu.downloads" = "下载管理器…";
 "menu.bookmark_open_panel" = "在独立面板中打开";
@@ -726,6 +728,7 @@ v0.1.0
 "settings.page_subtitle.appearance" = "主题、强调色与起始页背景";
 "settings.page_subtitle.privacy" = "拦截、防跟踪与本机浏览数据";
 "settings.page_subtitle.features" = "浏览增强、脚本入口与网络代理";
+"settings.page_subtitle.downloads" = "查看下载进度、重试失败项目、打开文件或清理历史";
 "settings.page_subtitle.scripts" = "安装、管理与编辑 JavaScript / CSS";
 "settings.page_subtitle.ai" = "管理模型服务、连接凭据与访问窗";
 "settings.page_subtitle.mcp" = "连接本地与远程工具服务";

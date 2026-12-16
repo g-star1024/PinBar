@@ -21,6 +21,16 @@ final class CLIExperimentalSettingsTests: XCTestCase {
         _ = controller.view
         window.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        if ProcessInfo.processInfo.environment["PINBAR_CAPTURE_CLI_UI"] == "1",
+           let image = CGWindowListCreateImage(.null, .optionIncludingWindow,
+                                                CGWindowID(window.windowNumber),
+                                                [.boundsIgnoreFraming, .bestResolution]),
+           let data = NSBitmapImageRep(cgImage: image)
+            .representation(using: .png, properties: [:]) {
+            try? FileManager.default.createDirectory(atPath: "/tmp/pinbar-snapshots",
+                                                      withIntermediateDirectories: true)
+            try? data.write(to: URL(fileURLWithPath: "/tmp/pinbar-snapshots/cli-batch-empty.png"))
+        }
     }
 
     override func tearDown() {
@@ -44,6 +54,16 @@ final class CLIExperimentalSettingsTests: XCTestCase {
         return walk(controller.view)
     }
 
+    func testNoSelectionHidesSingleEntryButtonsAndShowsMeaningfulHint() throws {
+        let enable = try XCTUnwrap(descendant("cli.experimental.enable") as? NSButton)
+        let executable = try XCTUnwrap(descendant("cli.experimental.executable") as? NSButton)
+        let remove = try XCTUnwrap(descendant("cli.experimental.remove") as? NSButton)
+        XCTAssertTrue(enable.isHidden)
+        XCTAssertTrue(executable.isHidden)
+        XCTAssertTrue(remove.isHidden)
+        XCTAssertFalse(enable.title.isEmpty)
+    }
+
     func testCatalogLoadsClosedByDefaultAndSearchIsAccessible() throws {
         let table = try XCTUnwrap(descendant("cli.experimental.entries") as? NSTableView)
         XCTAssertEqual(table.numberOfRows, 107)
@@ -60,7 +80,10 @@ final class CLIExperimentalSettingsTests: XCTestCase {
 
         let button = try XCTUnwrap(descendant("cli.experimental.enable") as? NSButton)
         XCTAssertFalse(button.isEnabled, "商业排除项不能启用")
+        XCTAssertFalse(button.isHidden)
         XCTAssertEqual(button.title, LT("CLI", "settings.enable"))
+        let remove = try XCTUnwrap(descendant("cli.experimental.remove") as? NSButton)
+        XCTAssertTrue(remove.isEnabled, "禁止项也必须能从本地列表移除")
     }
 
     func testSearchDownArrowSelectsFirstResultAndMovesFocusToTable() throws {
@@ -125,5 +148,69 @@ final class CLIExperimentalSettingsTests: XCTestCase {
         access.setEnabled(false, for: entry)
         controller.reload()
         XCTAssertFalse(access.isEnabled(for: entry))
+    }
+
+    func testEnableUsesBundledByDefaultAndExplicitExternalSelectionKeepsPath() throws {
+        let entry = try XCTUnwrap(CLIAnythingCatalog.entries.first {
+            CLIExperimentalAccess.hasBundledExecutionCandidate($0)
+        })
+        let executable = "/bin/echo"
+        access.setMasterEnabled(true)
+        access.setExecutablePath(executable, for: entry)
+        access.setEnabled(true, for: entry)
+        XCTAssertNil(access.executablePath(for: entry),
+                      "普通启用有内置候选时应清除旧外部路径")
+        XCTAssertTrue(access.executionAuthorizationToken(for: entry)?.contains(":bundled:") ?? false)
+
+        access.setExecutablePath(executable, for: entry)
+        access.setEnabled(true, for: entry, useBundledCandidate: false)
+        XCTAssertEqual(access.executablePath(for: entry), executable)
+        XCTAssertTrue(access.executionAuthorizationToken(for: entry)?.contains(":external:") ?? false)
+    }
+
+    func testBlockedAndAllEntriesCanBeHiddenAndRestoredWithoutChangingPolicy() throws {
+        let blocked = try XCTUnwrap(CLIAnythingCatalog.entries.first {
+            !CLIExperimentalAccess.isUserSelectable($0)
+        })
+        access.setMasterEnabled(true)
+        access.setHidden(true, for: blocked)
+        controller.reload()
+        XCTAssertTrue(access.isHidden(blocked))
+        XCTAssertFalse(access.isEnabled(for: blocked))
+        XCTAssertNil(access.executablePath(for: blocked))
+        XCTAssertEqual(controller.numberOfRows(in: try XCTUnwrap(
+            descendant("cli.experimental.entries") as? NSTableView
+        )), 106)
+
+        access.setHidden(false, for: blocked)
+        XCTAssertFalse(access.isHidden(blocked))
+        XCTAssertFalse(access.isEnabled(for: blocked), "恢复后仍必须默认禁用")
+        XCTAssertFalse(CLIExperimentalAccess.isUserSelectable(blocked),
+                       "隐藏/恢复不能改变禁止执行策略")
+    }
+
+    func testBatchEnableSkipsBlockedAndMissingSourcesAndDisableClearsAuthorization() throws {
+        let bundled = try XCTUnwrap(CLIAnythingCatalog.entries.first {
+            CLIExperimentalAccess.hasBundledExecutionCandidate($0)
+        })
+        let blocked = try XCTUnwrap(CLIAnythingCatalog.entries.first {
+            !CLIExperimentalAccess.isUserSelectable($0)
+        })
+        let missing = try XCTUnwrap(CLIAnythingCatalog.entries.first {
+            CLIExperimentalAccess.isUserSelectable($0)
+                && !CLIExperimentalAccess.hasBundledExecutionCandidate($0)
+                && $0.id != bundled.id
+        })
+        access.setMasterEnabled(true)
+        let changed = access.setEnabledBatch(true, for: [bundled, blocked, missing])
+        XCTAssertEqual(changed.map(\.id), [bundled.id])
+        XCTAssertTrue(access.isEnabled(for: bundled))
+        XCTAssertFalse(access.isEnabled(for: blocked))
+        XCTAssertFalse(access.isEnabled(for: missing))
+
+        let disabled = access.setEnabledBatch(false, for: [bundled])
+        XCTAssertEqual(disabled.count, 1)
+        XCTAssertFalse(access.isEnabled(for: bundled))
+        XCTAssertNil(access.executionAuthorizationToken(for: bundled))
     }
 }

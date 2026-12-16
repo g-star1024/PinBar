@@ -1,14 +1,7 @@
 import Cocoa
 
 final class DownloadManagerWindowController: NSWindowController {
-    private let manager: DownloadManager
-    private var tableView: NSTableView!
-    private var emptyLabel: NSTextField!
-    private var clearButton: NSButton!
-    private var notificationObservers: [NSObjectProtocol] = []
-
     init(manager: DownloadManager) {
-        self.manager = manager
         let contentRect = NSRect(x: 0, y: 0, width: 720, height: 460)
         let styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
         let window = NSWindow(
@@ -23,6 +16,35 @@ final class DownloadManagerWindowController: NSWindowController {
         window.center()
 
         super.init(window: window)
+
+        let contentView = DownloadManagerContentView(manager: manager, frame: contentRect)
+        contentView.autoresizingMask = [.width, .height]
+        window.contentView = contentView
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func present() {
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+/// 独立下载窗口与设置中心共用的完整下载管理器。
+final class DownloadManagerContentView: NSView {
+    private let manager: DownloadManager
+    private var tableView: NSTableView!
+    private var emptyLabel: NSTextField!
+    private var clearButton: NSButton!
+    private var notificationObservers: [NSObjectProtocol] = []
+
+    init(manager: DownloadManager, frame frameRect: NSRect = .zero) {
+        self.manager = manager
+        super.init(frame: frameRect)
+        identifier = NSUserInterfaceItemIdentifier("pinbar.downloads.manager")
         buildContents()
         reloadContents()
 
@@ -51,15 +73,7 @@ final class DownloadManagerWindowController: NSWindowController {
         notificationObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
-    func present() {
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
     private func buildContents() {
-        guard let contentView = window?.contentView else { return }
-
         let scrollView = NSScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.hasVerticalScroller = true
@@ -77,6 +91,8 @@ final class DownloadManagerWindowController: NSWindowController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        tableView.identifier = NSUserInterfaceItemIdentifier("pinbar.downloads.table")
+        tableView.setAccessibilityLabel(L("downloads.title"))
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("DownloadColumn"))
         column.resizingMask = .autoresizingMask
@@ -89,6 +105,7 @@ final class DownloadManagerWindowController: NSWindowController {
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.font = Typography.emphasized()
         emptyLabel.alignment = .center
+        emptyLabel.identifier = NSUserInterfaceItemIdentifier("pinbar.downloads.empty")
         self.emptyLabel = emptyLabel
 
         let folderButton = NSButton(
@@ -99,6 +116,7 @@ final class DownloadManagerWindowController: NSWindowController {
         folderButton.translatesAutoresizingMaskIntoConstraints = false
         folderButton.applySubtleStyle(font: Typography.caption())
         folderButton.controlSize = .small
+        folderButton.identifier = NSUserInterfaceItemIdentifier("pinbar.downloads.folder")
 
         let clearButton = NSButton(
             title: L("downloads.clear"),
@@ -108,27 +126,28 @@ final class DownloadManagerWindowController: NSWindowController {
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         clearButton.applySubtleStyle(font: Typography.caption())
         clearButton.controlSize = .small
+        clearButton.identifier = NSUserInterfaceItemIdentifier("pinbar.downloads.clear")
         self.clearButton = clearButton
 
-        contentView.addSubview(scrollView)
-        contentView.addSubview(emptyLabel)
-        contentView.addSubview(folderButton)
-        contentView.addSubview(clearButton)
+        addSubview(scrollView)
+        addSubview(emptyLabel)
+        addSubview(folderButton)
+        addSubview(clearButton)
 
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Spacing.l),
-            scrollView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Spacing.l),
-            scrollView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Spacing.l),
+            scrollView.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.l),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.l),
             scrollView.bottomAnchor.constraint(equalTo: folderButton.topAnchor, constant: -Spacing.m),
 
             emptyLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
 
-            folderButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Spacing.l),
-            folderButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Spacing.m),
+            folderButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.l),
+            folderButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.m),
 
-            clearButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Spacing.l),
-            clearButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Spacing.m)
+            clearButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.l),
+            clearButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.m)
         ])
     }
 
@@ -156,7 +175,7 @@ final class DownloadManagerWindowController: NSWindowController {
     }
 }
 
-extension DownloadManagerWindowController: NSTableViewDataSource, NSTableViewDelegate {
+extension DownloadManagerContentView: NSTableViewDataSource, NSTableViewDelegate {
     func numberOfRows(in tableView: NSTableView) -> Int {
         displayedItems().count
     }
