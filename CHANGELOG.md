@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.11.4 — 2026-12-16
+
+### 修复 / Fixed
+- CLI 实验访问管理器新增明确的“关闭 / Close”按钮，同时支持以 attached sheet 和独立窗口展示；关闭不会改变总开关、单项授权或外部程序路径。
+- 补充关闭按钮的 accessibility identifier、中英文案和 attached-sheet 生命周期测试。
+
+### 验证 / Verification
+- 关闭按钮及管理器 4 项定向测试通过；最终本地全量 **322 项 XCTest、0 failures，TEST SUCCEEDED**。CI universal Release 与 DMG 校验以 Release 资产及后续核验为准。
+- 本版本不改变 0.11.3 的 CLI 授权、密码库、工作区、WebDAV 或内容规则修复。
+
+### 发布与合规 / Release & Compliance
+- CI 包仍为 **ad-hoc 签名、未 Developer ID 签名、未公证**。
+- 107 个 CLI 审计条目仍全部 `releaseAllowed=false`；本机启用不改变许可证、SBOM、发布或再分发结论。
+
 ## v0.11.3 — 2026-12-16
 
 ### 修复 / Fixed

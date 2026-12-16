@@ -15,6 +15,7 @@
 "settings.manager.search" = "搜索名称或 ID";
 "settings.manager.table" = "CLI 工具及启用状态";
 "settings.manager.select_hint" = "选择一个条目查看来源、风险和可执行文件设置。";
+"settings.manager.close" = "关闭";
 "settings.status.excluded" = "禁止接入：商业/专有或无再分发权";
 "settings.status.enabled_bundled" = "已启用 · App 内候选";
 "settings.status.enabled_external" = "已启用 · 本机指定程序";

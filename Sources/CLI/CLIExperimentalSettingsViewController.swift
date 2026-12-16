@@ -13,6 +13,7 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
     private let enableButton = NSButton(title: "", target: nil, action: nil)
     private let executableButton = NSButton(title: "", target: nil, action: nil)
+    private let closeButton = NSButton(title: "", target: nil, action: nil)
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
 
     init(access: CLIExperimentalAccess = CLIExperimentalAccess()) {
@@ -76,11 +77,16 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
         executableButton.bezelStyle = .rounded
         executableButton.target = self
         executableButton.action = #selector(chooseExecutable)
+        closeButton.title = LT("CLI", "settings.manager.close")
+        closeButton.bezelStyle = .rounded
+        closeButton.setAccessibilityIdentifier("cli.experimental.close")
+        closeButton.target = self
+        closeButton.action = #selector(closeManager)
         statusLabel.font = .systemFont(ofSize: 10)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.maximumNumberOfLines = 3
 
-        let actions = NSStackView(views: [enableButton, executableButton, NSView(), statusLabel])
+        let actions = NSStackView(views: [enableButton, executableButton, statusLabel, NSView(), closeButton])
         actions.orientation = .horizontal
         actions.alignment = .centerY
         actions.spacing = 10
@@ -127,6 +133,15 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
             return false
         }
         return true
+    }
+
+    @objc private func closeManager() {
+        guard let window = view.window else { return }
+        if let parent = window.sheetParent {
+            parent.endSheet(window)
+        } else {
+            window.close()
+        }
     }
 
     @objc private func searchChanged() { reload() }

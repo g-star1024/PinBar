@@ -15,6 +15,7 @@
 "settings.manager.search" = "Search name or ID";
 "settings.manager.table" = "CLI tools and activation status";
 "settings.manager.select_hint" = "Select an entry to inspect its source, risks and executable settings.";
+"settings.manager.close" = "Close";
 "settings.status.excluded" = "Blocked: commercial/proprietary or no redistribution rights";
 "settings.status.enabled_bundled" = "Enabled · bundled candidate";
 "settings.status.enabled_external" = "Enabled · local executable";

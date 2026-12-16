@@ -85,6 +85,25 @@ final class CLIExperimentalSettingsTests: XCTestCase {
         XCTAssertFalse(button.isEnabled)
     }
 
+    func testCloseButtonEndsAttachedSheetWithoutChangingAuthorization() throws {
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        parent.makeKeyAndOrderFront(nil)
+        defer { parent.orderOut(nil) }
+        parent.beginSheet(window)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertNotNil(window.sheetParent)
+
+        let close = try XCTUnwrap(descendant("cli.experimental.close") as? NSButton)
+        XCTAssertEqual(close.title, LT("CLI", "settings.manager.close"))
+        XCTAssertTrue(close.isEnabled)
+        close.target?.perform(close.action, with: close)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertNil(window.sheetParent)
+        XCTAssertFalse(access.isMasterEnabled())
+        XCTAssertTrue(access.enabledIDs().isEmpty)
+    }
+
     func testBundledCandidateCanBeEnabledWithoutPanelAndThenDisabled() throws {
         let table = try XCTUnwrap(descendant("cli.experimental.entries") as? NSTableView)
         let entry = try XCTUnwrap(CLIAnythingCatalog.entries.first { $0.id == "hkuds:mermaid" })
