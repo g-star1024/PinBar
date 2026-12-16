@@ -27,6 +27,7 @@ enum CLIAnythingError: Error, LocalizedError {
     case pythonRuntimeMissing
     case entryPointMissing
     case invalidResourcePath
+    case invalidExecutablePath
 
     var errorDescription: String? {
         switch self {
@@ -35,6 +36,7 @@ enum CLIAnythingError: Error, LocalizedError {
         case .pythonRuntimeMissing: return LT("CLI", "error.python_missing")
         case .entryPointMissing: return LT("CLI", "error.entry_missing")
         case .invalidResourcePath: return LT("CLI", "error.resource_path")
+        case .invalidExecutablePath: return LT("CLI", "error.invalid_executable_path")
         }
     }
 }
@@ -49,12 +51,19 @@ final class CLIAnythingTool: AgentToolExecuting {
     private let pythonURL: URL?
     private let resourceRoot: URL?
     private let timeout: TimeInterval
+    private let access: CLIExperimentalAccess
 
     init?(entry: CLIAnythingCatalogEntry,
           pythonURL: URL? = nil,
           resourceRoot: URL? = nil,
-          timeout: TimeInterval = 120) {
-        guard CLIAnythingToolDescriptor(entry: entry).isEligibleForExperimentalAI else { return nil }
+          timeout: TimeInterval = 120,
+          access: CLIExperimentalAccess = CLIExperimentalAccess()) {
+        // 商业排除始终优先；总开关和单项启用缺一不可。
+        guard CLIExperimentalAccess.isUserSelectable(entry),
+              access.isMasterEnabled(), access.isEnabled(for: entry) else { return nil }
+        let hasExternalExecutable = access.executablePath(for: entry) != nil
+        guard hasExternalExecutable || CLIExperimentalAccess.hasBundledExecutionCandidate(entry) else { return nil }
+        self.access = access
         self.entry = entry
         self.pythonURL = pythonURL ?? Self.findPython()
         self.resourceRoot = resourceRoot ?? Bundle.main.resourceURL?
@@ -141,6 +150,11 @@ final class CLIAnythingTool: AgentToolExecuting {
     }
 
     private func makePlan(argumentsJSON: String, context: AgentToolContext) throws -> CLIExecutionPlan {
+        // 用户可能在工具注册后关闭总开关或撤销单项授权；执行前重新读取。
+        guard CLIExperimentalAccess.isUserSelectable(entry),
+              access.isMasterEnabled(), access.isEnabled(for: entry) else {
+            throw CLIAnythingError.unavailable
+        }
         guard let data = argumentsJSON.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys).isSubset(of: ["arguments", "working_directory"]),
@@ -168,7 +182,28 @@ final class CLIAnythingTool: AgentToolExecuting {
             workingDirectory = workingRoot
         }
 
-        guard let resourceRoot,
+        let risk = CLIRiskLevel.from(catalogRisk: entry.riskLevel)
+        let requiresNetwork = entry.permissionFlags.contains { $0.hasPrefix("network:") }
+
+        if let externalPath = access.executablePath(for: entry) {
+            guard let executable = CLIExperimentalAccess.validatedUserExecutable(at: externalPath) else {
+                throw CLIAnythingError.invalidExecutablePath
+            }
+            let spec = CLICommandSpec(
+                executableURL: executable,
+                arguments: arguments,
+                workingDirectory: workingDirectory,
+                // 外部二进制的真实行为不受目录静态扫描约束：即使 catalog
+                // 标记 readOnly，也必须逐次审批并提示潜在联网风险。
+                risk: .high,
+                requiresNetwork: true,
+                environment: [:]
+            )
+            return CLIExecutionPlan(spec: spec, policy: policy, workingDirectory: workingDirectory)
+        }
+
+        guard CLIExperimentalAccess.hasBundledExecutionCandidate(entry),
+              let resourceRoot,
               let bundlePath = entry.appBundlePath else {
             throw CLIAnythingError.invalidResourcePath
         }
@@ -229,8 +264,6 @@ final class CLIAnythingTool: AgentToolExecuting {
             executable = executableURL
         }
 
-        let risk = CLIRiskLevel.from(catalogRisk: entry.riskLevel)
-        let requiresNetwork = entry.permissionFlags.contains { $0.hasPrefix("network:") }
         let spec = CLICommandSpec(
             executableURL: executable,
             arguments: prefix + arguments,

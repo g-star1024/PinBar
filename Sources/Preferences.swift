@@ -34,6 +34,8 @@ enum Preferences {
         case allowInspector = "pinbar.allowInspector"
         case passwordAutofillEnabled = "pinbar.passwordAutofillEnabled"
         case cliExperimentalToolsEnabled = "pinbar.cliExperimentalToolsEnabled"
+        case cliExperimentalEnabledIDs = "pinbar.cliExperimentalEnabledIDs"
+        case cliExperimentalExecutablePaths = "pinbar.cliExperimentalExecutablePaths"
         case devicePreset = "pinbar.devicePreset"
         // v0.3.0 新增
         case themeID = "pinbar.themeID"
@@ -66,20 +68,37 @@ enum Preferences {
         case aiFloatingPositionY = "pinbar.aiFloatingPosition.y"
     }
 
-    static func string(_ key: Key) -> String? {
-        defaults.string(forKey: key.rawValue)
+    // CLI 测试可注入独立 suite；生产调用始终使用 SpaceContext.defaults。
+    static func string(_ key: Key, in store: UserDefaults? = nil) -> String? {
+        (store ?? defaults).string(forKey: key.rawValue)
     }
 
-    static func set(_ value: String?, for key: Key) {
-        defaults.set(value, forKey: key.rawValue)
+    static func set(_ value: String?, for key: Key, in store: UserDefaults? = nil) {
+        (store ?? defaults).set(value, forKey: key.rawValue)
     }
 
-    static func bool(_ key: Key) -> Bool {
-        defaults.bool(forKey: key.rawValue)
+    static func bool(_ key: Key, in store: UserDefaults? = nil) -> Bool {
+        (store ?? defaults).bool(forKey: key.rawValue)
     }
 
-    static func set(_ value: Bool, for key: Key) {
-        defaults.set(value, forKey: key.rawValue)
+    static func set(_ value: Bool, for key: Key, in store: UserDefaults? = nil) {
+        (store ?? defaults).set(value, forKey: key.rawValue)
+    }
+
+    static func stringArray(_ key: Key, in store: UserDefaults? = nil) -> [String]? {
+        (store ?? defaults).stringArray(forKey: key.rawValue)
+    }
+
+    static func dictionary(_ key: Key, in store: UserDefaults? = nil) -> [String: Any]? {
+        (store ?? defaults).dictionary(forKey: key.rawValue)
+    }
+
+    static func set(_ value: [String], for key: Key, in store: UserDefaults? = nil) {
+        (store ?? defaults).set(value, forKey: key.rawValue)
+    }
+
+    static func set(_ value: [String: String], for key: Key, in store: UserDefaults? = nil) {
+        (store ?? defaults).set(value, forKey: key.rawValue)
     }
 
     static func set(_ value: Double, for key: Key) {

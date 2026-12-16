@@ -32,6 +32,8 @@ final class CLICommandRunnerTests: XCTestCase {
     private var root: URL!
     private var outside: URL!
     private var auditURL: URL!
+    private var testDefaults: UserDefaults?
+    private var testDefaultsSuite: String?
 
     override func setUpWithError() throws {
         let base = FileManager.default.temporaryDirectory
@@ -44,10 +46,26 @@ final class CLICommandRunnerTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        if let suiteName = testDefaultsSuite {
+            testDefaults?.removePersistentDomain(forName: suiteName)
+        }
+        testDefaults = nil
+        testDefaultsSuite = nil
         try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
         root = nil
         outside = nil
         auditURL = nil
+    }
+
+    private func makeEnabledAccess(for entry: CLIAnythingCatalogEntry) -> CLIExperimentalAccess {
+        let suite = "pinbar.cli-tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        testDefaults = defaults
+        testDefaultsSuite = suite
+        let access = CLIExperimentalAccess(defaults: defaults)
+        access.setMasterEnabled(true)
+        access.setEnabled(true, for: entry)
+        return access
     }
 
     private func makeSpec(arguments: [String] = [],
@@ -148,6 +166,114 @@ final class CLICommandRunnerTests: XCTestCase {
         XCTAssertEqual(cloak.distributionExclusionReason, "proprietary-binary-no-redistribution-or-oem-saas-rights")
         XCTAssertNil(cloak.appBundlePath)
         XCTAssertNil(CLIAnythingTool(entry: cloak))
+    }
+
+    func testExperimentalActivationDefaultsOffAndIsPerEntry() throws {
+        let first = try makeShellCatalogEntry()
+        let secondBase = try XCTUnwrap(CLIAnythingCatalog.entries.first(where: { $0.name == "intelwatch" }))
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(secondBase)) as? [String: Any])
+        object["appBundlePath"] = first.appBundlePath
+        object["sourceInclusionAllowed"] = true
+        object["sourcePinned"] = true
+        object["executableStatus"] = "passed-help"
+        object["versionMatches"] = true
+        let secondData = try JSONSerialization.data(withJSONObject: object)
+        let second = try JSONDecoder().decode(CLIAnythingCatalogEntry.self, from: secondData)
+
+        let suite = "pinbar.cli-tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        testDefaults = defaults
+        testDefaultsSuite = suite
+        let access = CLIExperimentalAccess(defaults: defaults)
+
+        XCTAssertFalse(access.isMasterEnabled())
+        XCTAssertFalse(access.isEnabled(for: first))
+        XCTAssertNil(CLIAnythingTool(entry: first, access: access))
+
+        access.setMasterEnabled(true)
+        XCTAssertNil(CLIAnythingTool(entry: first, access: access), "总开关不得自动启用单项")
+        access.setEnabled(true, for: first)
+        XCTAssertTrue(access.isEnabled(for: first))
+        XCTAssertFalse(access.isEnabled(for: second))
+        XCTAssertNotNil(CLIAnythingTool(entry: first, access: access))
+        XCTAssertNil(CLIAnythingTool(entry: second, access: access))
+
+        access.setEnabled(false, for: first)
+        XCTAssertNil(CLIAnythingTool(entry: first, access: access))
+    }
+
+    func testMasterSwitchAndRevocationAreCheckedAgainAtExecution() throws {
+        let entry = try makeShellCatalogEntry()
+        let access = makeEnabledAccess(for: entry)
+        let tool = try XCTUnwrap(CLIAnythingTool(
+            entry: entry, pythonURL: nil, resourceRoot: root,
+            timeout: 5, access: access
+        ))
+        let context = AgentToolContext(policy: AgentPathPolicy(rootDirectory: root),
+                                       approval: CLITestApproval())
+
+        access.setMasterEnabled(false)
+        var rejected = false
+        tool.execute(argumentsJSON: #"{"arguments":[]}"#, context: context) { result in
+            if case .failure = result { rejected = true }
+        }
+        XCTAssertTrue(rejected)
+
+        access.setMasterEnabled(true)
+        access.setEnabled(false, for: entry)
+        rejected = false
+        tool.execute(argumentsJSON: #"{"arguments":[]}"#, context: context) { result in
+            if case .failure = result { rejected = true }
+        }
+        XCTAssertTrue(rejected)
+    }
+
+    func testExclusionsCannotBeEnabledThroughPreferencesOrExternalPath() throws {
+        for excluded in CLIAnythingCatalog.entries where excluded.distributionExcluded {
+            let suite = "pinbar.cli-tests.\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults.set(true, forKey: Preferences.Key.cliExperimentalToolsEnabled.rawValue)
+            defaults.set([excluded.id], forKey: Preferences.Key.cliExperimentalEnabledIDs.rawValue)
+            defaults.set([excluded.id: "/bin/echo"], forKey: Preferences.Key.cliExperimentalExecutablePaths.rawValue)
+            let access = CLIExperimentalAccess(defaults: defaults)
+            XCTAssertFalse(access.isEnabled(for: excluded), excluded.id)
+            XCTAssertNil(access.executablePath(for: excluded), excluded.id)
+            XCTAssertNil(CLIAnythingTool(entry: excluded, access: access), excluded.id)
+            defaults.removePersistentDomain(forName: suite)
+        }
+    }
+
+    func testUserSelectedExternalExecutableRunsAndRevocationStopsExistingTool() throws {
+        var entry = try makeShellCatalogEntry(risk: "readOnly")
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any])
+        object["appBundlePath"] = NSNull()
+        object["sourceInclusionAllowed"] = false
+        let data = try JSONSerialization.data(withJSONObject: object)
+        entry = try JSONDecoder().decode(CLIAnythingCatalogEntry.self, from: data)
+
+        let access = makeEnabledAccess(for: entry)
+        access.setExecutablePath("/bin/echo", for: entry)
+        let tool = try XCTUnwrap(CLIAnythingTool(entry: entry, access: access))
+        let approval = CLITestApproval()
+        let context = AgentToolContext(policy: AgentPathPolicy(rootDirectory: root),
+                                       approval: approval)
+        let finished = expectation(description: "external echo finished")
+        tool.execute(argumentsJSON: #"{"arguments":["pinbar-external-ok"]}"#, context: context) { result in
+            if case .success(let output) = result {
+                XCTAssertTrue(output.contains("pinbar-external-ok"), output)
+            } else {
+                XCTFail("外部显式选择的程序应可执行：\(result)")
+            }
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 5)
+
+        access.setEnabled(false, for: entry)
+        var stopped = false
+        tool.execute(argumentsJSON: #"{"arguments":["should-not-run"]}"#, context: context) { result in
+            if case .failure = result { stopped = true }
+        }
+        XCTAssertTrue(stopped)
     }
 
     private func writeHelper(named name: String, source: String) throws -> URL {
@@ -306,8 +432,10 @@ final class CLICommandRunnerTests: XCTestCase {
         try "#!/bin/zsh\nexit 0\n".write(to: fixture, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755],
                                               ofItemAtPath: fixture.path)
+        let access = makeEnabledAccess(for: entry)
         let tool = try XCTUnwrap(CLIAnythingTool(entry: entry, pythonURL: nil,
-                                                 resourceRoot: root, timeout: 5))
+                                                 resourceRoot: root, timeout: 5,
+                                                 access: access))
         let context = AgentToolContext(policy: AgentPathPolicy(rootDirectory: root),
                                        approval: laterApproval)
         let maliciousPayloads = [
@@ -535,10 +663,12 @@ final class CLICommandRunnerTests: XCTestCase {
             policy: AgentPathPolicy(rootDirectory: root),
             approval: approval
         )
+        let access = makeEnabledAccess(for: entry)
         guard let tool = CLIAnythingTool(entry: entry,
                                         pythonURL: python,
                                         resourceRoot: resourceRoot,
-                                        timeout: 15) else {
+                                        timeout: 15,
+                                        access: access) else {
             return XCTFail("mermaid 未达到实验注册门槛")
         }
         let finished = expectation(description: "mermaid help")
@@ -654,11 +784,13 @@ final class CLICommandRunnerTests: XCTestCase {
         guard let entry = CLIAnythingCatalog.entries.first(where: { $0.name == "mermaid" }) else {
             return XCTFail("目录缺少 mermaid")
         }
+        let access = makeEnabledAccess(for: entry)
         guard let tool = CLIAnythingTool(
             entry: entry,
             pythonURL: URL(fileURLWithPath: "/bin/echo"),
             resourceRoot: root,
-            timeout: 1
+            timeout: 1,
+            access: access
         ) else {
             return XCTFail("mermaid 未达到实验注册门槛")
         }

@@ -48,9 +48,10 @@ extension AIAssistantWindowController {
     }
 
     func registerCLITools(on registry: AgentToolRegistry) throws {
-        for entry in CLIAnythingCatalog.entries
-        where CLIAnythingToolDescriptor(entry: entry).isEligibleForExperimentalAI {
-            if let tool = CLIAnythingTool(entry: entry) {
+        let access = CLIExperimentalAccess()
+        guard access.isMasterEnabled() else { return }
+        for entry in CLIAnythingCatalog.entries where access.isEnabled(for: entry) {
+            if let tool = CLIAnythingTool(entry: entry, access: access) {
                 try registry.registerExternal(tool)
             }
         }

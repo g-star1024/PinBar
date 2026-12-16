@@ -70,6 +70,11 @@ final class AISettingsViewController: NSViewController,
     /// 访问窗右下角 AI 悬浮按钮开关
     private let floatingButtonToggle = NSSwitch()
     private let cliExperimentalToggle = NSSwitch()
+    private lazy var cliManageButton = NSButton(
+        title: LT("CLI", "settings.manage"), target: self,
+        action: #selector(openCLIManager)
+    )
+    private var cliManagerWindow: NSWindow?
 
     private enum StatusKind {
         case neutral
@@ -415,7 +420,23 @@ final class AISettingsViewController: NSViewController,
     }
 
     @objc private func cliExperimentalToggled(_ sender: NSSwitch) {
-        Preferences.set(sender.state == .on, for: .cliExperimentalToolsEnabled)
+        CLIExperimentalAccess().setMasterEnabled(sender.state == .on)
+    }
+
+    @objc private func openCLIManager() {
+        let controller = CLIExperimentalSettingsViewController()
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        cliManagerWindow = window
+        if let parent = view.window {
+            parent.beginSheet(window) { [weak self] _ in
+                self?.cliManagerWindow = nil
+            }
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     private func buildProviderList() {
@@ -578,7 +599,7 @@ final class AISettingsViewController: NSViewController,
 
         let cliTitle = makeFieldLabel(LT("CLI", "settings.experimental_toggle"))
         let cliCount = CLIAnythingCatalog.entries.filter {
-            CLIAnythingToolDescriptor(entry: $0).isEligibleForExperimentalAI
+            CLIExperimentalAccess.hasBundledExecutionCandidate($0)
         }.count
         let cliHint = NSTextField(wrappingLabelWithString:
             LT("CLI", "settings.experimental_hint") + "\n" +
@@ -590,7 +611,13 @@ final class AISettingsViewController: NSViewController,
         cliText.orientation = .vertical
         cliText.alignment = .leading
         cliText.spacing = 3
-        let cliControlRow = NSStackView(views: [cliText, cliExperimentalToggle])
+        cliManageButton.bezelStyle = .rounded
+        cliManageButton.setContentHuggingPriority(.required, for: .horizontal)
+        let cliControls = NSStackView(views: [cliManageButton, cliExperimentalToggle])
+        cliControls.orientation = .horizontal
+        cliControls.alignment = .centerY
+        cliControls.spacing = 8
+        let cliControlRow = NSStackView(views: [cliText, cliControls])
         cliControlRow.orientation = .horizontal
         cliControlRow.alignment = .centerY
         cliControlRow.spacing = 12
