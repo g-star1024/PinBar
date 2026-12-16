@@ -27,6 +27,73 @@ private final class CLITestApproval: AgentApprovalHandling {
     }
 }
 
+private final class CLIRequestCounter {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+    func increment() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        count += 1
+        return count
+    }
+}
+
+private final class CLIAtomicBool {
+    private let lock = NSLock()
+    private var stored = false
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return stored }
+    func set(_ value: Bool) { lock.lock(); stored = value; lock.unlock() }
+}
+
+private func cliSSEResponse(_ sse: String) throws -> (HTTPURLResponse, Data) {
+    let response = try XCTUnwrap(HTTPURLResponse(
+        url: URL(string: "https://scripted.invalid/v1/chat/completions")!,
+        statusCode: 200, httpVersion: "HTTP/1.1",
+        headerFields: ["Content-Type": "text/event-stream"]
+    ))
+    return (response, Data(sse.utf8))
+}
+
+private func cliRequestBody(_ request: URLRequest) throws -> Data {
+    if let body = request.httpBody { return body }
+    if let stream = request.httpBodyStream {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count > 0 { data.append(buffer, count: count) } else { break }
+        }
+        return data
+    }
+    return Data()
+}
+
+private final class CLIOrchestratorMockURLProtocol: URLProtocol {
+    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.requestHandler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
 @MainActor
 final class CLICommandRunnerTests: XCTestCase {
     private var root: URL!
@@ -46,6 +113,7 @@ final class CLICommandRunnerTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        CLIOrchestratorMockURLProtocol.requestHandler = nil
         if let suiteName = testDefaultsSuite {
             testDefaults?.removePersistentDomain(forName: suiteName)
         }
@@ -512,6 +580,132 @@ final class CLICommandRunnerTests: XCTestCase {
         approval.deferredCompletion?(.approved)
         wait(for: [cancelled], timeout: 5)
         XCTAssertEqual(approval.requests.count, 1)
+    }
+
+    func testApprovalCannotLaunchAfterAuthorizationRevocationOrReenable() throws {
+        for reenableAfterRevocation in [false, true] {
+            if let previousSuite = testDefaultsSuite {
+                testDefaults?.removePersistentDomain(forName: previousSuite)
+                testDefaults = nil
+                testDefaultsSuite = nil
+            }
+            let entry = try makeShellCatalogEntry()
+            let access = makeEnabledAccess(for: entry)
+            access.setExecutablePath("/bin/echo", for: entry)
+            let tool = try XCTUnwrap(CLIAnythingTool(entry: entry, access: access))
+            let approval = CLITestApproval()
+            approval.deferDecision = true
+            let context = AgentToolContext(policy: AgentPathPolicy(rootDirectory: root),
+                                           approval: approval)
+            let finished = expectation(description: "revoked approval finished")
+            var outcome: Result<String, AgentToolError>?
+            tool.execute(argumentsJSON: #"{"arguments":["must-not-run"]}"#, context: context) { result in
+                outcome = result
+                finished.fulfill()
+            }
+            let deadline = Date().addingTimeInterval(2)
+            while approval.requests.isEmpty && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            XCTAssertEqual(approval.requests.count, 1)
+
+            access.setEnabled(false, for: entry)
+            if reenableAfterRevocation {
+                access.setEnabled(true, for: entry)
+            }
+            approval.deferredCompletion?(.approved)
+            wait(for: [finished], timeout: 5)
+
+            if reenableAfterRevocation {
+                guard case .failure(AgentToolError.commandLaunchFailed(let message)) = outcome,
+                      message.contains("授权已变更或撤销") else {
+                    return XCTFail("撤销后重新启用不得复活旧审批：\(String(describing: outcome))")
+                }
+            } else {
+                guard case .failure(AgentToolError.commandLaunchFailed(let message)) = outcome,
+                      message.contains("授权已变更或撤销") else {
+                    return XCTFail("撤销后的批准不得启动：\(String(describing: outcome))")
+                }
+            }
+        }
+    }
+
+    func testAgentOrchestratorSelectsExecutesAndFeedsCLIResultBackToModel() throws {
+        let entry = try makeShellCatalogEntry()
+        let access = makeEnabledAccess(for: entry)
+        access.setExecutablePath("/bin/echo", for: entry)
+        let tool = try XCTUnwrap(CLIAnythingTool(entry: entry, access: access))
+        let registry = AgentToolRegistry()
+        try registry.registerExternal(tool)
+        let toolName = tool.definition.name
+        let approval = CLITestApproval([.approved])
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [CLIOrchestratorMockURLProtocol.self]
+        let client = AIClient(sessionConfiguration: configuration)
+        let profile = AIProviderProfile(name: "Scripted", kind: .openAICompatible,
+                                        baseURL: "https://scripted.invalid/v1",
+                                        model: "scripted-model", isDefault: true)
+        let requestCount = CLIRequestCounter()
+        let secondRoundSawResult = CLIAtomicBool()
+        CLIOrchestratorMockURLProtocol.requestHandler = { request in
+            let count = requestCount.increment()
+            let body = try cliRequestBody(request)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            if count == 1 {
+                let tools = try XCTUnwrap(object["tools"] as? [[String: Any]])
+                XCTAssertTrue(tools.contains {
+                    ($0["function"] as? [String: Any])?["name"] as? String == toolName
+                })
+                let arguments = #"{"arguments":["E2E_CLI_OK"]}"#
+                let payload: [String: Any] = ["choices": [["delta": ["tool_calls": [[
+                    "index": 0, "id": "call_cli_e2e", "type": "function",
+                    "function": ["name": toolName, "arguments": arguments]
+                ]]], "finish_reason": NSNull()]]]
+                let data = try JSONSerialization.data(withJSONObject: payload)
+                let sse = "data: " + String(decoding: data, as: UTF8.self)
+                    + "\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+                return try cliSSEResponse(sse)
+            }
+
+            let messages = try XCTUnwrap(object["messages"] as? [[String: Any]])
+            let toolMessages = messages.filter { ($0["role"] as? String) == "tool" }
+            XCTAssertEqual(toolMessages.count, 1)
+            XCTAssertEqual(toolMessages.first?["tool_call_id"] as? String, "call_cli_e2e")
+            let content = toolMessages.first?["content"] as? String ?? ""
+            if content.contains("E2E_CLI_OK") { secondRoundSawResult.set(true) }
+            let finalSSE = "data: {\"choices\":[{\"delta\":{\"content\":\"CLI finished\"},\"finish_reason\":null}]}\n\n"
+                + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+            return try cliSSEResponse(finalSSE)
+        }
+
+        let done = expectation(description: "agent orchestrator finished")
+        var timeline: [AgentTimelineEvent] = []
+        let orchestrator = AgentOrchestrator(
+            client: client, profile: profile, apiKey: nil, workingDirectory: root,
+            registry: registry, approvalHandler: approval
+        ) { event in
+            timeline.append(event)
+            if case .finished = event { done.fulfill() }
+            if case .failed(let message) = event {
+                XCTFail("Agent failed: \(message)")
+                done.fulfill()
+            }
+        }
+        orchestrator.start(userText: "Run the local CLI fixture")
+        wait(for: [done], timeout: 15)
+
+        XCTAssertEqual(requestCount.value, 2)
+        XCTAssertEqual(approval.requests.count, 1)
+        XCTAssertTrue(secondRoundSawResult.value)
+        XCTAssertTrue(timeline.contains {
+            if case .toolStarted(let name) = $0 { return name == toolName }
+            return false
+        })
+        guard case .finished(let text)? = timeline.last else {
+            return XCTFail("Expected finished, got \(String(describing: timeline.last))")
+        }
+        XCTAssertEqual(text, "CLI finished")
     }
 
     func testCancelWhileRunningKillsHelperChildAndProcessGroup() throws {

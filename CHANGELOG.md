@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.11.3 — 2026-12-16
+
+### 修复 / Fixed
+- **修复内置及追加域名豁免后的内容规则 JSON 非法转义。** `BotChallengeBypass` 现在正确编码正则中的反斜杠；此前 `\.` 被手工拼接成非法 JSON，会使整份内置、订阅、用户或隐私规则列表编译失败（`WKErrorDomain 6`）。新增真实生产 JSON 解析、豁免保留及 WebKit 编译验证。
+- **关闭 CLI 审批等待期间的撤销竞态。** 审批通过后、进程启动前再次校验总开关、单项授权、排除状态和授权 revision；撤销后重新启用或替换外部程序路径不会让旧审批复活。
+- **密码库写盘失败时回滚内存状态。** 新增、修改、删除及覆盖恢复失败会恢复原 `entries`/`vaultFile`，避免界面显示未保存的删除或修改，也避免后续保存把失败变更整体落盘。
+- **工作区索引损坏时禁止覆盖。** 读取或 JSON 解码失败不再被当作空列表；创建、重命名和删除会被阻止，设置页显示原因并提供“重新读取索引”。
+- **WebDAV 当前 manifest 删除增加强 ETag `If-Match`。** 若其他设备在读取后更新指针，DELETE 返回 412 时中止并保留 archive，不再无条件删除当前 manifest。
+- CLI 管理器支持在搜索框按 Down Arrow 进入结果表；补充搜索、排除原因和启用按钮的 accessibility identifier。
+
+### 验证 / Verification
+- 最终本地全量 **321 项 XCTest、0 failures，TEST SUCCEEDED**；日志未再出现 `pinbar_builtin_min` 规则编译失败。CI universal Release 与 DMG 校验结果以本版本 Release 资产和后续核验为准。
+- 使用 scripted OpenAI-compatible 模型响应完成真实 `AgentOrchestrator` 链路：工具定义 → tool_call 参数解析 → 单项授权 → 一次性审批 → `/bin/echo` → 结果按 `tool_call_id` 回传第二轮模型。该测试证明运行时协议链路，不证明云端模型会自主选择某个 CLI。
+- 独立只读 Review 发现的问题已修复并复核主要路径；历史版本删除在“另一设备先把当前 manifest 回滚指向该旧 archive”的窄竞态仍需后续处理，不宣称所有远端并发场景已穷尽。
+
+### 发布与合规 / Release & Compliance
+- 本版本 CI 包仍为 **ad-hoc 签名、未 Developer ID 签名、未公证**；Gatekeeper 可能拒绝直接运行。
+- 107 个 CLI 审计条目仍全部 `releaseAllowed=false`；6 项商业/专有排除不进入资源或 AI 注册。本机单项启用不改变许可证、SBOM、发布或再分发结论，依赖许可证与 SBOM 缺口仍未闭环。
+- 排除约束针对目录条目接入、随包与注册；不能把路径/文件名黑名单宣称为对复制、改名后的专有程序或通用 shell 的绝对执行封锁。
+
 ## v0.11.2 — 2026-12-16
 
 ### 修复 / Fixed

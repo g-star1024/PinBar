@@ -69,6 +69,7 @@ enum CLICommandError: Error, Equatable, LocalizedError {
     case invalidWorkingDirectory
     case pathOutsideWorkspace
     case highRiskApprovalRequired
+    case authorizationRevoked
     case rejected
     case launchFailed(String)
     case timedOut
@@ -80,6 +81,7 @@ enum CLICommandError: Error, Equatable, LocalizedError {
         case .invalidWorkingDirectory: return "工作目录无效。"
         case .pathOutsideWorkspace: return "路径超出当前授权工作目录。"
         case .highRiskApprovalRequired: return "高风险命令需要逐次确认。"
+        case .authorizationRevoked: return "授权已变更或撤销，本次命令未启动。"
         case .rejected: return "用户已拒绝执行。"
         case .launchFailed(let message): return "CLI 启动失败：\(message)"
         case .timedOut: return "CLI 执行超时，进程组已终止。"

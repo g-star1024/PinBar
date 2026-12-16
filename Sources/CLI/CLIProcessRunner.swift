@@ -31,6 +31,7 @@ final class CLIProcessRunner {
     func run(_ spec: CLICommandSpec,
              toolID: String,
              policy: CLIPermissionPolicy,
+             revalidateAuthorization: (() -> Bool)? = nil,
              completion: @escaping (Result<CLIProcessResult, Error>) -> Void) -> AgentToolCancellable? {
         let state = CLIExecutionState()
         let completionGate = CLICompletionGate()
@@ -48,6 +49,10 @@ final class CLIProcessRunner {
                     return
                 }
                 if !needsApproval {
+                    guard revalidateAuthorization?() ?? true else {
+                        finish(.failure(CLICommandError.authorizationRevoked))
+                        return
+                    }
                     self.launch(spec, toolID: toolID, state: state,
                                 approved: false, finish: finish)
                     return
@@ -77,6 +82,10 @@ final class CLIProcessRunner {
                 case .approved:
                     guard !state.cancelled else {
                         finish(.failure(CLICommandError.cancelled))
+                        return
+                    }
+                    guard revalidateAuthorization?() ?? true else {
+                        finish(.failure(CLICommandError.authorizationRevoked))
                         return
                     }
                     self.launch(spec, toolID: toolID, state: state,

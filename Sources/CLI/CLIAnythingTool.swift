@@ -110,8 +110,18 @@ final class CLIAnythingTool: AgentToolExecuting {
         }
 
         let runner = CLIProcessRunner(timeout: timeout, approvalHandler: context.approval)
+        let authorizationToken = plan.authorizationToken
         var handle: AgentToolCancellable?
-        handle = runner.run(plan.spec, toolID: entry.id, policy: plan.policy) { result in
+        handle = runner.run(
+            plan.spec,
+            toolID: entry.id,
+            policy: plan.policy,
+            revalidateAuthorization: { [weak self] in
+                guard let self else { return false }
+                // 同时比较 token：撤销后重新启用、替换外部程序路径也会使旧审批失效。
+                return self.access.executionAuthorizationToken(for: self.entry) == authorizationToken
+            }
+        ) { result in
             switch result {
             case .success(let process):
                 var text = "exit=\(process.exitCode)\n"
@@ -147,12 +157,12 @@ final class CLIAnythingTool: AgentToolExecuting {
         let spec: CLICommandSpec
         let policy: CLIPermissionPolicy
         let workingDirectory: URL
+        let authorizationToken: String
     }
 
     private func makePlan(argumentsJSON: String, context: AgentToolContext) throws -> CLIExecutionPlan {
         // 用户可能在工具注册后关闭总开关或撤销单项授权；执行前重新读取。
-        guard CLIExperimentalAccess.isUserSelectable(entry),
-              access.isMasterEnabled(), access.isEnabled(for: entry) else {
+        guard let authorizationToken = access.executionAuthorizationToken(for: entry) else {
             throw CLIAnythingError.unavailable
         }
         guard let data = argumentsJSON.data(using: .utf8),
@@ -199,7 +209,8 @@ final class CLIAnythingTool: AgentToolExecuting {
                 requiresNetwork: true,
                 environment: [:]
             )
-            return CLIExecutionPlan(spec: spec, policy: policy, workingDirectory: workingDirectory)
+            return CLIExecutionPlan(spec: spec, policy: policy, workingDirectory: workingDirectory,
+                                    authorizationToken: authorizationToken)
         }
 
         guard CLIExperimentalAccess.hasBundledExecutionCandidate(entry),
@@ -280,7 +291,8 @@ final class CLIAnythingTool: AgentToolExecuting {
                 "PYTHONNOUSERSITE": "1"
             ]
         )
-        return CLIExecutionPlan(spec: spec, policy: policy, workingDirectory: workingDirectory)
+        return CLIExecutionPlan(spec: spec, policy: policy, workingDirectory: workingDirectory,
+                                authorizationToken: authorizationToken)
     }
 
     private static func pythonString(_ value: String) -> String {

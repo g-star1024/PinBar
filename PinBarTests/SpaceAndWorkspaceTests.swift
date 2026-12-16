@@ -76,6 +76,43 @@ final class SpaceAndWorkspaceTests: XCTestCase {
         XCTAssertTrue(reopened.workspaces.isEmpty)
     }
 
+    func testDamagedWorkspaceIndexIsNotResetOrOverwritten() throws {
+        let directory = root.appendingPathComponent("Workspaces")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let indexURL = directory.appendingPathComponent("workspaces.json")
+        let tabs = [TabInfo(url: "https://example.com", title: "Example")]
+        let initial = WorkspaceStore(directoryURL: directory)
+        let existing = try initial.create(name: "Existing", tabs: tabs, activeTabIndex: 0,
+                                          panelWidth: 400, panelHeight: 500)
+        let damaged = Data("{ this is not valid json".utf8)
+        try damaged.write(to: indexURL)
+
+        let store = WorkspaceStore(directoryURL: directory)
+        XCTAssertEqual(store.indexError, .indexUnavailable)
+        XCTAssertThrowsError(try store.create(name: "Must not overwrite", tabs: tabs,
+                                              activeTabIndex: 0, panelWidth: 400,
+                                              panelHeight: 500))
+        XCTAssertThrowsError(try store.rename(id: existing.id, to: "Nope")) {
+            XCTAssertEqual($0 as? WorkspaceError, .indexUnavailable)
+        }
+        XCTAssertThrowsError(try store.delete(id: existing.id)) {
+            XCTAssertEqual($0 as? WorkspaceError, .indexUnavailable)
+        }
+        XCTAssertEqual(try Data(contentsOf: indexURL), damaged)
+
+        let valid = try PinBarWorkspace(name: "Recovered", tabs: tabs, activeTabIndex: 0,
+                                        panelWidth: 400, panelHeight: 500)
+        let recoveryEncoder = JSONEncoder()
+        recoveryEncoder.dateEncodingStrategy = .iso8601
+        let encoded = try recoveryEncoder.encode([valid])
+        try encoded.write(to: indexURL)
+        store.reload()
+        XCTAssertNil(store.indexError)
+        XCTAssertEqual(store.workspaces.map(\.id), [valid.id])
+        try store.rename(id: valid.id, to: "Recovered 2")
+        XCTAssertEqual(store.workspace(id: valid.id)?.name, "Recovered 2")
+    }
+
     func testWorkspaceRejectsEmptyTabsAndBadActiveIndex() throws {
         XCTAssertThrowsError(try PinBarWorkspace(name: "Empty", tabs: [], activeTabIndex: 0,
                                                   panelWidth: 400, panelHeight: 500))

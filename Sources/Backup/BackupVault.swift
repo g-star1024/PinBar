@@ -232,6 +232,7 @@ final class BackupVault {
         case assetTooLarge
         case readOnlyRemoteSpace
         case remoteRevisionRequired
+        case remoteManifestChanged
         case operationLockFailed(String)
 
         var errorDescription: String? {
@@ -256,6 +257,8 @@ final class BackupVault {
                 return "当前正在只读浏览其他空间；请切回原空间后再删除远端版本。"
             case .remoteRevisionRequired:
                 return "无法取得远端清单的 ETag/版本凭证。为避免覆盖其他设备的更新，本次上传已中止；请重新读取远端状态后再试。"
+            case .remoteManifestChanged:
+                return "删除前检测到其他设备已更新云端清单；本次未删除任何备份，请刷新后重试。"
             case .restoreFailed(let reason):
                 return "恢复已中止并尝试回滚：\(reason)"
             case .noSnapshots:
@@ -1046,10 +1049,16 @@ final class BackupVault {
             // 先删除 current manifest，再删 archive；失败时宁可留下孤儿 archive，
             // 也不能让远端清单指向已经不存在的密文。
             let manifestPath = try layout.manifestPath(archiveID: manifestArchiveID)
+            guard let etag = current.etag else {
+                // 没有与 GET 清单字节对应的强 ETag 时，无法防止误删其他设备的新指针。
+                throw VaultError.remoteManifestChanged
+            }
             do {
-                _ = try await client.delete(manifestPath)
+                _ = try await client.delete(manifestPath, ifMatch: etag)
             } catch let error as PBWebDAVError where error == .notFound {
                 // 已被其他端删除，继续清理 archive。
+            } catch let error as PBWebDAVError where error == .preconditionFailed {
+                throw VaultError.remoteManifestChanged
             }
         }
         try await deleteRemoteArchive(remote, client: client)

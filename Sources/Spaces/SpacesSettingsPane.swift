@@ -8,6 +8,8 @@ final class SpacesSettingsPane: NSObject {
     private let stack = NSStackView()
     private var spacePopup: NSPopUpButton!
     private var workspacePopup: NSPopUpButton!
+    private var workspaceIndexLabel: NSTextField!
+    private var reloadWorkspaceButton: NSButton!
     private var statusLabel: NSTextField!
     private var selectedSpaceID: String?
 
@@ -36,7 +38,14 @@ final class SpacesSettingsPane: NSObject {
         let restoreWorkspace = button("workspace.restore", "恢复", "Restore", #selector(restoreWorkspace))
         let renameWorkspace = button("workspace.rename", "重命名", "Rename", #selector(renameWorkspace))
         let deleteWorkspace = button("workspace.delete", "删除", "Delete", #selector(deleteWorkspace))
-        let workspaceActions = PreviewForm.horizontal([saveWorkspace, updateWorkspace, restoreWorkspace, renameWorkspace, deleteWorkspace], spacing: 7)
+        reloadWorkspaceButton = button("workspace.reload", "重新读取索引", "Reload Index", #selector(reloadWorkspaceIndex))
+        reloadWorkspaceButton.isHidden = true
+        let workspaceActions = PreviewForm.horizontal([saveWorkspace, updateWorkspace, restoreWorkspace, renameWorkspace, deleteWorkspace, reloadWorkspaceButton], spacing: 7)
+        workspaceIndexLabel = NSTextField(wrappingLabelWithString: "")
+        workspaceIndexLabel.font = .systemFont(ofSize: 11)
+        workspaceIndexLabel.textColor = .systemRed
+        workspaceIndexLabel.preferredMaxLayoutWidth = 580
+        workspaceIndexLabel.isHidden = true
 
         statusLabel = NSTextField(wrappingLabelWithString: "")
         statusLabel.font = .systemFont(ofSize: 10.5)
@@ -83,12 +92,12 @@ final class SpacesSettingsPane: NSObject {
         )
 
         let backup = BackupSettingsSection(registry: registry).makeView()
-        let content = NSStackView(views: [spaceSection, workspaceSection, statusLabel, backup])
+        let content = NSStackView(views: [spaceSection, workspaceSection, workspaceIndexLabel, statusLabel, backup])
         content.orientation = .vertical
         content.alignment = .leading
         content.spacing = 18
         content.translatesAutoresizingMaskIntoConstraints = false
-        for view in [spaceSection, workspaceSection, statusLabel].compactMap({ $0 }) + [backup] {
+        for view in [spaceSection, workspaceSection, workspaceIndexLabel, statusLabel].compactMap({ $0 }) + [backup] {
             let width = view.widthAnchor.constraint(equalTo: content.widthAnchor)
             width.priority = .init(999)
             width.isActive = true
@@ -138,6 +147,22 @@ final class SpacesSettingsPane: NSObject {
             spacePopup.select(item)
         }
         workspacePopup.removeAllItems()
+        if let indexError = workspaceStore.indexError {
+            workspacePopup.addItem(withTitle: PreviewCopy.t(
+                "workspace.index.damaged", "工作区索引损坏，已禁止覆盖", "Workspace index damaged; writes are blocked"
+            ))
+            workspacePopup.isEnabled = false
+            reloadWorkspaceButton.isHidden = false
+            workspaceIndexLabel.isHidden = false
+            workspaceIndexLabel.stringValue = indexError.localizedDescription + " "
+                + PreviewCopy.t("workspace.index.reload_hint",
+                                "请先备份并修复或恢复 workspaces.json，再点“重新读取索引”。",
+                                "Back up and repair or restore workspaces.json, then click Reload Index.")
+            return
+        }
+        reloadWorkspaceButton.isHidden = true
+        workspaceIndexLabel.isHidden = true
+        workspaceIndexLabel.stringValue = ""
         for workspace in workspaceStore.workspaces {
             workspacePopup.addItem(withTitle: workspace.name)
             workspacePopup.lastItem?.representedObject = workspace.id
@@ -272,6 +297,14 @@ final class SpacesSettingsPane: NSObject {
             selectedSpaceID = nil
         }
         refresh()
+    }
+
+    @objc private func reloadWorkspaceIndex() {
+        workspaceStore.reload()
+        refresh()
+        if workspaceStore.indexError == nil {
+            setStatus(PreviewCopy.t("workspace.index.reloaded", "工作区索引已重新读取。", "Workspace index reloaded."))
+        }
     }
 
     @objc private func saveWorkspace() {

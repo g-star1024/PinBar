@@ -210,6 +210,9 @@ final class PasswordVaultStore {
     private var vaultKey: SymmetricKey?
     private(set) var entries: [PasswordEntry] = []
     private var lastActivity = Date()
+    #if DEBUG
+    var testWriteFailureCount = 0
+    #endif
     private var idleTimer: Timer?
     private var lockObservers: [NSObjectProtocol] = []
     private var failedUnlockAttempts = 0
@@ -443,11 +446,17 @@ final class PasswordVaultStore {
         guard !entries.contains(where: { $0.id == entry.id }) else {
             throw PasswordVaultError.duplicateEntry
         }
+        let snapshot = (entries, vaultFile)
         var entry = entry
         entry.createdAt = Date()
         entry.updatedAt = entry.createdAt
         entries.append(entry)
-        try persistEntries()
+        do {
+            try persistEntries()
+        } catch {
+            restoreSnapshot(snapshot)
+            throw error
+        }
     }
 
     func update(_ entry: PasswordEntry) throws {
@@ -455,11 +464,17 @@ final class PasswordVaultStore {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else {
             throw PasswordVaultError.entryNotFound
         }
+        let snapshot = (entries, vaultFile)
         var entry = entry
         entry.createdAt = entries[index].createdAt
         entry.updatedAt = Date()
         entries[index] = entry
-        try persistEntries()
+        do {
+            try persistEntries()
+        } catch {
+            restoreSnapshot(snapshot)
+            throw error
+        }
     }
 
     func delete(id: UUID) throws {
@@ -467,8 +482,14 @@ final class PasswordVaultStore {
         guard let index = entries.firstIndex(where: { $0.id == id }) else {
             throw PasswordVaultError.entryNotFound
         }
+        let snapshot = (entries, vaultFile)
         entries.remove(at: index)
-        try persistEntries()
+        do {
+            try persistEntries()
+        } catch {
+            restoreSnapshot(snapshot)
+            throw error
+        }
     }
 
     func matchingEntries(for url: URL) -> [PasswordEntry] {
@@ -489,6 +510,7 @@ final class PasswordVaultStore {
         guard state == .unlocked else { throw PasswordVaultError.locked }
         let plaintext = try PBBackupCrypto.decrypt(data, password: password)
         let restored = try JSONDecoder.passwordVault.decode([PasswordEntry].self, from: plaintext)
+        let snapshot = (entries, vaultFile)
         if replaceExisting {
             entries = restored
         } else {
@@ -498,7 +520,17 @@ final class PasswordVaultStore {
                 ids.insert(entry.id)
             }
         }
-        try persistEntries()
+        do {
+            try persistEntries()
+        } catch {
+            restoreSnapshot(snapshot)
+            throw error
+        }
+    }
+
+    private func restoreSnapshot(_ snapshot: (entries: [PasswordEntry], file: PasswordVaultFile?)) {
+        entries = snapshot.entries
+        vaultFile = snapshot.file
     }
 
     // MARK: - Site matching
@@ -555,6 +587,12 @@ final class PasswordVaultStore {
     }
 
     private func write(_ file: PasswordVaultFile) throws {
+        #if DEBUG
+        if testWriteFailureCount > 0 {
+            testWriteFailureCount -= 1
+            throw PasswordVaultError.io
+        }
+        #endif
         do {
             try FileManager.default.createDirectory(at: directoryURL,
                                                     withIntermediateDirectories: true,

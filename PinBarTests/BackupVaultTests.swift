@@ -517,6 +517,59 @@ final class BackupVaultTests: XCTestCase {
     }
 
     @MainActor
+    func testDeleteCurrentManifestPreconditionFailureStopsBeforeArchiveDeletion() async throws {
+        let vault = makeVault()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let cloud = try PBCloudArchiveManifest(
+            spaceID: "default", archiveID: "full-v1", deviceID: "mac-a",
+            revision: 7, updatedAt: date, contentHash: String(repeating: "b", count: 64),
+            ciphertextHash: String(repeating: "c", count: 64), encryptedByteCount: 42
+        )
+        let layout = try PBCloudArchiveLayout(spaceID: "default")
+        let archivePath = try layout.archivePath(for: cloud)
+        let manifestData = try JSONEncoder().encode(cloud)
+        var archiveDeleteCount = 0
+        MockWebDAVServer.handler = { request in
+            switch request.method {
+            case "GET" where request.path.contains("/manifests/"):
+                return .response(status: 200, headers: ["ETag": "\"current-etag-7\""],
+                                 body: manifestData)
+            case "DELETE" where request.path.contains("/manifests/"):
+                XCTAssertEqual(request.ifMatch, "\"current-etag-7\"")
+                return .response(status: 412)
+            case "DELETE":
+                archiveDeleteCount += 1
+                return .response(status: 204)
+            default:
+                return .response(status: 500)
+            }
+        }
+        let clientVault = makeVault(webDAVClientFactory: {
+            try PBWebDAVClient(
+                baseURL: URL(string: "https://dav.example/remote.php/dav/files/me")!,
+                directory: "backups",
+                sessionConfiguration: MockWebDAVServer.configuration()
+            )
+        })
+        let remote = BackupVault.WebDAVRemoteSnapshot(
+            path: archivePath, fileName: (archivePath as NSString).lastPathComponent,
+            revision: 7, size: 42, lastModified: date, manifest: nil, cloudManifest: cloud
+        )
+        do {
+            try await clientVault.deleteRemote(remote)
+            XCTFail("412 必须中止删除")
+        } catch let error as BackupVault.VaultError {
+            guard case .remoteManifestChanged = error else {
+                return XCTFail("应为 remoteManifestChanged，实际 \(error)")
+            }
+        }
+        XCTAssertEqual(archiveDeleteCount, 0)
+        XCTAssertFalse(MockWebDAVServer.requests.contains {
+            $0.method == "DELETE" && !$0.path.contains("/manifests/")
+        })
+    }
+
+    @MainActor
     func testRemoteSpaceSwitchDropsDelayedOldGenerationFromUI() async throws {
         let registry = try SpaceRegistry(pinBarRootURL: root)
         let spaceA = try XCTUnwrap(registry.space(id: SpaceID.defaultSpaceID))

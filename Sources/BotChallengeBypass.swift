@@ -36,8 +36,13 @@ enum BotChallengeBypass {
     /// - Returns: 在原数组末尾追加放行规则后的合法 JSON 文本
     static func appendingExceptions(to existingJSON: String) -> String {
         let exceptions = hostPatterns.map { pattern -> String in
-            "{\"trigger\":{\"url-filter\":\"\(pattern)\"},"
-            + "\"action\":{\"type\":\"ignore-previous-rules\"}}"
+            // 正则中的 `\.` 进入 JSON 字符串后必须写成 `\\.`。
+            // 手工拼接会生成非法 JSON，并导致整份规则列表编译失败（WKErrorDomain 6）。
+            let encodedPattern = pattern
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            return "{\"trigger\":{\"url-filter\":\"\(encodedPattern)\"},"
+                + "\"action\":{\"type\":\"ignore-previous-rules\"}}"
         }
         let body = exceptions.joined(separator: ",")
         // 空数组直接返回新规则；非空则在右括号前插入逗号与新规则

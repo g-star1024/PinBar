@@ -408,9 +408,12 @@ public final class PBWebDAVClient {
     }
 
     @discardableResult
-    public func delete(_ path: String) async throws -> HTTPURLResponse {
+    public func delete(_ path: String, ifMatch: String? = nil) async throws -> HTTPURLResponse {
         let url = try url(for: path)
-        let request = try makeRequest(method: "DELETE", url: url)
+        var request = try makeRequest(method: "DELETE", url: url)
+        if let ifMatch {
+            request.setValue(ifMatch, forHTTPHeaderField: "If-Match")
+        }
         let (data, response) = try await send(request)
         try validate(response: response, data: data)
         return response

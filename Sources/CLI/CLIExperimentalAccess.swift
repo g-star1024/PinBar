@@ -18,6 +18,7 @@ struct CLIExperimentalAccess {
 
     func setMasterEnabled(_ enabled: Bool) {
         Preferences.set(enabled, for: .cliExperimentalToolsEnabled, in: defaults)
+        bumpAuthorizationRevision()
     }
 
     func enabledIDs() -> Set<String> {
@@ -43,6 +44,7 @@ struct CLIExperimentalAccess {
             paths.removeValue(forKey: entry.id)
             Preferences.set(paths, for: .cliExperimentalExecutablePaths, in: defaults)
         }
+        bumpAuthorizationRevision()
     }
 
     func executablePaths() -> [String: String] {
@@ -65,6 +67,12 @@ struct CLIExperimentalAccess {
             paths[entry.id] = trimmed
         }
         Preferences.set(paths, for: .cliExperimentalExecutablePaths, in: defaults)
+        bumpAuthorizationRevision()
+    }
+
+    private func bumpAuthorizationRevision() {
+        let key = Preferences.Key.cliExperimentalAuthorizationRevision.rawValue
+        defaults.set(defaults.integer(forKey: key) &+ 1, forKey: key)
     }
 
     /// 排除项永远不可选；其余条目可以进入“用户自行指定本机可执行文件”
@@ -83,6 +91,23 @@ struct CLIExperimentalAccess {
             && entry.executableStatus == "passed-help"
             && entry.appBundlePath != nil
             && entry.versionMatches != false
+    }
+
+    /// 生成计划与审批后启动之间的授权快照。任何开关、单项状态或外部路径
+    /// 变化都会产生不同 token；旧审批不能在撤销后（即使又重新启用）复活。
+    func executionAuthorizationToken(for entry: CLIAnythingCatalogEntry) -> String? {
+        guard Self.isUserSelectable(entry), isMasterEnabled(), isEnabled(for: entry) else {
+            return nil
+        }
+        let revision = defaults.integer(
+            forKey: Preferences.Key.cliExperimentalAuthorizationRevision.rawValue
+        )
+        if let path = executablePath(for: entry) {
+            guard Self.validatedUserExecutable(at: path) != nil else { return nil }
+            return "\(revision):external:\(path)"
+        }
+        guard Self.hasBundledExecutionCandidate(entry) else { return nil }
+        return "\(revision):bundled:\(entry.appBundlePath ?? "")"
     }
 
     /// 外部 CLI 只有在用户显式提供绝对路径后才可执行。绝不根据安装命令

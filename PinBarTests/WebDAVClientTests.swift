@@ -196,6 +196,27 @@ final class WebDAVClientTests: XCTestCase {
         }
     }
 
+    func testDeleteSendsIfMatchAndMapsPreconditionFailure() async throws {
+        MockWebDAVServer.reset()
+        MockWebDAVServer.handler = { request in
+            XCTAssertEqual(request.method, "DELETE")
+            XCTAssertEqual(request.ifMatch, #""manifest-etag-42""#)
+            return .response(status: 204)
+        }
+        let client = try makeClient()
+        _ = try await client.delete("archives/current.json", ifMatch: #""manifest-etag-42""#)
+        XCTAssertEqual(MockWebDAVServer.requests.count, 1)
+
+        MockWebDAVServer.reset()
+        MockWebDAVServer.handler = { _ in .response(status: 412) }
+        do {
+            _ = try await client.delete("archives/current.json", ifMatch: #""old-etag""#)
+            XCTFail("Expected 412")
+        } catch let error as PBWebDAVError {
+            XCTAssertEqual(error, .preconditionFailed)
+        }
+    }
+
     func testTimeoutCancelledAndTransportErrorsAreMapped() async throws {
         let cases: [(code: Int, expected: PBWebDAVError)] = [
             (NSURLErrorTimedOut, .timedOut),

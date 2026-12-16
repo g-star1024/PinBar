@@ -64,6 +64,27 @@ jobs:
           (cd "$OUTPUT" && shasum -a 256 "PinBar-$VERSION.dmg" > "PinBar-$VERSION.dmg.sha256")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Extract release notes from CHANGELOG
+        id: notes
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES="$RUNNER_TEMP/PinBar-$VERSION-release-notes.md"
+          awk -v heading="## v$VERSION" '
+            index($0, heading) == 1 { in_section = 1; next }
+            in_section && /^## v/ { exit }
+            in_section { print }
+          ' CHANGELOG.md > "$NOTES"
+          if [[ ! -s "$NOTES" ]]; then
+            echo "CHANGELOG.md is missing the v$VERSION release section" >&2
+            exit 1
+          fi
+          printf '\n---\n\n**Full changelog:** [%s](%s/blob/%s/CHANGELOG.md)\n' \
+            "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> "$NOTES"
+          echo "file=$NOTES" >> "$GITHUB_OUTPUT"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -77,8 +98,36 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file "${{ steps.notes.outputs.file }}"
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* \
-              --title "PinBar $GITHUB_REF_NAME" --generate-notes
+              --title "PinBar $GITHUB_REF_NAME" \
+              --notes-file "${{ steps.notes.outputs.file }}" --verify-tag
           fi
+
+      # 一次性修复 v0.11.2 首次 CI 发布时只有自动 changelog 的问题。
+      # 仅替换仍完全等于默认正文的 Release；任何人工编辑过的正文都保持不动。
+      - name: Backfill v0.11.2 default release notes
+        if: github.ref_type == 'tag' && github.ref_name == 'v0.11.3'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BACKFILL_TAG="v0.11.2"
+          BODY=$(gh release view "$BACKFILL_TAG" --json body --jq .body)
+          EXPECTED="**Full Changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/v0.11.1...$BACKFILL_TAG"
+          if [[ "$BODY" != "$EXPECTED" ]]; then
+            echo "Skipping $BACKFILL_TAG; release body is absent or no longer the exact generated default."
+            exit 0
+          fi
+          NOTES="$RUNNER_TEMP/PinBar-0.11.2-release-notes.md"
+          awk '
+            index($0, "## v0.11.2") == 1 { in_section = 1; next }
+            in_section && /^## v/ { exit }
+            in_section { print }
+          ' CHANGELOG.md > "$NOTES"
+          test -s "$NOTES"
+          printf '\n---\n\n**Full Changelog**: %s/%s/compare/v0.11.1...%s\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$BACKFILL_TAG" >> "$NOTES"
+          gh release edit "$BACKFILL_TAG" --notes-file "$NOTES"

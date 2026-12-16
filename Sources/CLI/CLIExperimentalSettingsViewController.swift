@@ -3,7 +3,7 @@ import Cocoa
 /// 107 项目录的本机实验启用界面。
 /// 勾选只影响当前用户自己的机器，不改变发布/再分发门禁。
 @MainActor
-final class CLIExperimentalSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
+final class CLIExperimentalSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
     private let access: CLIExperimentalAccess
     private var entries: [CLIAnythingCatalogEntry] = []
     private var visible: [CLIAnythingCatalogEntry] = []
@@ -26,6 +26,7 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 860, height: 560))
         view.wantsLayer = true
+        view.setAccessibilityIdentifier("cli.experimental.manager")
 
         let title = NSTextField(labelWithString: LT("CLI", "settings.manager.title"))
         title.font = .systemFont(ofSize: 17, weight: .semibold)
@@ -34,9 +35,11 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
         subtitle.textColor = .secondaryLabelColor
 
         searchField.placeholderString = LT("CLI", "settings.manager.search")
+        searchField.setAccessibilityIdentifier("cli.experimental.search")
         searchField.setAccessibilityLabel(LT("CLI", "settings.manager.search"))
         searchField.target = self
         searchField.action = #selector(searchChanged)
+        searchField.delegate = self
 
         let header = NSStackView(views: [title, NSView(), searchField])
         header.orientation = .horizontal
@@ -55,6 +58,7 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
         tableView.dataSource = self
         tableView.delegate = self
         tableView.setAccessibilityLabel(LT("CLI", "settings.manager.table"))
+        tableView.setAccessibilityIdentifier("cli.experimental.entries")
         tableView.allowsMultipleSelection = false
         tableView.target = self
         tableView.doubleAction = #selector(toggleSelected)
@@ -66,6 +70,7 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
         detailLabel.textColor = .secondaryLabelColor
         detailLabel.maximumNumberOfLines = 5
         enableButton.bezelStyle = .rounded
+        enableButton.setAccessibilityIdentifier("cli.experimental.enable")
         enableButton.target = self
         enableButton.action = #selector(toggleSelected)
         executableButton.bezelStyle = .rounded
@@ -126,7 +131,20 @@ final class CLIExperimentalSettingsViewController: NSViewController, NSTableView
 
     @objc private func searchChanged() { reload() }
 
-    private func reload() {
+    func control(_ control: NSControl,
+                 textView: NSTextView,
+                 doCommandBy commandSelector: Selector) -> Bool {
+        guard control === searchField,
+              commandSelector == #selector(NSResponder.moveDown(_:)),
+              !visible.isEmpty else { return false }
+        let row = max(0, tableView.selectedRow)
+        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        tableView.scrollRowToVisible(row)
+        view.window?.makeFirstResponder(tableView)
+        return true
+    }
+
+    func reload() {
         let query = searchField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         visible = entries.filter { entry in
             guard !query.isEmpty else { return true }

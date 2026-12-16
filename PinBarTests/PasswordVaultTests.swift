@@ -94,6 +94,81 @@ final class PasswordVaultTests: XCTestCase {
         XCTAssertEqual(store.entries.map(\.password), ["super-secret-password"])
     }
 
+    func testFailedPersistRollsBackAddUpdateAndDeleteAndDoesNotPoisonNextSave() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let original = PasswordEntry(title: "Original", username: "alice",
+                                     password: "secret", website: "https://example.com")
+        try store.add(original)
+        let originalCount = store.entries.count
+
+        #if DEBUG
+        store.testWriteFailureCount = 1
+        let added = PasswordEntry(title: "Unsaved", username: "bob",
+                                  password: "nope", website: "https://other.test")
+        XCTAssertThrowsError(try store.add(added))
+        XCTAssertEqual(store.entries.map(\.id), [original.id])
+
+        store.testWriteFailureCount = 1
+        var changed = original
+        changed.title = "Unsaved rename"
+        XCTAssertThrowsError(try store.update(changed))
+        XCTAssertEqual(store.entries.first?.title, "Original")
+
+        store.testWriteFailureCount = 1
+        XCTAssertThrowsError(try store.delete(id: original.id))
+        XCTAssertEqual(store.entries.map(\.id), [original.id])
+        XCTAssertEqual(store.entries.count, originalCount)
+
+        // 下一次成功保存只能写入已确认的原状态，不能夹带此前失败的变更。
+        let saved = PasswordEntry(title: "Saved later", username: "carol",
+                                  password: "later", website: "https://later.test")
+        try store.add(saved)
+        XCTAssertEqual(Set(store.entries.map(\.id)), [original.id, saved.id])
+
+        let reloaded = makeStore()
+        try reloaded.unlock(masterPassword: "master password")
+        XCTAssertEqual(Set(reloaded.entries.map(\.id)), [original.id, saved.id])
+        XCTAssertEqual(reloaded.entries.first(where: { $0.id == original.id })?.title, "Original")
+        #else
+        throw XCTSkip("写盘故障注入仅用于 Debug 测试")
+        #endif
+    }
+
+    func testFailedReplaceExistingEncryptedBackupRestoresPreviousEntries() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let original = PasswordEntry(title: "Keep", username: "alice",
+                                     password: "keep-secret", website: "https://keep.test")
+        try store.add(original)
+        let otherDirectory = directory.appendingPathComponent("other-backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: otherDirectory, withIntermediateDirectories: true)
+        let source = PasswordVaultStore(directoryURL: otherDirectory,
+                                        keychain: MockPasswordVaultKeychain(), iterations: 10_000)
+        _ = try source.setup(masterPassword: "other master")
+        try source.add(PasswordEntry(title: "Replacement", username: "bob",
+                                     password: "replace-secret", website: "https://replace.test"))
+        let replacementBackup = try source.makeEncryptedBackup(password: "backup password")
+
+        #if DEBUG
+        store.testWriteFailureCount = 1
+        XCTAssertThrowsError(try store.restoreEncryptedBackup(
+            replacementBackup, password: "backup password", replaceExisting: true
+        ))
+        XCTAssertEqual(store.entries.map(\.id), [original.id])
+        XCTAssertEqual(store.entries.first?.title, "Keep")
+
+        // 错误后原密码库仍可正常保存，不会被失败的覆盖恢复污染。
+        try store.add(PasswordEntry(title: "After failure", username: "carol",
+                                    password: "later", website: "https://later.test"))
+        let reloaded = makeStore()
+        try reloaded.unlock(masterPassword: "master password")
+        XCTAssertEqual(reloaded.entries.map(\.title).sorted(), ["After failure", "Keep"])
+        #else
+        throw XCTSkip("写盘故障注入仅用于 Debug 测试")
+        #endif
+    }
+
     func testRecoveryKeyAndBiometricWrapperUnlockAndLockClearsPlaintext() throws {
         let store = makeStore()
         let recovery = try store.setup(masterPassword: "master password")

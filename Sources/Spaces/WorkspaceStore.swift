@@ -75,6 +75,7 @@ enum WorkspaceError: Error, Equatable, LocalizedError {
     case notFound
     case noValidURLs
     case encodingFailed
+    case indexUnavailable
 
     var errorDescription: String? {
         switch self {
@@ -84,6 +85,8 @@ enum WorkspaceError: Error, Equatable, LocalizedError {
         case .notFound: return "Workspace not found."
         case .noValidURLs: return "No valid tabs remain in this workspace."
         case .encodingFailed: return "The workspace could not be encoded."
+        case .indexUnavailable:
+            return "The workspace index is unreadable or damaged. It was not overwritten; restore or repair it, then reload."
         }
     }
 }
@@ -97,6 +100,7 @@ final class WorkspaceStore {
     private let decoder: JSONDecoder
     private let lock = NSLock()
     private(set) var workspaces: [PinBarWorkspace] = []
+    private(set) var indexError: WorkspaceError?
 
     init(directoryURL: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
@@ -128,12 +132,30 @@ final class WorkspaceStore {
     }
 
     private func loadLocked() {
-        guard let data = try? Data(contentsOf: indexURL),
-              let values = try? decoder.decode([PinBarWorkspace].self, from: data) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: indexURL)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain
+            && error.code == NSFileReadNoSuchFileError {
             workspaces = []
+            indexError = nil
+            return
+        } catch {
+            indexError = .indexUnavailable
             return
         }
-        workspaces = values.sorted { $0.updatedAt > $1.updatedAt }
+        do {
+            let values = try decoder.decode([PinBarWorkspace].self, from: data)
+            workspaces = values.sorted { $0.updatedAt > $1.updatedAt }
+            indexError = nil
+        } catch {
+            // 损坏或不兼容的索引不能被当成“没有工作区”，否则下一次写入会永久覆盖。
+            indexError = .indexUnavailable
+        }
+    }
+
+    private func requireWritableIndex() throws {
+        guard indexError == nil else { throw WorkspaceError.indexUnavailable }
     }
 
     func create(name: String,
@@ -152,24 +174,55 @@ final class WorkspaceStore {
     }
 
     func update(_ workspace: PinBarWorkspace) throws {
+        lock.lock()
+        do { try requireWritableIndex() } catch { lock.unlock(); throw error }
         guard workspaces.contains(where: { $0.id == workspace.id }) else {
+            lock.unlock()
             throw WorkspaceError.notFound
         }
         var updated = workspace
         updated.name = PinBarWorkspace.normalizedName(workspace.name)
         updated.updatedAt = Date()
-        guard !updated.name.isEmpty else { throw WorkspaceError.invalidName }
-        try insertOrUpdate(updated)
+        guard !updated.name.isEmpty else {
+            lock.unlock()
+            throw WorkspaceError.invalidName
+        }
+        var next = workspaces
+        guard let index = next.firstIndex(where: { $0.id == updated.id }) else {
+            lock.unlock()
+            throw WorkspaceError.notFound
+        }
+        next[index] = updated
+        do { try persist(next) } catch { lock.unlock(); throw error }
+        workspaces = next.sorted { $0.updatedAt > $1.updatedAt }
+        lock.unlock()
     }
 
     func rename(id: UUID, to name: String) throws {
-        guard var value = workspace(id: id) else { throw WorkspaceError.notFound }
+        lock.lock()
+        do { try requireWritableIndex() } catch { lock.unlock(); throw error }
+        guard let index = workspaces.firstIndex(where: { $0.id == id }) else {
+            lock.unlock()
+            throw WorkspaceError.notFound
+        }
+        var value = workspaces[index]
         value.name = name
-        try update(value)
+        value.name = PinBarWorkspace.normalizedName(value.name)
+        value.updatedAt = Date()
+        guard !value.name.isEmpty else {
+            lock.unlock()
+            throw WorkspaceError.invalidName
+        }
+        var next = workspaces
+        next[index] = value
+        do { try persist(next) } catch { lock.unlock(); throw error }
+        workspaces = next.sorted { $0.updatedAt > $1.updatedAt }
+        lock.unlock()
     }
 
     func delete(id: UUID) throws {
         lock.lock()
+        do { try requireWritableIndex() } catch { lock.unlock(); throw error }
         var next = workspaces
         guard next.contains(where: { $0.id == id }) else {
             lock.unlock(); throw WorkspaceError.notFound
@@ -187,6 +240,7 @@ final class WorkspaceStore {
 
     private func insertOrUpdate(_ workspace: PinBarWorkspace) throws {
         lock.lock(); defer { lock.unlock() }
+        try requireWritableIndex()
         var next = workspaces
         if let index = next.firstIndex(where: { $0.id == workspace.id }) {
             next[index] = workspace
