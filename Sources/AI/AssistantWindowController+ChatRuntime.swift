@@ -93,7 +93,17 @@ extension AIAssistantWindowController {
 
         preparePageContextIfNeeded(for: text) { [weak self] pagePrompt in
             guard let self else { return }
-            self.beginChatSend(text: text, conversationID: conversationID, pagePrompt: pagePrompt)
+            let knowledgePrompt: String?
+            if KnowledgeContextIntent.needsKnowledge(text) {
+                let results = KnowledgeIndexStore.shared.search(query: text, limit: 6)
+                knowledgePrompt = KnowledgeIndexStore.shared.promptBlock(results: results)
+            } else {
+                knowledgePrompt = nil
+            }
+            let memoryPrompt = AIMemoryStore.shared.promptBlock()
+            self.beginChatSend(text: text, conversationID: conversationID,
+                               pagePrompt: [pagePrompt, knowledgePrompt, memoryPrompt]
+                                .compactMap { $0 }.joined(separator: "\n\n"))
         }
     }
 
