@@ -4,6 +4,10 @@ import Foundation
 struct SkillFrontmatter: Equatable {
     let name: String
     let description: String
+    var category: String = "general"
+    var maturity: String = "unreviewed"
+    var requires: [String] = []
+    var license: String?
     let body: String
 }
 
@@ -132,7 +136,14 @@ enum SkillFrontmatterParser {
         }
         let body = bodyLines.joined(separator: "\n")
 
-        return SkillFrontmatter(name: rawName, description: rawDescription, body: body)
+        let requirements = (fields["requires"] ?? "")
+            .split { $0 == "," || $0 == " " }.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && $0 != "none" }
+        return SkillFrontmatter(name: rawName, description: rawDescription,
+                                category: fields["category"] ?? "general",
+                                maturity: fields["maturity"] ?? "unreviewed",
+                                requires: requirements,
+                                license: fields["license"], body: body)
     }
 
     /// 去掉首尾匹配的单/双引号，双引号内处理最常见的 `\"` 与 `\\` 转义。

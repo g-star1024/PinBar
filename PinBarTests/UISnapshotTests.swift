@@ -1820,7 +1820,10 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertEqual(suggestionHeights.count, 3)
         for height in suggestionHeights { XCTAssertEqual(height, 33, accuracy: 0.5) }
         XCTAssertEqual(overlay.pageContextText, "正在引用当前页面：设计评审")
+        var suggestionTriggered = false
+        overlay.onSuggestion = { _ in suggestionTriggered = true }
         overlay.debugClickSuggestion(at: 0)
+        XCTAssertTrue(suggestionTriggered)
         XCTAssertTrue(overlay.inputText.contains("总结当前页面"))
 
         overlay.inputText = "保留这段尚未发送完成的输入"

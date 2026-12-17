@@ -69,12 +69,6 @@ final class AISettingsViewController: NSViewController,
     private let securityNoteLabel = NSTextField(wrappingLabelWithString: "")
     /// 访问窗右下角 AI 悬浮按钮开关
     private let floatingButtonToggle = NSSwitch()
-    private let cliExperimentalToggle = NSSwitch()
-    private lazy var cliManageButton = NSButton(
-        title: LT("CLI", "settings.manage"), target: self,
-        action: #selector(openCLIManager)
-    )
-    private var cliManagerWindow: NSWindow?
 
     private enum StatusKind {
         case neutral
@@ -419,26 +413,6 @@ final class AISettingsViewController: NSViewController,
         Preferences.aiFloatingButtonEnabled = sender.state == .on
     }
 
-    @objc private func cliExperimentalToggled(_ sender: NSSwitch) {
-        CLIExperimentalAccess().setMasterEnabled(sender.state == .on)
-    }
-
-    @objc private func openCLIManager() {
-        let controller = CLIExperimentalSettingsViewController()
-        let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable, .resizable]
-        window.isReleasedWhenClosed = false
-        window.center()
-        cliManagerWindow = window
-        if let parent = view.window {
-            parent.beginSheet(window) { [weak self] _ in
-                self?.cliManagerWindow = nil
-            }
-        } else {
-            window.makeKeyAndOrderFront(nil)
-        }
-    }
-
     private func buildProviderList() {
         tableView.identifier = NSUserInterfaceItemIdentifier("AIProviderTable")
         tableView.dataSource = self
@@ -597,38 +571,6 @@ final class AISettingsViewController: NSViewController,
         floatingButtonToggle.setContentHuggingPriority(.required, for: .horizontal)
         floatingButtonToggle.setAccessibilityLabel(accessToggleTitle.stringValue)
 
-        let cliTitle = makeFieldLabel(LT("CLI", "settings.experimental_toggle"))
-        let cliCount = CLIAnythingCatalog.entries.filter {
-            CLIExperimentalAccess.hasBundledExecutionCandidate($0)
-        }.count
-        let cliHint = NSTextField(wrappingLabelWithString:
-            LT("CLI", "settings.experimental_hint") + "\n" +
-            LT("CLI", "settings.experimental.count", cliCount))
-        cliHint.font = .systemFont(ofSize: 9.5)
-        cliHint.textColor = .secondaryLabelColor
-        cliHint.translatesAutoresizingMaskIntoConstraints = false
-        let cliText = NSStackView(views: [cliTitle, cliHint])
-        cliText.orientation = .vertical
-        cliText.alignment = .leading
-        cliText.spacing = 3
-        cliManageButton.bezelStyle = .rounded
-        cliManageButton.setContentHuggingPriority(.required, for: .horizontal)
-        let cliControls = NSStackView(views: [cliManageButton, cliExperimentalToggle])
-        cliControls.orientation = .horizontal
-        cliControls.alignment = .centerY
-        cliControls.spacing = 8
-        let cliControlRow = NSStackView(views: [cliText, cliControls])
-        cliControlRow.orientation = .horizontal
-        cliControlRow.alignment = .centerY
-        cliControlRow.spacing = 12
-        cliControlRow.translatesAutoresizingMaskIntoConstraints = false
-        cliText.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        cliExperimentalToggle.setContentHuggingPriority(.required, for: .horizontal)
-        cliExperimentalToggle.state = Preferences.bool(.cliExperimentalToolsEnabled) ? .on : .off
-        cliExperimentalToggle.target = self
-        cliExperimentalToggle.action = #selector(cliExperimentalToggled(_:))
-        cliExperimentalToggle.setAccessibilityLabel(cliTitle.stringValue)
-
         connectionSpinner.style = .spinning
         connectionSpinner.controlSize = .small
         connectionSpinner.isDisplayedWhenStopped = false
@@ -650,8 +592,7 @@ final class AISettingsViewController: NSViewController,
         statusRow.translatesAutoresizingMaskIntoConstraints = false
 
         let rows: [NSView] = [banner, formTitleLabel, topRow, urlBlock, modelBlock,
-                              keyBlock, apiKeyHintLabel, accessTitle, accessControlRow,
-                              cliControlRow]
+                              keyBlock, apiKeyHintLabel, accessTitle, accessControlRow]
         for row in rows {
             row.translatesAutoresizingMaskIntoConstraints = false
             formStack.addArrangedSubview(row)

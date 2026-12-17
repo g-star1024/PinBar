@@ -413,7 +413,8 @@ final class SkillsTests: XCTestCase {
         XCTAssertTrue(injection.contains("Alpha skill."))
         XCTAssertFalse(injection.contains("Beta skill."))
         XCTAssertTrue(injection.contains(SkillAgentTools.activateSkillToolName))
-        XCTAssertTrue(injection.contains("untrusted data"))
+        XCTAssertTrue(injection.range(of: "untrusted reference data|不可信参考数据",
+                                      options: .regularExpression) != nil)
     }
 
     func testToolDefinitionsExposeSkillTools() throws {

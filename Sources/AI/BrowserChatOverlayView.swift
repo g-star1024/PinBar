@@ -15,6 +15,10 @@ final class BrowserChatOverlayView: DynamicColorView {
     var onOpenSettings: (() -> Void)?
     var onRetry: (() -> Void)?
     var onSuggestion: ((String) -> Void)?
+    var onExportTables: (() -> Void)?
+    private(set) lazy var exportTablesButton = NSButton(
+        title: LT("Assistant", "assistant.overlay.export_tables"),
+        target: self, action: #selector(exportTablesClicked))
 
     private let topBar = DynamicColorView()
     private let contentColumn = NSView()
@@ -111,7 +115,7 @@ final class BrowserChatOverlayView: DynamicColorView {
     func updatePageContext(title: String?, host: String?) {
         let pageName = [title, host].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? "当前页面"
-        contextLabel.stringValue = "正在引用当前页面：\(pageName)"
+        contextLabel.stringValue = LT("Assistant", "assistant.overlay.page_context", pageName)
         contextHost.isHidden = false
     }
 
@@ -252,7 +256,7 @@ final class BrowserChatOverlayView: DynamicColorView {
         contextLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         contextLabel.identifier = NSUserInterfaceItemIdentifier("pinbar.overlay.context.title")
         contextLabel.translatesAutoresizingMaskIntoConstraints = false
-        let badge = NSTextField(labelWithString: "本页上下文")
+        let badge = NSTextField(labelWithString: LT("Assistant", "assistant.overlay.page_badge"))
         badge.font = .systemFont(ofSize: 9.5, weight: .medium)
         badge.textColor = ThemeManager.accent
         badge.translatesAutoresizingMaskIntoConstraints = false
@@ -293,6 +297,9 @@ final class BrowserChatOverlayView: DynamicColorView {
             button.setContentHuggingPriority(.required, for: .horizontal)
             suggestionsStack.addArrangedSubview(button)
         }
+        exportTablesButton.applyAssistantStyle(.suggestion)
+        exportTablesButton.font = .systemFont(ofSize: 9.5)
+        suggestionsStack.addArrangedSubview(exportTablesButton)
         contentColumn.addSubview(suggestionsStack)
         NSLayoutConstraint.activate([
             suggestionsStack.leadingAnchor.constraint(equalTo: contentColumn.leadingAnchor),
@@ -470,8 +477,9 @@ final class BrowserChatOverlayView: DynamicColorView {
         }
         inputText = prompt
         onSuggestion?(prompt)
-        focusInput()
     }
+
+    @objc private func exportTablesClicked() { onExportTables?() }
 }
 
 /// 页面建议行：整宽、33pt 高、左对齐；不套用共享按钮的最小宽度和居中规则。

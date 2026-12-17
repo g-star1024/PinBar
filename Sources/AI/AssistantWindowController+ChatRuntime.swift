@@ -91,7 +91,34 @@ extension AIAssistantWindowController {
         refreshProviderState()
         guard configStore.defaultProfile != nil else { return }
 
-        // 技能调用：选中技能时把技能正文作为 system 指引注入本次请求（不落盘历史）。
+        preparePageContextIfNeeded(for: text) { [weak self] pagePrompt in
+            guard let self else { return }
+            self.beginChatSend(text: text, conversationID: conversationID, pagePrompt: pagePrompt)
+        }
+    }
+
+    private func preparePageContextIfNeeded(for text: String,
+                                             completion: @escaping (String?) -> Void) {
+        guard BrowserContextIntent.needsPageContext(text, skillIdentifier: selectedSkillIdentifier) else {
+            completion(nil)
+            return
+        }
+        guard let reader = BrowserAIHub.shared.activeProvider() else {
+            completion(L("ai.browser.error.unavailable"))
+            return
+        }
+        reader.currentPage(includeContent: true) { result in
+            switch result {
+            case .success(let page):
+                completion(AIBrowserContentSanitizer.promptBlock(page: page))
+            case .failure(let error):
+                completion(LT("Assistant", "assistant.chat.page_read_failed",
+                              error.localizedDescription))
+            }
+        }
+    }
+
+    private func beginChatSend(text: String, conversationID: UUID, pagePrompt: String?) {
         var systemPrompt: String?
         if let identifier = selectedSkillIdentifier {
             do {
@@ -103,9 +130,10 @@ extension AIAssistantWindowController {
                 return
             }
         }
-
+        if let pagePrompt {
+            systemPrompt = [systemPrompt, pagePrompt].compactMap { $0 }.joined(separator: "\n\n")
+        }
         do {
-            // .started 事件会同步到达并登记 activeRequestID
             _ = try chatService.sendMessage(text,
                                             conversationID: conversationID,
                                             systemPrompt: systemPrompt) { [weak self] event in

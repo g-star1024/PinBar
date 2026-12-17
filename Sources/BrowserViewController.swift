@@ -424,6 +424,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         setupWebView(adHost: initialAdblockHost())
         setupToolbar()
         installKeyboardShortcuts()
+        installAIBridge()
         layout()
         updateToolbarAppearance()
         loadInitialPage()
@@ -1111,8 +1112,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
         // AI 悬浮层最后安装，浮在缩放覆盖层之上；重复 layout() 调用幂等。
         chatOverlay.currentPageProvider = { [weak self] in
-            (self?.webView.title, self?.webView.url)
+            (self?.webView.title, self?.effectiveCurrentURL)
         }
+        chatOverlay.browserReader = self
         chatOverlay.install(in: view)
     }
 
@@ -1434,6 +1436,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     func switchTab(_ index: Int, force: Bool = false) {
         guard tabs.indices.contains(index) else { return }
         guard force || index != currentTabIndex else { return }
+        cacheCurrentPageForAI()
         rememberCurrentTabState()
         view.window?.makeFirstResponder(nil)
         currentTabIndex = index

@@ -77,4 +77,4 @@ PinBar/
 
 ## 许可
 
-PinBar 自有代码按 MIT 许可。`Resources/CLIAnything/` 中的第三方 CLI-Anything harness、上游模板、清单与依赖不适用该概括声明；它们保留各自许可与来源边界，当前仅作为固定审计/开发资源，不代表已完成再分发授权或法务 clearance。6 项商业/专有 CLI 未收录，完整审计证据与发布阻塞见 `Tools/cli-audit/`。
+PinBar 自有代码按 MIT 许可。v0.12 起不再内置或注册 CLI-Anything 的 107 个审计条目及 harness；AI 生态以浏览器工具、MCP 和经过审查的 Skills 为中心。原有版本中的第三方资源许可与来源说明仍适用于对应历史 Release，不代表相关依赖已获得再分发或法务 clearance。

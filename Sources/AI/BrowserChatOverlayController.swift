@@ -34,6 +34,8 @@ final class BrowserChatOverlayController: NSObject {
     private var isRetryableFailure = false
     private var isCheckingConnection = false
     var currentPageProvider: (() -> (title: String?, url: URL?))?
+    var browserReader: BrowserAIReadProviding?
+    private var isPreparingPageContext = false
 
     // MARK: 子视图
 
@@ -175,9 +177,12 @@ final class BrowserChatOverlayController: NSObject {
             SettingsWindowController.shared.showSettings(pane: "ai")
         }
         overlay.onRetry = { [weak self] in self?.retryConnection() }
-        overlay.onSuggestion = { [weak self] _ in
+        overlay.onSuggestion = { [weak self] prompt in
             self?.overlay.clearConnectionError()
+            self?.overlay.inputText = prompt
+            self?.sendCurrentMessage()
         }
+        overlay.onExportTables = { [weak self] in self?.exportCurrentTables() }
     }
 
     // MARK: 打开 / 关闭
@@ -242,39 +247,85 @@ final class BrowserChatOverlayController: NSObject {
 
     private func sendCurrentMessage(retryingLastMessage: Bool = false) {
         let text = overlay.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !isPreparingPageContext else { return }
         refreshProviderState()
         guard hasProvider else { return }
         overlay.clearConnectionError()
         lastFailedInput = text
         failedRequestAccepted = false
         isRetryableFailure = retryingLastMessage
-        guard let conversationID = ensureConversation() else {
+        guard ensureConversation() != nil else {
             overlay.statusText = AIError.storage.localizedDescription
             return
         }
 
+        isPreparingPageContext = true
+        overlay.updateControls()
         let page = currentPageProvider?()
-        var pageLines = ["当前浏览器页面上下文（仅供参考）："]
-        if let title = page?.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
-            pageLines.append("标题：\(title)")
+        overlay.statusText = LT("Assistant", "assistant.overlay.reading_page")
+        let finish: (AIBrowserPage?) -> Void = { [weak self] browserPage in
+            guard let self else { return }
+            self.isPreparingPageContext = false
+            self.beginChatRequest(text: text, retrying: retryingLastMessage, page: browserPage)
         }
-        if let url = page?.url {
-            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            components?.query = nil
-            components?.fragment = nil
-            if let safeURL = components?.string, !safeURL.isEmpty {
-                pageLines.append("地址（已移除查询参数与锚点）：\(safeURL)")
+        if let browserReader {
+            browserReader.currentPage(includeContent: true) { result in
+                switch result {
+                case .success(let page): finish(page)
+                case .failure: finish(nil)
+                }
+            }
+        } else {
+            let fallback = AIBrowserPage(tabID: UUID(), title: page?.title, url: page?.url)
+            finish(fallback)
+        }
+    }
+
+    private func exportCurrentTables() {
+        guard let browserReader else {
+            overlay.statusText = AIBrowserBridgeError.unavailable.localizedDescription
+            return
+        }
+        overlay.statusText = LT("Assistant", "assistant.overlay.reading_tables")
+        browserReader.currentPage(includeContent: true) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let page):
+                guard !page.tables.isEmpty else {
+                    self.overlay.statusText = L("ai.table_export.no_tables")
+                    return
+                }
+                DispatchQueue.main.async {
+                    TableExporter.presentSavePanel(tables: page.tables,
+                                                    window: self.overlay.window) { exportResult in
+                        switch exportResult {
+                        case .success(let url):
+                            self.overlay.statusText = String(
+                                format: L("ai.table_export.saved"), url.lastPathComponent)
+                        case .failure(let error):
+                            self.overlay.statusText = error.localizedDescription
+                        }
+                    }
+                }
+            case .failure(let error):
+                self.overlay.statusText = error.localizedDescription
             }
         }
-        pageLines.append("本次请求未提供网页正文或截图；不要声称已经读取正文，也不要声称能够操作网页。若用户要求总结/提取而信息不足，请明确说明需要用户粘贴正文或开启网页内容读取。")
-        let systemPrompt = pageLines.joined(separator: "\n")
+    }
 
+    private func beginChatRequest(text: String, retrying: Bool, page: AIBrowserPage?) {
+        guard let conversationID else { return }
+        var prompt = LT("Assistant", "assistant.overlay.page_system_prompt")
+        if let page {
+            prompt += "\n\n" + AIBrowserContentSanitizer.promptBlock(page: page)
+        } else {
+            prompt += "\n" + LT("Assistant", "assistant.overlay.page_unavailable")
+        }
         do {
             _ = try chatService.sendMessage(text,
                                             conversationID: conversationID,
-                                            systemPrompt: systemPrompt,
-                                            retryingLastMessage: retryingLastMessage) { [weak self] event in
+                                            systemPrompt: prompt,
+                                            retryingLastMessage: retrying) { [weak self] event in
                 if case .started = event { self?.failedRequestAccepted = true }
                 self?.handleEvent(event)
             }
@@ -282,9 +333,7 @@ final class BrowserChatOverlayController: NSObject {
         } catch {
             activeRequestID = nil
             isRetryableFailure = true
-            if !failedRequestAccepted {
-                overlay.inputText = text
-            }
+            if !failedRequestAccepted { overlay.inputText = text }
             overlay.statusText = error.localizedDescription
             overlay.showConnectionError(error.localizedDescription)
             renderConversation()

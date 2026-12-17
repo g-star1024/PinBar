@@ -17,19 +17,31 @@ struct Skill: Identifiable, Equatable {
     /// 是否为 App 内置技能（Bundle 只读资源，不可删除，启用状态存用户目录）。
     /// 默认 false，用户技能的既有构造点无需改动。
     let isBundled: Bool
+    var category: String = "general"
+    var maturity: String = "unreviewed"
+    var requires: [String] = []
+    var license: String?
 
     init(id: String,
          name: String,
          description: String,
          directoryURL: URL,
          isEnabled: Bool,
-         isBundled: Bool = false) {
+         isBundled: Bool = false,
+         category: String = "general",
+         maturity: String = "unreviewed",
+         requires: [String] = [],
+         license: String? = nil) {
         self.id = id
         self.name = name
         self.description = description
         self.directoryURL = directoryURL
         self.isEnabled = isEnabled
         self.isBundled = isBundled
+        self.category = category
+        self.maturity = maturity
+        self.requires = requires
+        self.license = license
     }
 }
 
@@ -112,7 +124,11 @@ final class SkillManager {
                                     name: frontmatter.name,
                                     description: frontmatter.description,
                                     directoryURL: directoryURL,
-                                    isEnabled: metadata[id]?.enabled ?? true))
+                                    isEnabled: metadata[id]?.enabled ?? true,
+                                    category: frontmatter.category,
+                                    maturity: frontmatter.maturity,
+                                    requires: frontmatter.requires,
+                                    license: frontmatter.license))
             } catch let error as SkillError {
                 invalidSkills[entry] = error
             } catch {

@@ -81,7 +81,11 @@ final class BundledSkillStore {
                                     description: frontmatter.description,
                                     directoryURL: directoryURL,
                                     isEnabled: enabledOverrides[entry] ?? true,
-                                    isBundled: true))
+                                    isBundled: true,
+                                    category: frontmatter.category,
+                                    maturity: frontmatter.maturity,
+                                    requires: frontmatter.requires,
+                                    license: frontmatter.license))
             } catch let error as SkillError {
                 invalidSkills[entry] = error
             } catch {

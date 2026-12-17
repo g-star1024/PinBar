@@ -1063,7 +1063,7 @@ final class SettingsGradientIcon: NSView {
 
 /// 小徽章：accent 淡底或中性灰底。
 final class SettingsBadge: NSTextField {
-    enum Tone { case accent, neutral }
+    enum Tone { case accent, neutral, warning }
 
     private var tone: Tone = .accent
 
@@ -1103,6 +1103,10 @@ final class SettingsBadge: NSTextField {
             layer?.backgroundColor = NSColor.labelColor
                 .withDynamicAlphaComponent(dark ? 0.12 : 0.06).resolvedCGColor(for: effectiveAppearance)
             textColor = .secondaryLabelColor
+        case .warning:
+            layer?.backgroundColor = NSColor.systemOrange
+                .withDynamicAlphaComponent(dark ? 0.20 : 0.11).resolvedCGColor(for: effectiveAppearance)
+            textColor = .systemOrange
         }
     }
 

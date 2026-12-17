@@ -42,19 +42,6 @@ extension AIAssistantWindowController {
             }
         }
 
-        if Preferences.bool(.cliExperimentalToolsEnabled) {
-            try registerCLITools(on: registry)
-        }
-    }
-
-    func registerCLITools(on registry: AgentToolRegistry) throws {
-        let access = CLIExperimentalAccess()
-        guard access.isMasterEnabled() else { return }
-        for entry in CLIAnythingCatalog.entries where access.isEnabled(for: entry) {
-            if let tool = CLIAnythingTool(entry: entry, access: access) {
-                try registry.registerExternal(tool)
-            }
-        }
     }
 
     /// 外部工具（MCP / Skills）的轻量适配器：把阻塞执行闭包放到后台队列，
@@ -100,11 +87,7 @@ extension AIAssistantWindowController {
         guard agentRun == nil else { return }
         let text = agentInputTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        guard let workingDirectory = agentWorkingDirectory else {
-            appendAgentLine(LT("Assistant", "assistant.agent.workdir_required"),
-                            color: .systemOrange)
-            return
-        }
+        let workingDirectory = agentWorkingDirectory ?? Self.defaultBrowserWorkspace()
         refreshProviderState()
         guard let profile = configStore.defaultProfile else { return }
         let apiKey = (try? keychain.apiKey(for: profile.id)) ?? nil
@@ -143,6 +126,12 @@ extension AIAssistantWindowController {
         }
     }
 
+    static func defaultBrowserWorkspace() -> URL {
+        let url = SpaceContext.dataDirectory.appendingPathComponent("AIWorkspace", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
     func beginAgentRun(profile: AIProviderProfile,
                        apiKey: String?,
                        workingDirectory: URL,
@@ -150,12 +139,14 @@ extension AIAssistantWindowController {
                        userText: String) {
         guard agentRun == nil else { return }
         let coordinator = AgentApprovalCoordinator(container: agentApprovalContainer)
+        let skillPrompt = SkillAgentTools.systemPromptExtension(coordinator: .shared)
         let orchestrator = AgentOrchestrator(client: agentClient,
                                              profile: profile,
                                              apiKey: apiKey,
                                              workingDirectory: workingDirectory,
                                              registry: registry,
                                              approvalHandler: coordinator,
+                                             supplementalSystemPrompt: skillPrompt,
                                              onEvent: { [weak self] event in
                                                  self?.handleAgentEvent(event)
                                              })

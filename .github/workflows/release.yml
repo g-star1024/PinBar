@@ -51,6 +51,7 @@ jobs:
             *) echo "Release is not universal"; exit 1 ;;
           esac
           codesign --verify --deep --strict "$APP"
+          python3 Tools/verify_ai_resources.py "$APP"
 
           STAGING="$RUNNER_TEMP/PinBar-dmg"
           OUTPUT="$GITHUB_WORKSPACE/dist"

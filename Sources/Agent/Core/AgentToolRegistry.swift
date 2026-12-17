@@ -95,10 +95,15 @@ final class AgentToolRegistry {
     }
 
     /// 创建已注册全部内置工具的注册表。
-    static func withBuiltins(policy: AgentPathPolicy) throws -> AgentToolRegistry {
+    static func withBuiltins(policy: AgentPathPolicy,
+                             browser: Bool = true) throws -> AgentToolRegistry {
         let registry = AgentToolRegistry()
         for tool in builtinTools(policy: policy) {
             try registry.registerBuiltin(tool)
+        }
+        if browser {
+            try registry.registerBuiltin(BrowserReadTool(policy: policy, name: "browser_list_tabs"))
+            try registry.registerBuiltin(BrowserReadTool(policy: policy, name: "browser_read_page"))
         }
         return registry
     }

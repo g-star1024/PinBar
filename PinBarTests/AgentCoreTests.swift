@@ -520,7 +520,7 @@ final class AgentCoreTests: XCTestCase {
         XCTAssertThrowsError(try registry.registerBuiltin(AgentListDirectoryTool(policy: policy))) { error in
             XCTAssertEqual(error as? AgentToolError, .duplicateToolName("list_directory"))
         }
-        XCTAssertEqual(registry.definitions.count, 4)
+        XCTAssertEqual(registry.definitions.count, 6)
     }
 
     func testRegistryRenamesConflictingExternalTools() throws {
@@ -543,7 +543,7 @@ final class AgentCoreTests: XCTestCase {
             StubAgentTool(name: name)
         }
         XCTAssertEqual(second, "mcpfs__read_file_2")
-        XCTAssertEqual(registry.definitions.count, 6)
+        XCTAssertEqual(registry.definitions.count, 8)
     }
 
     // MARK: Orchestrator

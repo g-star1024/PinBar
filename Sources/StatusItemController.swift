@@ -420,6 +420,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - Detach / Reattach
 
     private func toggleDetach() {
+        browser?.aiPanelDidBecomeActive()
         detachWindow == nil ? detach() : reattach(closeWindow: true)
     }
 
@@ -555,6 +556,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
     // MARK: - NSPopoverDelegate：自动销毁调度
 
     func popoverWillShow(_ notification: Notification) {
+        browser?.aiPanelDidBecomeActive()
         popoverPhase = .shown
         pendingOpenOnClose = nil
         closeWatchdog?.cancel()

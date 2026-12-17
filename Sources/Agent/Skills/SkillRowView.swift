@@ -81,13 +81,17 @@ final class SkillRowView: NSTableCellView {
                    target: AnyObject,
                    action: Selector) {
         identifier = Self.reuseID
-        sourceBadge.stringValue = skill.isBundled
-            ? L("skills.source.bundled") : L("skills.source.user")
-        sourceBadge.apply(tone: skill.isBundled ? .neutral : .accent)
+        let maturity = skill.maturity == "experimental"
+            ? " · " + L("skills.maturity.experimental") : ""
+        sourceBadge.stringValue = (skill.isBundled
+            ? L("skills.source.bundled") : L("skills.source.user")) + maturity
+        sourceBadge.apply(tone: skill.maturity == "experimental" ? .warning : (skill.isBundled ? .neutral : .accent))
         nameLabel.stringValue = skill.name
         nameLabel.toolTip = skill.name
-        descriptionLabel.stringValue = skill.description
-        descriptionLabel.toolTip = skill.description
+        let dependencyNote = skill.requires.isEmpty ? "" : " · " + String(
+            format: L("skills.requires"), skill.requires.joined(separator: ", "))
+        descriptionLabel.stringValue = skill.description + dependencyNote
+        descriptionLabel.toolTip = descriptionLabel.stringValue
         iconView.configure(title: skill.name, key: skill.id,
                            symbol: Self.symbol(for: skill.name))
         rowBackground.isRowSelected = selected
