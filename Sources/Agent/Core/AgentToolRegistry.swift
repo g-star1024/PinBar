@@ -101,6 +101,9 @@ final class AgentToolRegistry {
         for tool in builtinTools(policy: policy) {
             try registry.registerBuiltin(tool)
         }
+        try registry.registerBuiltin(KnowledgeSearchTool(policy: policy))
+        try registry.registerBuiltin(MemoryListTool(policy: policy))
+        try registry.registerBuiltin(MemoryAddTool(policy: policy))
         if browser {
             try registry.registerBuiltin(BrowserReadTool(policy: policy, name: "browser_list_tabs"))
             try registry.registerBuiltin(BrowserReadTool(policy: policy, name: "browser_read_page"))

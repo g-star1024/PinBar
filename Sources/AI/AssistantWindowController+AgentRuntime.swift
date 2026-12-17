@@ -21,6 +21,9 @@ extension AIAssistantWindowController {
                     definition: AIToolDefinition(name: suggested,
                                                  description: definition.description,
                                                  parametersJSON: definition.parametersJSON),
+                    requiresApproval: MCPToolRiskPolicy.requiresApproval(
+                        name: definition.name, description: definition.description),
+                    approvalSummary: "\(mcpManager.serverName(forExposedTool: exposedName) ?? "MCP") · \(definition.name)",
                     executor: { argumentsJSON in
                         try mcpManager.executeTool(exposedName: exposedName, argumentsJSON: argumentsJSON)
                     })
@@ -48,31 +51,49 @@ extension AIAssistantWindowController {
     /// 结果经 completion 回传（任意线程），由 Orchestrator 在主线程消费。
     final class AgentClosureTool: AgentToolExecuting {
         let definition: AIToolDefinition
-        let requiresApproval = false
+        let requiresApproval: Bool
+        private let approvalSummary: String?
 
         private let executor: (String) throws -> String
 
         init(definition: AIToolDefinition,
+             requiresApproval: Bool = false,
+             approvalSummary: String? = nil,
              executor: @escaping (String) throws -> String) {
             self.definition = definition
+            self.requiresApproval = requiresApproval
+            self.approvalSummary = approvalSummary
             self.executor = executor
         }
 
         func execute(argumentsJSON: String,
                      context: AgentToolContext,
                      completion: @escaping (Result<String, AgentToolError>) -> Void) -> AgentToolCancellable? {
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
-                do {
-                    completion(.success(try executor(argumentsJSON)))
-                } catch {
-                    let message = (error as? LocalizedError)?.errorDescription
-                        ?? String(describing: error)
-                    if (error as? SkillError) == .invalidArguments
-                        || (error as? MCPError) == .invalidArguments {
-                        completion(.failure(.invalidArguments(message)))
-                    } else {
-                        completion(.failure(.readFailed(message)))
+            let run = { [self] in
+                DispatchQueue.global(qos: .userInitiated).async { [self] in
+                    do {
+                        completion(.success(try executor(argumentsJSON)))
+                    } catch {
+                        let message = (error as? LocalizedError)?.errorDescription
+                            ?? String(describing: error)
+                        if (error as? SkillError) == .invalidArguments
+                            || (error as? MCPError) == .invalidArguments {
+                            completion(.failure(.invalidArguments(message)))
+                        } else {
+                            completion(.failure(.readFailed(message)))
+                        }
                     }
+                }
+            }
+            guard requiresApproval else { run(); return nil }
+            let request = AgentApprovalRequest(
+                toolName: definition.name,
+                kind: .generic(summary: approvalSummary ?? definition.name),
+                warnings: [L("ai.mcp.approval_warning")])
+            context.requestApproval(request) { decision in
+                switch decision {
+                case .approved: run()
+                case .rejected: completion(.failure(.rejectedByUser))
                 }
             }
             return nil
@@ -139,7 +160,7 @@ extension AIAssistantWindowController {
                        userText: String) {
         guard agentRun == nil else { return }
         let coordinator = AgentApprovalCoordinator(container: agentApprovalContainer)
-        let skillPrompt = SkillAgentTools.systemPromptExtension(coordinator: .shared)
+        let skillPrompt = SkillAgentTools.systemPromptExtension(coordinator: .shared, task: userText)
         let orchestrator = AgentOrchestrator(client: agentClient,
                                              profile: profile,
                                              apiKey: apiKey,

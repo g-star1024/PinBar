@@ -366,6 +366,12 @@ final class MCPManager {
 
     /// 执行工具：暴露名反查服务器与原始工具名 → tools/call → 提取文本。
     /// 工具级错误（isError=true）抛 MCPError.toolCallFailed(server:tool:)。
+    func serverName(forExposedTool exposedName: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return toolDirectory[exposedName]?.serverName
+    }
+
     func executeTool(exposedName: String, argumentsJSON: String) throws -> String {
         try loadServers()
         lock.lock()

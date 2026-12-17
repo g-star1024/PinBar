@@ -578,10 +578,13 @@ final class AISettingsViewController: NSViewController,
         let auditButton = NSButton(title: L("ai.browser.audit.view"), target: self,
                                    action: #selector(showBrowserAudit))
         auditButton.bezelStyle = .rounded
+        let knowledgeButton = NSButton(title: L("ai.knowledge.settings.open"), target: self,
+                                       action: #selector(openKnowledgeSettings))
+        knowledgeButton.bezelStyle = .rounded
         let clearAuditButton = NSButton(title: L("ai.browser.audit.clear"), target: self,
                                         action: #selector(clearBrowserAudit))
         clearAuditButton.bezelStyle = .rounded
-        let auditButtons = NSStackView(views: [auditButton, clearAuditButton])
+        let auditButtons = NSStackView(views: [auditButton, knowledgeButton, clearAuditButton])
         auditButtons.spacing = 6
         let auditRow = NSStackView(views: [auditHint, auditButtons])
         auditRow.alignment = .centerY
@@ -644,6 +647,21 @@ final class AISettingsViewController: NSViewController,
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
+        }
+    }
+
+    @objc private func openKnowledgeSettings() {
+        let controller = KnowledgeSettingsViewController()
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        if let parent = view.window {
+            parent.beginSheet(window) { _ in
+                window.orderOut(nil)
+            }
+        } else {
+            window.makeKeyAndOrderFront(nil)
         }
     }
 

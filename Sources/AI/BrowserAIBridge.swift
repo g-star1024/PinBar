@@ -32,6 +32,16 @@ struct AIBrowserTabSummary: Equatable, Codable {
     var isCurrent: Bool
 }
 
+enum KnowledgeContextIntent {
+    static func needsKnowledge(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let keywords = ["我收藏", "我的书签", "以前看过", "历史记录", "我之前", "我的笔记",
+                        "下载过", "上次的对话", "我们之前", "remember that", "my bookmarks",
+                        "browsing history", "i saved", "previous conversation", "my notes"]
+        return keywords.contains { lower.contains($0) }
+    }
+}
+
 enum BrowserContextIntent {
     static func needsPageContext(_ text: String, skillIdentifier: String? = nil) -> Bool {
         if let skillIdentifier, !skillIdentifier.isEmpty { return true }

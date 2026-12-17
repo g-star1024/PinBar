@@ -63,6 +63,9 @@ enum Preferences {
         // 可拖动 AI 入口：归一化宿主坐标（0...1），避免不同面板尺寸下写死右下角。
         case aiFloatingPositionX = "pinbar.aiFloatingPosition.x"
         case aiFloatingPositionY = "pinbar.aiFloatingPosition.y"
+        case aiKnowledgeHistoryEnabled = "pinbar.aiKnowledgeHistoryEnabled"
+        case aiKnowledgeExcludedHosts = "pinbar.aiKnowledgeExcludedHosts"
+        case aiKnowledgeIncludeConversations = "pinbar.aiKnowledgeIncludeConversations"
     }
 
     // 设置测试可注入独立 suite；生产调用始终使用 SpaceContext.defaults。
@@ -194,6 +197,26 @@ enum Preferences {
             return bool(.aiFloatingButton)
         }
         set { set(newValue, for: .aiFloatingButton) }
+    }
+
+    static var aiKnowledgeHistoryEnabled: Bool {
+        get { bool(.aiKnowledgeHistoryEnabled) }
+        set { set(newValue, for: .aiKnowledgeHistoryEnabled) }
+    }
+
+    static var aiKnowledgeExcludedHosts: [String] {
+        get {
+            (defaults.stringArray(forKey: Key.aiKnowledgeExcludedHosts.rawValue) ?? [])
+                .map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        set { set(newValue, for: .aiKnowledgeExcludedHosts) }
+    }
+
+    /// 会话默认不进入知识索引；用户可显式开启。
+    static var aiKnowledgeIncludeConversations: Bool {
+        get { bool(.aiKnowledgeIncludeConversations) }
+        set { set(newValue, for: .aiKnowledgeIncludeConversations) }
     }
 
     /// 底部工具栏脚本管理按钮（默认开）

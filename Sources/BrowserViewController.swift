@@ -2308,6 +2308,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         if let url = webView.url?.absoluteString {
             onPageInfoChange?(url, webView.title ?? url)
         }
+        if let url = webView.url {
+            KnowledgeIndexBuilder.recordVisit(title: webView.title ?? "", url: url)
+        }
         // 脚本管理弹层打开期间完成导航，按新页面 URL 重新计算命中脚本。
         if scriptPopover.isShown,
            let controller = scriptPopover.contentViewController as? ScriptOverlayViewController {

@@ -16,6 +16,7 @@ enum SkillAgentTools {
     static func metadataInjection(for skills: [Skill]) -> String {
         let enabled = skills.filter { $0.isEnabled }
         guard !enabled.isEmpty else { return "" }
+        let available = Set(SkillCapabilityRegistry.availableRequirements())
 
         var lines: [String] = []
         lines.append("<available_skills>")
@@ -28,8 +29,13 @@ enum SkillAgentTools {
                 .replacingOccurrences(of: "\n", with: " ")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let shortDescription = String(description.prefix(240))
+            let missing = skill.requires.filter { !available.contains($0) }
             lines.append("- name: \(skill.name)")
             lines.append("  description: \(shortDescription)")
+            if !skill.requires.isEmpty {
+                lines.append("  requirements: \(skill.requires.joined(separator: ","))")
+                if !missing.isEmpty { lines.append("  unavailable_requirements: \(missing.joined(separator: ","))") }
+            }
         }
         lines.append("</available_skills>")
         return lines.joined(separator: "\n")
