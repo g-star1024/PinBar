@@ -25,6 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复 | v0.17.1 已发布并全新安装；安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和人工 UI 验收未闭环 | v0.17.1 (46) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -313,3 +314,13 @@
 - 版本更新为 `0.17.1 (46)`；`plutil -lint` 对中英文 Localizable.strings 均通过。
 - 版本更新后的最终全量命令使用 macOS x86_64 Debug、关闭代码签名，日志 `/tmp/pinbar-v0171-final-tests.log`：`Executed 401 tests, with 0 failures (0 unexpected)`，并以 `** TEST SUCCEEDED **` 结束。
 - 该回归覆盖提取契约和本地导出相关测试，不等于独立 Agent、真实表单写入、人工审批、登录态或 experimental 技能已通过真实网站验收。
+
+### v0.17.1 发布、安装与复验状态（2026-12-17）
+
+- Release commit：`27859c3cddf3e5109eabe8629982caa8bb28e1d4`；annotated tag `v0.17.1` 指向同一提交。v0.17.0 与 v0.17.1 的既有 tag 均未移动，发布后文档修改不进入这两个 tag。
+- GitHub Actions run：[`50018401385`](https://github.com/g-star1024/PinBar/actions/runs/50018401385)，`completed / success`；Release：<https://github.com/g-star1024/PinBar/releases/tag/v0.17.1>。
+- DMG：`PinBar-0.17.1.dmg`，12,323,534 字节；SHA-256：`d176e17314f522c42ab4e93ea23708ece572d4de9499bd82d08be2ed6e39441c`，与 Release asset API 的 size/digest 及本地下载文件一致。
+- 挂载后的 App 通过 `Tools/verify_ai_resources.py`、`codesign --verify --deep --strict`、`lipo -archs` 和 Info.plist 检查；版本为 0.17.1 (46)，包含 x86_64 与 arm64。
+- 退出旧实例后，将旧 v0.17.0 App 移至临时备份，再从已校验 DMG 全新 `ditto` 到 `/Applications/PinBar.app`；安装后的签名、资源和版本复查通过，并确认启动实例的可执行文件为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、密码库、浏览器 Profile、会话、书签、下载或其他用户数据。
+- **安装版真实公开表格导出复验未完成**：自动化未能稳定区分 main panel、固定站点 panel 与临时 panel，AI 覆盖层和保存面板也未形成可复核的新导出文件。因此没有取得“每张 sheet 为 1 行表头 + 4 行数据”的安装版证据，不能把该复验记为通过；现有现象也不足以单独定性为产品缺陷。
+- 后续停止会激活窗口、抢占用户操作的前台 UI 自动化。安装版导出、独立 Agent、真实表单/审批及其他可见界面的验收继续保持“待真实 UI 验收”；后台 WKWebView 或本地 fixture 结果会单独标注，不冒充安装版 Agent E2E。
