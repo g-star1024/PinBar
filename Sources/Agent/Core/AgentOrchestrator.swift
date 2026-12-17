@@ -13,6 +13,13 @@ enum AgentTimelineEvent: Equatable {
     case finished(text: String)
     case failed(message: String)
     case cancelled
+
+    var isTerminal: Bool {
+        switch self {
+        case .finished, .failed, .cancelled: return true
+        default: return false
+        }
+    }
 }
 
 /// Agent 主流程：
@@ -36,6 +43,11 @@ final class AgentOrchestrator {
     private let onEvent: (AgentTimelineEvent) -> Void
     private let policy: AgentPathPolicy
     private let supplementalSystemPrompt: String
+    private let budget: AITaskBudget
+    private let pricing: AIModelPricing?
+    private let recipeScope: AIRecipeScope?
+    private var usage = AITaskUsage()
+    private var roundUsage: AIUsage?
 
     private let stateLock = NSLock()
     private var messages: [AIMessage] = []
@@ -53,23 +65,31 @@ final class AgentOrchestrator {
          workingDirectory: URL,
          registry: AgentToolRegistry,
          approvalHandler: AgentApprovalHandling?,
-         maxRounds: Int = AgentOrchestrator.defaultMaxRounds,
+         maxRounds: Int? = nil,
          supplementalSystemPrompt: String = "",
+         budget: AITaskBudget = .default,
+         pricing: AIModelPricing? = nil,
+         recipeScope: AIRecipeScope? = nil,
          onEvent: @escaping (AgentTimelineEvent) -> Void) {
         self.client = client
         self.profile = profile
         self.apiKey = apiKey
         self.registry = registry
         self.approvalHandler = approvalHandler
-        self.maxRounds = max(1, maxRounds)
+        self.maxRounds = max(1, maxRounds ?? budget.maxRounds)
         self.onEvent = onEvent
         self.policy = AgentPathPolicy(rootDirectory: workingDirectory)
         self.supplementalSystemPrompt = supplementalSystemPrompt
+        var effectiveBudget = budget
+        if let maxRounds { effectiveBudget.maxRounds = max(1, maxRounds) }
+        self.budget = effectiveBudget
+        self.pricing = pricing
+        self.recipeScope = recipeScope
     }
 
     // MARK: - 生命周期
 
-    func start(userText: String) {
+    func start(userText: String, imageData: Data? = nil, imageMediaType: String? = nil) {
         stateLock.lock()
         guard !running else {
             stateLock.unlock()
@@ -80,9 +100,12 @@ final class AgentOrchestrator {
         finished = false
         cancelled = false
         round = 0
+        usage = AITaskUsage()
+        roundUsage = nil
         messages = [
             AIMessage(role: .system, content: makeSystemPrompt()),
-            AIMessage(role: .user, content: userText)
+            AIMessage(role: .user, content: userText,
+                      imageData: imageData, imageMediaType: imageMediaType)
         ]
         stateLock.unlock()
         runNextRound()
@@ -142,15 +165,23 @@ final class AgentOrchestrator {
             guard let self else { return }
             guard self.isActive() else { return }
 
-            if self.round >= self.maxRounds {
-                self.finishTimeline(.finished(text: LT("Agent", "orchestrator.max_rounds", self.maxRounds)))
+            if let reason = AIBudgetGuard(budget: self.budget).exceeded(round: self.round, usage: self.usage) {
+                self.finishTimeline(.finished(text: LT("Agent", "orchestrator.budget_stopped", reason.localized)))
                 return
             }
             self.round += 1
+            self.roundUsage = nil
             self.emit(.roundStarted(self.round))
 
+            let definitions = self.registry.definitions.filter { definition in
+                self.recipeScope?.allows(tool: definition.name) ?? true
+            }
             let request = AIRequest(messages: self.messages,
-                                    tools: self.registry.definitions)
+                                    tools: definitions)
+            if self.messages.indices.contains(1), self.messages[1].role == .user {
+                self.messages[1].imageData = nil
+                self.messages[1].imageMediaType = nil
+            }
             var assistantText = ""
             var pendingCalls: [AIToolCall] = []
 
@@ -167,9 +198,12 @@ final class AgentOrchestrator {
                         self.emit(.assistantText(delta))
                     case .toolCalls(let calls):
                         pendingCalls.append(contentsOf: calls)
-                    case .usage:
-                        break
-                    case .completed:
+                    case .usage(let value):
+                        self.roundUsage = self.roundUsage?.merging(value) ?? value
+                    case .completed(_, let finalUsage):
+                        let merged = self.roundUsage?.merging(finalUsage ?? AIUsage()) ?? finalUsage
+                        if let merged { self.usage.addRound(merged, pricing: self.pricing) }
+                        self.roundUsage = nil
                         self.streamTask = nil
                         self.handleRoundCompleted(text: assistantText, toolCalls: pendingCalls)
                     case .failed(let error):
@@ -213,6 +247,14 @@ final class AgentOrchestrator {
         }
         let call = calls[index]
         emit(.toolRequested(call))
+
+        if let scope = recipeScope, !scope.allows(tool: call.name) {
+            let message = AIRecipeError.toolNotAllowed.localizedDescription
+            appendToolResult(call: call, output: message,
+                             event: .toolFailed(name: call.name, message: message))
+            runToolCall(at: index + 1, in: calls)
+            return
+        }
 
         guard let tool = registry.tool(named: call.name) else {
             let message = LT("Agent", "orchestrator.unknown_tool", call.name)
@@ -266,21 +308,32 @@ final class AgentOrchestrator {
             let (capped, _) = AgentPathPolicy.truncatedText(from: output,
                                                             byteLimit: Self.maxToolResultBytes)
             let summary = String(output.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
+            recordCheckpoint(call: call, outcome: "success")
             appendToolResult(call: call,
                              output: capped,
                              event: .toolFinished(name: call.name, summary: summary))
         case .failure(let error) where error == .rejectedByUser:
+            recordCheckpoint(call: call, outcome: "rejected")
             // 拒绝结果回传给模型，不自动重试。
             let message = LT("Agent", "orchestrator.tool_rejected", call.name)
             appendToolResult(call: call,
                              output: message,
                              event: .toolRejected(name: call.name, reason: nil))
         case .failure(let error):
+            recordCheckpoint(call: call, outcome: "failed")
             let message = error.errorDescription ?? String(describing: error)
             appendToolResult(call: call,
                              output: LT("Agent", "orchestrator.tool_error", call.name, message),
                              event: .toolFailed(name: call.name, message: message))
         }
+    }
+
+    private func recordCheckpoint(call: AIToolCall, outcome: String) {
+        let checkpoint = AICheckpoint(id: UUID(), recipeID: nil, date: Date(),
+                                      stepIndex: round, title: call.name,
+                                      toolName: call.name, outcome: outcome,
+                                      evidence: ["round": String(round)])
+        try? AICheckpointStore.shared.record(checkpoint)
     }
 
     private func appendToolResult(call: AIToolCall,

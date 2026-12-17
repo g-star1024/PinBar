@@ -6,11 +6,13 @@ final class BrowserActionTool: AgentBuiltinTool, AgentToolExecuting {
 
     private let hub: BrowserAIHub
     private let audit: AIBrowserAuditStore
+    var recipeScope: AIRecipeScope?
 
     init(policy: AgentPathPolicy, hub: BrowserAIHub = .shared,
-         audit: AIBrowserAuditStore = .shared) throws {
+         audit: AIBrowserAuditStore = .shared, recipeScope: AIRecipeScope? = nil) throws {
         self.hub = hub
         self.audit = audit
+        self.recipeScope = recipeScope
         let properties: [String: Any] = [
             "action": ["type": "string", "enum": AIBrowserActionKind.allCases.map(\.rawValue)],
             "snapshot_token": ["type": "string", "description": "Required for click/fill/select; from browser_snapshot."],
@@ -51,8 +53,22 @@ final class BrowserActionTool: AgentBuiltinTool, AgentToolExecuting {
         if let urlString = args["url"] as? String { action.url = URL(string: urlString) }
         if let tabString = args["tab_id"] as? String { action.tabID = UUID(uuidString: tabString) }
 
+        if let scope = recipeScope, ![.scroll, .wait].contains(kind) {
+            if kind == .back || kind == .forward {
+                completion(.failure(.readFailed(AIRecipeError.domainNotAllowed.localizedDescription)))
+                return nil
+            }
+            if let url = action.url, !scope.allows(domain: url.host) {
+                completion(.failure(.readFailed(AIRecipeError.domainNotAllowed.localizedDescription)))
+                return nil
+            }
+        }
         provider.currentPage(includeContent: false) { pageResult in
             let domain = pageResult.value?.url?.host ?? ""
+            if let scope = self.recipeScope, !scope.allows(domain: domain) {
+                completion(.failure(.readFailed(AIRecipeError.domainNotAllowed.localizedDescription)))
+                return
+            }
             let snapshot: AIBrowserElement?
             if let token = action.snapshotToken, let elementID = action.elementID {
                 snapshot = provider.cachedElement(snapshotToken: token, elementID: elementID)
@@ -122,9 +138,11 @@ final class BrowserSnapshotTool: AgentBuiltinTool, AgentToolExecuting {
     let requiresApproval = false
 
     private let hub: BrowserAIHub
+    var recipeScope: AIRecipeScope?
 
-    init(policy: AgentPathPolicy, hub: BrowserAIHub = .shared) throws {
+    init(policy: AgentPathPolicy, hub: BrowserAIHub = .shared, recipeScope: AIRecipeScope? = nil) throws {
         self.hub = hub
+        self.recipeScope = recipeScope
         try super.init(name: "browser_snapshot",
                        description: LT("Agent", "tool.browser_snapshot.desc"),
                        parameters: ["type": "object", "properties": [
@@ -143,6 +161,10 @@ final class BrowserSnapshotTool: AgentBuiltinTool, AgentToolExecuting {
         provider.snapshotElements(tabID: tabID) { result in
             switch result {
             case .success(let snapshot):
+                if let scope = self.recipeScope, !scope.allows(domain: snapshot.url?.host) {
+                    completion(.failure(.readFailed(AIRecipeError.domainNotAllowed.localizedDescription)))
+                    return
+                }
                 let lines = snapshot.elements.prefix(120).map { element in
                     "- id=\(element.handle) | <\(element.tag)> | kind=\(element.kind) | label=\(element.label) | sensitive=\(element.sensitive) | high_risk=\(element.highRisk)"
                 }

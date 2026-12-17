@@ -581,10 +581,18 @@ final class AISettingsViewController: NSViewController,
         let knowledgeButton = NSButton(title: L("ai.knowledge.settings.open"), target: self,
                                        action: #selector(openKnowledgeSettings))
         knowledgeButton.bezelStyle = .rounded
+        let recipeButton = NSButton(title: L("ai.recipe.settings.open"), target: self,
+                                    action: #selector(openRecipes))
+        recipeButton.setAccessibilityIdentifier("ai.recipes.open")
+        recipeButton.bezelStyle = .rounded
+        let routingButton = NSButton(title: L("ai.routing.settings.open"), target: self,
+                                     action: #selector(openRouting))
+        routingButton.bezelStyle = .rounded
         let clearAuditButton = NSButton(title: L("ai.browser.audit.clear"), target: self,
                                         action: #selector(clearBrowserAudit))
         clearAuditButton.bezelStyle = .rounded
-        let auditButtons = NSStackView(views: [auditButton, knowledgeButton, clearAuditButton])
+        let auditButtons = NSStackView(views: [auditButton, knowledgeButton, recipeButton,
+                                               routingButton, clearAuditButton])
         auditButtons.spacing = 6
         let auditRow = NSStackView(views: [auditHint, auditButtons])
         auditRow.alignment = .centerY
@@ -660,6 +668,34 @@ final class AISettingsViewController: NSViewController,
             parent.beginSheet(window) { _ in
                 window.orderOut(nil)
             }
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @objc private func openRecipes() {
+        let controller = RecipeSettingsViewController()
+        controller.onReplay = { recipe in
+            if let assistant = NSApp.windows.compactMap({ $0.windowController as? AIAssistantWindowController }).first {
+                assistant.showAgentRecipe(recipe)
+            }
+        }
+        presentToolWindow(controller, title: L("ai.recipe.settings.title"))
+    }
+
+    @objc private func openRouting() {
+        let controller = ModelRoutingViewController(profiles: configStore.profiles)
+        presentToolWindow(controller, title: L("ai.routing.settings.title"))
+    }
+
+    private func presentToolWindow(_ controller: NSViewController, title: String) {
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.title = title
+        window.center()
+        if let parent = view.window {
+            parent.beginSheet(window) { _ in window.orderOut(nil) }
         } else {
             window.makeKeyAndOrderFront(nil)
         }

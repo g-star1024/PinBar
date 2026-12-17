@@ -219,7 +219,20 @@ extension AIAssistantWindowController {
             agentInputCard.heightAnchor.constraint(equalToConstant: 126)
         ])
 
-        let toolbar = NSStackView(views: [agentSkillButton, agentModelButton])
+        agentSnapshotButton.bezelStyle = .inline
+        agentSnapshotButton.isBordered = false
+        agentSnapshotButton.controlSize = .small
+        agentSnapshotButton.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil)
+        agentSnapshotButton.imagePosition = .imageLeading
+        agentSnapshotButton.target = self
+        agentSnapshotButton.action = #selector(attachPageSnapshot)
+        agentSaveRecipeButton.bezelStyle = .inline
+        agentSaveRecipeButton.isBordered = false
+        agentSaveRecipeButton.controlSize = .small
+        agentSaveRecipeButton.target = self
+        agentSaveRecipeButton.action = #selector(saveCurrentTaskAsRecipe)
+        let toolbar = NSStackView(views: [agentSkillButton, agentModelButton,
+                                          agentSnapshotButton, agentSaveRecipeButton])
         toolbar.orientation = .horizontal
         toolbar.alignment = .centerY
         toolbar.spacing = 6

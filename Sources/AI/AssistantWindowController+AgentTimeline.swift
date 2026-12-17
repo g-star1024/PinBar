@@ -5,12 +5,18 @@ import Cocoa
 extension AIAssistantWindowController {
 
     func handleAgentEvent(_ event: AgentTimelineEvent) {
+        if event.isTerminal {
+            for provider in BrowserAIHub.shared.allProviders() {
+                (provider as? BrowserViewController)?.activeAIRecipeScope = nil
+            }
+        }
         switch event {
         case .roundStarted(let round):
             beginAgentRound(round)
         case .assistantText(let delta):
             appendAgentText(delta)
         case .toolRequested(let call):
+            agentRequestedTools.insert(call.name)
             appendAgentLine(LT("Assistant", "assistant.agent.tool_requested",
                                call.name, Self.agentArgumentPreview(call.argumentsJSON)),
                             color: .secondaryLabelColor)

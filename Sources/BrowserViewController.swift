@@ -106,6 +106,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     /// 站点面板的初始地址（site != nil 时由 StatusItemController 注入）
     var initialURL: String?
+    /// Temporary task scope. Cleared when a recipe run finishes; never persisted.
+    var activeAIRecipeScope: AIRecipeScope?
 
     /// 自动刷新（对标 MenubarX 按站点自动重载）
     var autoReloadInterval: Double = 0
@@ -2433,6 +2435,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         }
         if #available(macOS 11.3, *), navigationAction.shouldPerformDownload {
             decisionHandler(.download)
+            return
+        }
+        if let scope = activeAIRecipeScope,
+           navigationAction.targetFrame?.isMainFrame != false,
+           let url = navigationAction.request.url,
+           ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+           !scope.allows(domain: url.host) {
+            decisionHandler(.cancel)
             return
         }
         if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() {

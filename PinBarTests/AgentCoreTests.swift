@@ -578,6 +578,46 @@ final class AgentCoreTests: XCTestCase {
         XCTAssertTrue(events.contains(.assistantText("Hello ")))
     }
 
+    func testRecipeToolScopeBlocksExecutionAndHidesOtherTools() throws {
+        AgentMockURLProtocol.requestHandler = { [weak self] request in
+            let count = Self.requestCount.increment()
+            if count == 1 {
+                let body = try self!.jsonObject(from: request)
+                let tools = body["tools"] as? [[String: Any]]
+                let names = tools?.compactMap { ($0["function"] as? [String: Any])?["name"] as? String } ?? []
+                XCTAssertEqual(names, ["browser_read_page"])
+                let sse = try self!.toolCallSSE(callID: "call_blocked",
+                                                toolName: "run_command",
+                                                argumentsJSON: #"{"command":"touch should-not-run"}"#)
+                    + self!.stopSSE("tool_calls") + "data: [DONE]\n\n"
+                return try self!.sseResponse(sse)
+            }
+            let sse = try self!.textSSE("stopped by scope", finishReason: "stop") + "data: [DONE]\n\n"
+            return try self!.sseResponse(sse)
+        }
+        let done = expectation(description: "finished")
+        var events: [AgentTimelineEvent] = []
+        let orchestrator = AgentOrchestrator(
+            client: makeMockClient(), profile: makeProfile(), apiKey: nil,
+            workingDirectory: root,
+            registry: try AgentToolRegistry.withBuiltins(policy: policy),
+            approvalHandler: nil,
+            recipeScope: AIRecipeScope(allowedDomains: [], allowedTools: ["browser_read_page"])
+        ) { event in
+            events.append(event)
+            if case .finished = event { done.fulfill() }
+        }
+        orchestrator.start(userText: "try command")
+        wait(for: [done], timeout: 10)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("should-not-run").path))
+        XCTAssertTrue(events.contains { event in
+            if case .toolFailed(let name, let message) = event {
+                return name == "run_command" && message == AIRecipeError.toolNotAllowed.localizedDescription
+            }
+            return false
+        })
+    }
+
     func testOrchestratorFeedsBadArgumentsJSONBackAsToolResult() throws {
         AgentMockURLProtocol.requestHandler = { [weak self] request in
             let count = Self.requestCount.increment()

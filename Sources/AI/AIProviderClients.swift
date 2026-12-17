@@ -89,9 +89,21 @@ final class OpenAICompatibleProvider: AIProviderHandling {
 
         var messages: [[String: Any]] = []
         for message in request.messages {
+            let content: Any
+            if let imageData = message.imageData, !imageData.isEmpty {
+                let mediaType = message.imageMediaType ?? "image/png"
+                content = [
+                    ["type": "text", "text": message.content],
+                    ["type": "image_url", "image_url": [
+                        "url": "data:\(mediaType);base64,\(imageData.base64EncodedString())"
+                    ]]
+                ]
+            } else {
+                content = message.content
+            }
             var item: [String: Any] = [
                 "role": message.role.rawValue,
-                "content": message.content
+                "content": content
             ]
             if let toolCallID = message.toolCallID {
                 item["tool_call_id"] = toolCallID
@@ -191,6 +203,7 @@ final class AnthropicMessagesProvider: AIProviderHandling {
                 continue
             }
 
+            guard message.imageData == nil else { throw AIError.invalidRequest }
             let role = message.role == .tool ? "user" : message.role.rawValue
             var blocks: [[String: Any]] = []
             if message.role == .tool {

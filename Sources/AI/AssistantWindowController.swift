@@ -134,6 +134,8 @@ final class AIAssistantWindowController: NSWindowController,
     var agentCurrentRoundQueryLabel: NSTextField?
     var agentRoundCount = 0
     var agentUserTaskText = ""
+    var pendingRecipe: AIRecipe?
+    var agentRequestedTools = Set<String>()
     let agentApprovalContainer = NSView()
     lazy var agentInputCard = AIComposerCard(style: .agent)
     let agentInputScroll = NSScrollView()
@@ -141,6 +143,9 @@ final class AIAssistantWindowController: NSWindowController,
     let agentInputPlaceholderLabel = NSTextField(labelWithString: LT("Assistant", "assistant.agent.input_placeholder"))
     let agentSendButton = AIComposerIconButton(title: LT("Assistant", "assistant.agent.send"), target: nil, action: nil)
     let agentStopButton = NSButton(title: LT("Assistant", "assistant.agent.stop"), target: nil, action: nil)
+    let agentSnapshotButton = NSButton(title: L("ai.screenshot.attach"), target: nil, action: nil)
+    let agentSaveRecipeButton = NSButton(title: L("ai.recipe.save_current"), target: nil, action: nil)
+    var pendingSnapshot: AIPageSnapshot?
 
     // MARK: - 生命周期
 
@@ -211,7 +216,7 @@ final class AIAssistantWindowController: NSWindowController,
 
     // MARK: - Tab 切换
 
-    private func selectTab(_ tab: AssistantTab) {
+    func selectTab(_ tab: AssistantTab) {
         lastTab = tab
         tabSegment.select(index: tab.rawValue)
         switch tab {

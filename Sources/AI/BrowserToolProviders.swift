@@ -77,10 +77,13 @@ final class BrowserReadTool: AgentBuiltinTool, AgentToolExecuting {
 
     private let toolName: String
     private let hub: BrowserAIHub
+    var recipeScope: AIRecipeScope?
 
-    init(policy: AgentPathPolicy, name: String, hub: BrowserAIHub = .shared) throws {
+    init(policy: AgentPathPolicy, name: String, hub: BrowserAIHub = .shared,
+         recipeScope: AIRecipeScope? = nil) throws {
         toolName = name
         self.hub = hub
+        self.recipeScope = recipeScope
         let properties: [String: Any]
         switch name {
         case "browser_read_page":
@@ -108,7 +111,10 @@ final class BrowserReadTool: AgentBuiltinTool, AgentToolExecuting {
         if toolName == "browser_list_tabs" {
             provider.listTabs { result in
                 completion(result.map { tabs in
-                    let lines = tabs.map { tab in
+                    let visibleTabs = self.recipeScope.map { scope in
+                        tabs.filter { scope.allows(domain: $0.url?.host) }
+                    } ?? tabs
+                    let lines = visibleTabs.map { tab in
                         "- id: \(tab.id.uuidString) | current: \(tab.isCurrent) | title: \(tab.title) | url: \(tab.url?.absoluteString ?? "")"
                     }
                     return lines.isEmpty ? L("ai.browser.no_tabs") : lines.joined(separator: "\n")
@@ -124,11 +130,21 @@ final class BrowserReadTool: AgentBuiltinTool, AgentToolExecuting {
                 return nil
             }
             provider.page(tabID: id, includeContent: includeContent) { result in
+                if let scope = self.recipeScope,
+                   case .success(let page) = result, !scope.allows(domain: page.url?.host) {
+                    completion(.failure(.readFailed(AIRecipeError.domainNotAllowed.localizedDescription)))
+                    return
+                }
                 completion(result.map { AIBrowserContentSanitizer.promptBlock(page: $0) }
                     .mapError { .readFailed($0.localizedDescription) })
             }
         } else {
             provider.currentPage(includeContent: includeContent) { result in
+                if let scope = self.recipeScope,
+                   case .success(let page) = result, !scope.allows(domain: page.url?.host) {
+                    completion(.failure(.readFailed(AIRecipeError.domainNotAllowed.localizedDescription)))
+                    return
+                }
                 completion(result.map { AIBrowserContentSanitizer.promptBlock(page: $0) }
                     .mapError { .readFailed($0.localizedDescription) })
             }

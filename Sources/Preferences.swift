@@ -66,6 +66,8 @@ enum Preferences {
         case aiKnowledgeHistoryEnabled = "pinbar.aiKnowledgeHistoryEnabled"
         case aiKnowledgeExcludedHosts = "pinbar.aiKnowledgeExcludedHosts"
         case aiKnowledgeIncludeConversations = "pinbar.aiKnowledgeIncludeConversations"
+        case aiModelRouting = "pinbar.aiModelRouting.v1"
+        case aiTaskBudget = "pinbar.aiTaskBudget.v1"
     }
 
     // 设置测试可注入独立 suite；生产调用始终使用 SpaceContext.defaults。

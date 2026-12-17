@@ -104,14 +104,81 @@ extension AIAssistantWindowController {
         startAgentRun()
     }
 
+    @objc func saveCurrentTaskAsRecipe() {
+        let goal = agentUserTaskText.isEmpty ? agentInputTextView.string : agentUserTaskText
+        let tools = agentRequestedTools
+        if let provider = BrowserAIHub.shared.activeProvider() {
+            provider.currentPage(includeContent: false) { [weak self] result in
+                let domain = try? result.get().url?.host
+                DispatchQueue.main.async {
+                    self?.openRecipeEditor(goal: goal, tools: tools, domain: domain)
+                }
+            }
+        } else {
+            openRecipeEditor(goal: goal, tools: tools, domain: nil)
+        }
+    }
+
+    private func openRecipeEditor(goal: String, tools: Set<String>, domain: String?) {
+        let controller = RecipeSettingsViewController()
+        let toolWindow = NSWindow(contentViewController: controller)
+        toolWindow.styleMask = [.titled, .closable, .resizable]
+        toolWindow.isReleasedWhenClosed = false
+        toolWindow.center()
+        toolWindow.title = L("ai.recipe.settings.title")
+        controller.beginNewRecipe(goal: goal,
+                                   domains: Set([domain].compactMap { $0 }),
+                                   tools: tools)
+        if let parent = window {
+            parent.beginSheet(toolWindow) { _ in toolWindow.orderOut(nil) }
+        } else {
+            toolWindow.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @objc func attachPageSnapshot() {
+        guard let provider = BrowserAIHub.shared.activeProvider() else { return }
+        Task { @MainActor in
+            do {
+                let snapshot = try await PageSnapshotCapture.capture(for: provider)
+                let alert = NSAlert()
+                alert.messageText = L("ai.screenshot.confirm_title")
+                alert.informativeText = L("ai.screenshot.confirm_message")
+                let imageView = NSImageView(frame: NSRect(x: 0, y: 0, width: 420, height: 260))
+                imageView.image = snapshot.image
+                imageView.imageScaling = .scaleProportionallyUpOrDown
+                alert.accessoryView = imageView
+                alert.addButton(withTitle: L("ai.screenshot.use"))
+                alert.addButton(withTitle: L("ai.recipe.cancel"))
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                self.pendingSnapshot = snapshot
+                self.agentSnapshotButton.title = L("ai.screenshot.attached")
+            } catch {
+                NSSound.beep()
+            }
+        }
+    }
+
     func startAgentRun() {
         guard agentRun == nil else { return }
         let text = agentInputTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let workingDirectory = agentWorkingDirectory ?? Self.defaultBrowserWorkspace()
         refreshProviderState()
-        guard let profile = configStore.defaultProfile else { return }
+        guard let fallbackProfile = configStore.defaultProfile else { return }
+        let taskKind = pendingSnapshot == nil ? AITaskKind.inferred(from: text) : .screenshot
+        let routedID = AIModelRoutingStore.load().profileID(for: taskKind, fallback: fallbackProfile.id)
+        guard let profile = configStore.profile(id: routedID) else { return }
+        if pendingSnapshot != nil, profile.kind != .openAICompatible {
+            let alert = NSAlert()
+            alert.messageText = L("ai.screenshot.unsupported_title")
+            alert.informativeText = L("ai.screenshot.unsupported_message")
+            alert.addButton(withTitle: L("ai.recipe.close"))
+            alert.runModal()
+            return
+        }
         let apiKey = (try? keychain.apiKey(for: profile.id)) ?? nil
+        let snapshot = pendingSnapshot
 
         // 注册表构建包含 MCP 磁盘读取（阻塞），放后台；构建期间禁用输入。
         agentSendButton.isEnabled = false
@@ -121,19 +188,33 @@ extension AIAssistantWindowController {
         agentInputPlaceholderLabel.isHidden = true
         clearAgentTimeline()
         agentUserTaskText = text
+        agentRequestedTools.removeAll()
+        let activeRecipe = pendingRecipe
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             do {
                 let policy = AgentPathPolicy(rootDirectory: workingDirectory)
                 let registry = try AgentToolRegistry.withBuiltins(policy: policy)
+                if let recipe = activeRecipe {
+                    let scope = AIRecipeScope(allowedDomains: recipe.allowedDomains,
+                                               allowedTools: recipe.allowedTools)
+                    for tool in [registry.tool(named: "browser_read_page"),
+                                 registry.tool(named: "browser_list_tabs")].compactMap({ $0 as? BrowserReadTool }) {
+                        tool.recipeScope = scope
+                    }
+                    (registry.tool(named: "browser_snapshot") as? BrowserSnapshotTool)?.recipeScope = scope
+                    (registry.tool(named: "browser_act") as? BrowserActionTool)?.recipeScope = scope
+                }
                 try self.registerExternalTools(on: registry)
                 DispatchQueue.main.async {
                     self.beginAgentRun(profile: profile,
                                        apiKey: apiKey,
                                        workingDirectory: workingDirectory,
                                        registry: registry,
-                                       userText: text)
+                                       userText: text,
+                                       recipe: activeRecipe,
+                                       snapshot: snapshot)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -157,24 +238,48 @@ extension AIAssistantWindowController {
                        apiKey: String?,
                        workingDirectory: URL,
                        registry: AgentToolRegistry,
-                       userText: String) {
+                       userText: String,
+                       recipe: AIRecipe? = nil,
+                       snapshot: AIPageSnapshot? = nil) {
         guard agentRun == nil else { return }
         let coordinator = AgentApprovalCoordinator(container: agentApprovalContainer)
         let skillPrompt = SkillAgentTools.systemPromptExtension(coordinator: .shared, task: userText)
+        let recipePrompt = recipe.map { AIRecipeStore.shared.replayPrompt($0) } ?? ""
+        let scope = recipe.map { AIRecipeScope(allowedDomains: $0.allowedDomains,
+                                               allowedTools: $0.allowedTools) }
+        for provider in BrowserAIHub.shared.allProviders() {
+            (provider as? BrowserViewController)?.activeAIRecipeScope = scope
+        }
         let orchestrator = AgentOrchestrator(client: agentClient,
                                              profile: profile,
                                              apiKey: apiKey,
                                              workingDirectory: workingDirectory,
                                              registry: registry,
                                              approvalHandler: coordinator,
-                                             supplementalSystemPrompt: skillPrompt,
+                                             supplementalSystemPrompt: skillPrompt + "\n\n" + recipePrompt,
+                                             budget: AITaskBudgetStore.load(),
+                                             recipeScope: scope,
                                              onEvent: { [weak self] event in
                                                  self?.handleAgentEvent(event)
                                              })
         agentRun = AgentRunState(orchestrator: orchestrator,
                                  approvalCoordinator: coordinator)
+        pendingRecipe = nil
+        pendingSnapshot = nil
+        agentSnapshotButton.title = L("ai.screenshot.attach")
         updateAgentControls()
-        orchestrator.start(userText: userText)
+        orchestrator.start(userText: userText,
+                           imageData: snapshot?.pngData,
+                           imageMediaType: snapshot == nil ? nil : "image/png")
+    }
+
+    func showAgentRecipe(_ recipe: AIRecipe) {
+        showAssistant()
+        selectTab(.agent)
+        pendingRecipe = recipe
+        agentInputTextView.string = recipe.goal
+        agentInputPlaceholderLabel.isHidden = true
+        updateAgentControls()
     }
 
     @objc func agentStopClicked() {

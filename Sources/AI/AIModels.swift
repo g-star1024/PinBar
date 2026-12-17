@@ -77,25 +77,59 @@ struct AIToolCall: Codable, Equatable, Identifiable {
 }
 
 struct AIMessage: Codable, Equatable, Identifiable {
+    enum CodingKeys: String, CodingKey {
+        case id, role, content, toolCalls, toolCallID, createdAt
+    }
+
     var id: UUID
     var role: AIMessageRole
     var content: String
     var toolCalls: [AIToolCall]?
     var toolCallID: String?
     var createdAt: Date
+    /// One-shot image attachment. Not persisted to conversation history.
+    var imageData: Data?
+    var imageMediaType: String?
 
     init(id: UUID = UUID(),
          role: AIMessageRole,
          content: String,
          toolCalls: [AIToolCall]? = nil,
          toolCallID: String? = nil,
-         createdAt: Date = Date()) {
+         createdAt: Date = Date(),
+         imageData: Data? = nil,
+         imageMediaType: String? = nil) {
         self.id = id
         self.role = role
         self.content = content
         self.toolCalls = toolCalls
         self.toolCallID = toolCallID
         self.createdAt = createdAt
+        self.imageData = imageData
+        self.imageMediaType = imageMediaType
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        role = try container.decode(AIMessageRole.self, forKey: .role)
+        content = try container.decode(String.self, forKey: .content)
+        toolCalls = try container.decodeIfPresent([AIToolCall].self, forKey: .toolCalls)
+        toolCallID = try container.decodeIfPresent(String.self, forKey: .toolCallID)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        imageData = nil
+        imageMediaType = nil
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(role, forKey: .role)
+        try container.encode(content, forKey: .content)
+        try container.encodeIfPresent(toolCalls, forKey: .toolCalls)
+        try container.encodeIfPresent(toolCallID, forKey: .toolCallID)
+        try container.encode(createdAt, forKey: .createdAt)
+        // Image attachments are deliberately transient and never encoded.
     }
 }
 
