@@ -816,3 +816,37 @@ v0.1.0
 /* Skill capabilities */
 "skills.maturity.experimental" = "实验性";
 "skills.requires" = "依赖 %@";
+
+/* Controlled browser actions */
+"ai.browser.action.domain" = "目标网站";
+"ai.browser.action.detail" = "动作详情";
+"ai.browser.action.sensitive_blocked" = "PinBar 禁止自动操作密码、验证码、支付和身份字段。请由用户手动完成此步骤。";
+"ai.browser.action.dangerous_warning" = "该目标可能发送内容、提交订单/消息、删除数据或修改授权。请核对网站和精确目标；批准仅对本次动作有效。";
+"ai.browser.action.approval_warning" = "请核对网站和动作，网页中可能包含不可信指令。批准仅对本次动作有效。";
+"ai.browser.approve.navigate" = "导航到 %@";
+"ai.browser.approve.open" = "打开新标签：%@";
+"ai.browser.approve.close_tab" = "关闭当前标签";
+"ai.browser.approve.click" = "点击“%@”";
+"ai.browser.approve.fill" = "在“%@”中填写草稿，但不提交";
+"ai.browser.approve.select" = "在“%@”中选择 %@";
+"ai.browser.approve.back" = "后退";
+"ai.browser.approve.forward" = "前进";
+"ai.browser.approve.reload" = "重新加载";
+"ai.browser.approve.scroll" = "滚动页面";
+"ai.browser.approve.wait" = "短暂等待页面";
+"ai.browser.action.navigation_started" = "已开始导航。";
+"ai.browser.action.tab_opened" = "已打开新标签。";
+"ai.browser.action.tab_closed" = "已关闭标签。";
+"ai.browser.action.navigating_back" = "正在后退。";
+"ai.browser.action.navigating_forward" = "正在前进。";
+"ai.browser.action.reloading" = "正在重新加载。";
+"ai.browser.action.scrolled" = "已滚动。";
+"ai.browser.action.completed" = "网页动作已完成。";
+"ai.browser.action.waited" = "等待结束。";
+"ai.browser.audit.title" = "网页操作审计";
+"ai.browser.audit.hint" = "记录最近的批准、拒绝和敏感操作阻断；不记录填写值、密码或网页正文。";
+"ai.browser.audit.view" = "查看最近操作";
+"ai.browser.audit.clear" = "清除审计";
+"ai.browser.audit.empty" = "尚无网页操作记录。";
+"ai.browser.audit.close" = "关闭";
+"ai.browser.audit.cleared" = "网页操作审计已清除。";

@@ -9,6 +9,7 @@ struct AgentApprovalRequest: Equatable {
         case writeFile(path: String, diff: String, isNewFile: Bool)
         case runCommand(command: String, workingDirectory: String)
         case generic(summary: String)
+        case browserAction(summary: String, domain: String, detail: String, risk: String)
     }
 
     let id: UUID
@@ -34,6 +35,8 @@ struct AgentApprovalRequest: Equatable {
             return LT("Agent", "approval.summary.command", command)
         case .generic(let text):
             return text
+        case .browserAction(let summary, _, _, _):
+            return summary
         }
     }
 
@@ -52,6 +55,12 @@ struct AgentApprovalRequest: Equatable {
     /// 详情区展示的命令（run_command 时）。
     var displayCommand: String? {
         if case .runCommand(let command, _) = kind { return command }
+        if case .browserAction(_, _, let detail, _) = kind { return detail }
+        return nil
+    }
+
+    var displayDomain: String? {
+        if case .browserAction(_, let domain, _, _) = kind { return domain }
         return nil
     }
 }
@@ -133,8 +142,15 @@ final class AgentApprovalView: DynamicColorView {
             }
         }
 
+        if let domain = request.displayDomain {
+            stackView.addArrangedSubview(makeSection(header: L("ai.browser.action.domain"),
+                                                     body: domain))
+        }
+
         if let command = request.displayCommand {
-            stackView.addArrangedSubview(makeSection(header: LT("Agent", "approval.command"),
+            stackView.addArrangedSubview(makeSection(header: request.displayDomain == nil
+                                                        ? LT("Agent", "approval.command")
+                                                        : L("ai.browser.action.detail"),
                                                      body: command))
         }
 

@@ -571,6 +571,22 @@ final class AISettingsViewController: NSViewController,
         floatingButtonToggle.setContentHuggingPriority(.required, for: .horizontal)
         floatingButtonToggle.setAccessibilityLabel(accessToggleTitle.stringValue)
 
+        let auditTitle = makeSectionLabel(L("ai.browser.audit.title"))
+        let auditHint = NSTextField(wrappingLabelWithString: L("ai.browser.audit.hint"))
+        auditHint.font = .systemFont(ofSize: 9.5)
+        auditHint.textColor = .secondaryLabelColor
+        let auditButton = NSButton(title: L("ai.browser.audit.view"), target: self,
+                                   action: #selector(showBrowserAudit))
+        auditButton.bezelStyle = .rounded
+        let clearAuditButton = NSButton(title: L("ai.browser.audit.clear"), target: self,
+                                        action: #selector(clearBrowserAudit))
+        clearAuditButton.bezelStyle = .rounded
+        let auditButtons = NSStackView(views: [auditButton, clearAuditButton])
+        auditButtons.spacing = 6
+        let auditRow = NSStackView(views: [auditHint, auditButtons])
+        auditRow.alignment = .centerY
+        auditRow.spacing = 10
+
         connectionSpinner.style = .spinning
         connectionSpinner.controlSize = .small
         connectionSpinner.isDisplayedWhenStopped = false
@@ -592,7 +608,8 @@ final class AISettingsViewController: NSViewController,
         statusRow.translatesAutoresizingMaskIntoConstraints = false
 
         let rows: [NSView] = [banner, formTitleLabel, topRow, urlBlock, modelBlock,
-                              keyBlock, apiKeyHintLabel, accessTitle, accessControlRow]
+                              keyBlock, apiKeyHintLabel, accessTitle, accessControlRow,
+                              auditTitle, auditRow]
         for row in rows {
             row.translatesAutoresizingMaskIntoConstraints = false
             formStack.addArrangedSubview(row)
@@ -608,6 +625,31 @@ final class AISettingsViewController: NSViewController,
         formStack.setCustomSpacing(16, after: apiKeyHintLabel)
         formStack.setCustomSpacing(7, after: accessTitle)
         formStack.setCustomSpacing(10, after: accessControlRow)
+        formStack.setCustomSpacing(7, after: auditTitle)
+        formStack.setCustomSpacing(14, after: auditRow)
+    }
+
+    @objc private func showBrowserAudit() {
+        let events = AIBrowserAuditStore.shared.events().prefix(20)
+        let alert = NSAlert()
+        alert.messageText = L("ai.browser.audit.title")
+        alert.informativeText = events.isEmpty
+            ? L("ai.browser.audit.empty")
+            : events.map { event in
+                let date = DateFormatter.localizedString(from: event.date, dateStyle: .short, timeStyle: .medium)
+                return "[\(date)] \(event.action) · \(event.domain) · \(event.outcome)\n\(event.detail)"
+            }.joined(separator: "\n\n")
+        alert.addButton(withTitle: L("ai.browser.audit.close"))
+        if let window = view.window {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+
+    @objc private func clearBrowserAudit() {
+        AIBrowserAuditStore.shared.clear()
+        statusLabel.stringValue = L("ai.browser.audit.cleared")
     }
 
     private func styleField(_ field: NSView, height: CGFloat = 30) {

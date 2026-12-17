@@ -69,8 +69,99 @@
     };
   }
 
-  window.__pinbarAIExtract = extract;
+  function safeElement(element, index) {
+    if (!visible(element) || element.disabled) return null;
+    const tag = element.tagName.toLowerCase();
+    const type = (element.getAttribute('type') || '').toLowerCase();
+    const identity = [type, element.name, element.id, element.autocomplete,
+      element.getAttribute('aria-label'), element.innerText].join(' ');
+    const sensitive = /password|passwd|otp|verification|credit|card|cvv|ssn|tax|identity|secret|token/i.test(identity)
+      || ['password', 'hidden'].includes(type);
+    const label = clean(element.getAttribute('aria-label') || element.innerText ||
+      element.value || element.placeholder || element.name || element.id).slice(0, 180);
+    const highRisk = /pay|purchase|checkout|order|send|submit|delete|remove|transfer|authorize|approve|login|sign\s*in|password|verification|captcha|支付|付款|购买|下单|发送|提交|删除|移除|转账|授权|登录|验证码/i.test(identity + ' ' + label);
+    return {
+      handle: `e${index}`, tag, kind: type || tag, label,
+      sensitive, highRisk, enabled: !element.disabled,
+      rect: (() => { const r = element.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; })()
+    };
+  }
 
-  // Action primitives are added in the controlled-action phase. Keeping extraction
-  // in a namespaced function avoids persistent message handlers and page callbacks.
+  function snapshotElements() {
+    const nodes = Array.from(document.querySelectorAll(
+      'a[href], button, input:not([type="hidden"]), textarea, select, [role="button"], [role="link"]'))
+      .filter((element, index) => index < 250);
+    const elements = nodes.map(safeElement).filter(Boolean);
+    const registry = new Map();
+    nodes.forEach((node, index) => {
+      const item = safeElement(node, index);
+      if (item) registry.set(item.handle, node);
+    });
+    window.__pinbarAIRegistry = registry;
+    return {
+      url: location.href,
+      navigationVersion: window.__pinbarAINavigationVersion || 0,
+      elements
+    };
+  }
+
+  function resolveHandle(handle, expectedURL, navigationVersion) {
+    if (expectedURL && location.href !== expectedURL) {
+      return { error: 'page_changed', message: 'The page URL changed. Take a new snapshot before acting.' };
+    }
+    if (navigationVersion !== undefined &&
+        (window.__pinbarAINavigationVersion || 0) !== navigationVersion) {
+      return { error: 'page_changed', message: 'The page changed. Take a new snapshot before acting.' };
+    }
+    const node = window.__pinbarAIRegistry && window.__pinbarAIRegistry.get(handle);
+    if (!node || !node.isConnected || !visible(node) || node.disabled) {
+      return { error: 'stale_element', message: 'Element handle is stale or no longer visible. Take a new snapshot.' };
+    }
+    return { node };
+  }
+
+  function act(request) {
+    const resolved = resolveHandle(request.handle, request.expectedURL, request.navigationVersion);
+    if (resolved.error) return resolved;
+    const node = resolved.node;
+    const identity = [node.type, node.name, node.id, node.autocomplete,
+      node.getAttribute('aria-label'), node.innerText].join(' ');
+    if (/password|otp|verification|credit|card|cvv|ssn|secret|token/i.test(identity)) {
+      return { error: 'sensitive_field', message: 'PinBar does not automate secrets or payment fields.' };
+    }
+    node.scrollIntoView({block: 'center', inline: 'nearest'});
+    if (request.action === 'click') {
+      if (/captcha|challenge|recaptcha|hcaptcha/i.test(identity + ' ' + location.href)) {
+        return { error: 'user_takeover', message: 'Human verification requires user takeover.' };
+      }
+      node.click();
+    } else if (request.action === 'fill') {
+      if (node.tagName === 'SELECT') return { error: 'invalid_action', message: 'Use select for SELECT elements.' };
+      node.focus();
+      node.value = request.value || '';
+      node.dispatchEvent(new Event('input', {bubbles: true}));
+      node.dispatchEvent(new Event('change', {bubbles: true}));
+    } else if (request.action === 'select') {
+      if (node.tagName !== 'SELECT') return { error: 'invalid_action', message: 'Select requires a SELECT element.' };
+      const option = Array.from(node.options).find(o => o.value === request.value || o.text === request.value);
+      if (!option) return { error: 'option_not_found', message: 'The requested option does not exist.' };
+      node.value = option.value;
+      node.dispatchEvent(new Event('input', {bubbles: true}));
+      node.dispatchEvent(new Event('change', {bubbles: true}));
+    } else {
+      return { error: 'invalid_action', message: 'Unsupported element action.' };
+    }
+    return { ok: true, action: request.action, url: location.href };
+  }
+
+  window.__pinbarAIExtract = extract;
+  window.__pinbarAISnapshot = snapshotElements;
+  window.__pinbarAIAct = act;
+  window.__pinbarAIScroll = (direction, amount) => {
+    const delta = Math.max(100, Math.min(3000, Number(amount) || 700));
+    window.scrollBy({top: direction === 'up' ? -delta : delta, behavior: 'instant'});
+    return {ok: true, url: location.href};
+  };
+
+  // No arbitrary JavaScript evaluation endpoint is exposed to the model.
 })();

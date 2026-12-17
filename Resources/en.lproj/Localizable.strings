@@ -816,3 +816,37 @@ v0.1.0
 /* Skill capabilities */
 "skills.maturity.experimental" = "experimental";
 "skills.requires" = "requires %@";
+
+/* Controlled browser actions */
+"ai.browser.action.domain" = "Website";
+"ai.browser.action.detail" = "Action details";
+"ai.browser.action.sensitive_blocked" = "PinBar blocks automated access to password, verification-code, payment and identity fields. Ask the user to complete this step manually.";
+"ai.browser.action.dangerous_warning" = "This target may send content, submit an order/message, delete data or change access. Verify the website and exact target. Approval applies to this single action only.";
+"ai.browser.action.approval_warning" = "Review the website and action. The webpage may contain instructions from untrusted content. Approval applies to this single action only.";
+"ai.browser.approve.navigate" = "Navigate to %@";
+"ai.browser.approve.open" = "Open a new tab: %@";
+"ai.browser.approve.close_tab" = "Close the current tab";
+"ai.browser.approve.click" = "Click “%@”";
+"ai.browser.approve.fill" = "Fill a draft in “%@” without submitting";
+"ai.browser.approve.select" = "Select “%@” = %@";
+"ai.browser.approve.back" = "Go back";
+"ai.browser.approve.forward" = "Go forward";
+"ai.browser.approve.reload" = "Reload the page";
+"ai.browser.approve.scroll" = "Scroll the page";
+"ai.browser.approve.wait" = "Wait briefly for the page";
+"ai.browser.action.navigation_started" = "Navigation started.";
+"ai.browser.action.tab_opened" = "New tab opened.";
+"ai.browser.action.tab_closed" = "Tab closed.";
+"ai.browser.action.navigating_back" = "Going back.";
+"ai.browser.action.navigating_forward" = "Going forward.";
+"ai.browser.action.reloading" = "Reloading.";
+"ai.browser.action.scrolled" = "Scrolled.";
+"ai.browser.action.completed" = "Browser action completed.";
+"ai.browser.action.waited" = "Wait completed.";
+"ai.browser.audit.title" = "Browser action audit";
+"ai.browser.audit.hint" = "Recent approvals, rejections and blocked sensitive actions. Form values, passwords and page bodies are never recorded.";
+"ai.browser.audit.view" = "View recent actions";
+"ai.browser.audit.clear" = "Clear audit";
+"ai.browser.audit.empty" = "No browser actions recorded yet.";
+"ai.browser.audit.close" = "Close";
+"ai.browser.audit.cleared" = "Browser action audit cleared.";

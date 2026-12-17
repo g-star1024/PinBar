@@ -2257,6 +2257,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         guard webView === self.webView,
               isCurrentMainFrameNavigation(navigation) else { return }
         hideHomeGrid()   // 页面真正开始加载后收起起始页
+        aiNoteNavigation()
     }
 
     // MARK: - 下载决策（macOS 11.3+ 转为下载任务）

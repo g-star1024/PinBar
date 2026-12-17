@@ -104,6 +104,8 @@ final class AgentToolRegistry {
         if browser {
             try registry.registerBuiltin(BrowserReadTool(policy: policy, name: "browser_list_tabs"))
             try registry.registerBuiltin(BrowserReadTool(policy: policy, name: "browser_read_page"))
+            try registry.registerBuiltin(BrowserSnapshotTool(policy: policy))
+            try registry.registerBuiltin(BrowserActionTool(policy: policy))
         }
         return registry
     }
