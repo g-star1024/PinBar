@@ -119,9 +119,30 @@ enum AIModelRoutingStore {
     }
 }
 
+enum AIModelPricingStore {
+    static func load(defaults: UserDefaults? = nil) -> [String: AIModelPricing] {
+        guard let text = Preferences.string(.aiModelPricing, in: defaults),
+              let data = text.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String: AIModelPricing].self, from: data) else {
+            return [:]
+        }
+        return values
+    }
+
+    static func save(_ pricing: [String: AIModelPricing], defaults: UserDefaults? = nil) {
+        guard let data = try? JSONEncoder().encode(pricing),
+              let text = String(data: data, encoding: .utf8) else { return }
+        Preferences.set(text, for: .aiModelPricing, in: defaults)
+    }
+
+    static func pricing(for profile: AIProviderProfile) -> AIModelPricing? {
+        load()[profile.id.uuidString]
+    }
+}
+
 enum AITaskBudgetStore {
-    static func load() -> AITaskBudget {
-        guard let text = Preferences.string(.aiTaskBudget),
+    static func load(defaults: UserDefaults? = nil) -> AITaskBudget {
+        guard let text = Preferences.string(.aiTaskBudget, in: defaults),
               let data = text.data(using: .utf8),
               let budget = try? JSONDecoder().decode(AITaskBudget.self, from: data) else {
             return .default
@@ -129,15 +150,17 @@ enum AITaskBudgetStore {
         return budget
     }
 
-    static func save(_ budget: AITaskBudget) {
+    static func save(_ budget: AITaskBudget, defaults: UserDefaults? = nil) {
         let normalized = AITaskBudget(maxRounds: min(100, max(1, budget.maxRounds)),
                                       maxSeconds: min(3600, max(30, budget.maxSeconds)),
                                       maxInputTokens: min(5_000_000, max(10_000, budget.maxInputTokens)),
                                       maxOutputTokens: min(500_000, max(1_000, budget.maxOutputTokens)),
-                                      maxEstimatedCost: nil)
+                                      maxEstimatedCost: budget.maxEstimatedCost.flatMap {
+                                        $0.isFinite && $0 > 0 ? min(10_000, $0) : nil
+                                      })
         if let data = try? JSONEncoder().encode(normalized),
            let text = String(data: data, encoding: .utf8) {
-            Preferences.set(text, for: .aiTaskBudget)
+            Preferences.set(text, for: .aiTaskBudget, in: defaults)
         }
     }
 }

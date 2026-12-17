@@ -44,6 +44,40 @@ final class PasswordAutofillTests: XCTestCase, WKScriptMessageHandler {
         XCTAssertTrue(vault.entries.isEmpty)
     }
 
+    func testAutoSaveAddsNewAccountButDoesNotOverwriteExistingPassword() throws {
+        let origin = try XCTUnwrap(URL(string: "https://login.example"))
+        let first = PasswordFormSubmission(requestID: UUID(), userName: "alice",
+                                           password: "first-secret", originURL: origin)
+        XCTAssertNotNil(coordinator.acceptSubmission(first))
+        XCTAssertTrue(try coordinator.saveNewAccountPending(first.requestID))
+        XCTAssertEqual(vault.entries.count, 1)
+
+        let changed = PasswordFormSubmission(requestID: UUID(), userName: "alice",
+                                             password: "possibly-wrong-secret", originURL: origin)
+        XCTAssertNotNil(coordinator.acceptSubmission(changed))
+        XCTAssertFalse(try coordinator.saveNewAccountPending(changed.requestID))
+        XCTAssertTrue(coordinator.hasPendingSubmission(changed.requestID))
+        XCTAssertEqual(vault.entries.count, 1)
+        XCTAssertEqual(vault.entries.first?.password, "first-secret")
+        coordinator.discardPending(changed.requestID)
+
+        let secondAccount = PasswordFormSubmission(requestID: UUID(), userName: "bob",
+                                                  password: "bob-secret", originURL: origin)
+        XCTAssertNotNil(coordinator.acceptSubmission(secondAccount))
+        XCTAssertTrue(try coordinator.saveNewAccountPending(secondAccount.requestID))
+        XCTAssertEqual(vault.entries.count, 2)
+    }
+
+    func testAutoSaveCannotRunWhileLocked() throws {
+        let origin = try XCTUnwrap(URL(string: "https://login.example"))
+        let submission = PasswordFormSubmission(requestID: UUID(), userName: "alice",
+                                                password: "secret", originURL: origin)
+        XCTAssertNotNil(coordinator.acceptSubmission(submission))
+        vault.lock()
+        XCTAssertThrowsError(try coordinator.saveNewAccountPending(submission.requestID))
+        XCTAssertTrue(vault.entries.isEmpty)
+    }
+
     func testFillAuthorizationIsBoundToExactOriginAndEntry() throws {
         let entry = PasswordEntry(title: "Example", username: "alice", password: "p@ss",
                                   website: "https://example.com/login")

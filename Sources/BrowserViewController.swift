@@ -177,6 +177,20 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             passwordAutofill.discardPending(submission.requestID)
             return true
         }
+        if Preferences.bool(.passwordAutoSaveEnabled) {
+            do {
+                if try passwordAutofill.saveNewAccountPending(submission.requestID) {
+                    showToastMessage(LT("Passwords", "autosave.saved"))
+                    return true
+                }
+                // Existing account: do not silently replace a possibly stale or
+                // failed-login password. Fall through to the review prompt.
+            } catch {
+                passwordAutofill.discardPending(submission.requestID)
+                showToastMessage(error.localizedDescription)
+                return true
+            }
+        }
         // 确认框期间可能锁定；运行 Modal 前记录 generation，保存时再次核验。
         let lockGeneration = vault.lockGeneration
         let alert = NSAlert()

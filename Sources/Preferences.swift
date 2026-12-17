@@ -33,6 +33,7 @@ enum Preferences {
         case iconRounded = "pinbar.iconRounded"
         case allowInspector = "pinbar.allowInspector"
         case passwordAutofillEnabled = "pinbar.passwordAutofillEnabled"
+        case passwordAutoSaveEnabled = "pinbar.passwordAutoSaveEnabled"
         case devicePreset = "pinbar.devicePreset"
         // v0.3.0 新增
         case themeID = "pinbar.themeID"
@@ -68,6 +69,7 @@ enum Preferences {
         case aiKnowledgeIncludeConversations = "pinbar.aiKnowledgeIncludeConversations"
         case aiModelRouting = "pinbar.aiModelRouting.v1"
         case aiTaskBudget = "pinbar.aiTaskBudget.v1"
+        case aiModelPricing = "pinbar.aiModelPricing.v1"
     }
 
     // 设置测试可注入独立 suite；生产调用始终使用 SpaceContext.defaults。

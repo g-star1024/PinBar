@@ -203,9 +203,19 @@ final class AnthropicMessagesProvider: AIProviderHandling {
                 continue
             }
 
-            guard message.imageData == nil else { throw AIError.invalidRequest }
             let role = message.role == .tool ? "user" : message.role.rawValue
             var blocks: [[String: Any]] = []
+            if let imageData = message.imageData {
+                guard message.role == .user else { throw AIError.invalidRequest }
+                blocks.append([
+                    "type": "image",
+                    "source": [
+                        "type": "base64",
+                        "media_type": message.imageMediaType ?? "image/jpeg",
+                        "data": imageData.base64EncodedString()
+                    ]
+                ])
+            }
             if message.role == .tool {
                 blocks.append([
                     "type": "tool_result",

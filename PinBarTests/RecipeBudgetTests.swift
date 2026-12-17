@@ -141,13 +141,44 @@ final class RecipeBudgetTests: XCTestCase {
         XCTAssertEqual(image["url"] as? String, "data:image/png;base64,iVBORw==")
     }
 
-    func testAnthropicDoesNotSilentlyDropImage() throws {
+    func testAnthropicEncodesBase64ImageBlock() throws {
         let profile = AIProviderProfile(name: "Anthropic", kind: .anthropic,
                                         baseURL: "https://api.anthropic.com", model: "claude-test")
         let request = AIRequest(messages: [AIMessage(role: .user, content: "Describe",
-                                                     imageData: Data("png".utf8))])
-        XCTAssertThrowsError(try AnthropicMessagesProvider().makeRequest(profile: profile, apiKey: nil,
-                                                                         request: request, stream: false))
+                                                     imageData: Data([0x89, 0x50]),
+                                                     imageMediaType: "image/jpeg")])
+        let urlRequest = try AnthropicMessagesProvider().makeRequest(profile: profile, apiKey: nil,
+                                                                      request: request, stream: false)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(urlRequest.httpBody)) as? [String: Any])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
+        let content = try XCTUnwrap(messages.first?["content"] as? [[String: Any]])
+        let image = try XCTUnwrap(content.first { $0["type"] as? String == "image" })
+        let source = try XCTUnwrap(image["source"] as? [String: Any])
+        XCTAssertEqual(source["type"] as? String, "base64")
+        XCTAssertEqual(source["media_type"] as? String, "image/jpeg")
+        XCTAssertEqual(source["data"] as? String, "iVA=")
+    }
+
+    func testScreenshotResizeBoundsLargeImage() {
+        let image = NSImage(size: NSSize(width: 3_200, height: 1_600))
+        let resized = PageSnapshotCapture.resize(image, maxPixel: 1_600)
+        XCTAssertEqual(max(resized.size.width, resized.size.height), 1_600)
+        XCTAssertEqual(resized.size.width, 1_600)
+        XCTAssertEqual(resized.size.height, 800)
+    }
+
+    func testUserPricingAndCostCapRoundTrip() throws {
+        let suiteName = "pinbar-pricing-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let id = UUID()
+        AIModelPricingStore.save([id.uuidString: AIModelPricing(inputPerMillion: 1.25,
+                                                                 outputPerMillion: 4.5)], defaults: defaults)
+        XCTAssertEqual(AIModelPricingStore.load(defaults: defaults)[id.uuidString]?.inputPerMillion, 1.25)
+        AITaskBudgetStore.save(AITaskBudget(maxRounds: 8, maxSeconds: 120,
+                                            maxInputTokens: 20_000, maxOutputTokens: 5_000,
+                                            maxEstimatedCost: 1.5), defaults: defaults)
+        XCTAssertEqual(AITaskBudgetStore.load(defaults: defaults).maxEstimatedCost, 1.5)
     }
 
     func testModelRoutingUsesOnlyConfiguredProfile() {

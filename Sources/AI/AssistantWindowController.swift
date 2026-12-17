@@ -145,6 +145,7 @@ final class AIAssistantWindowController: NSWindowController,
     let agentStopButton = NSButton(title: LT("Assistant", "assistant.agent.stop"), target: nil, action: nil)
     let agentSnapshotButton = NSButton(title: L("ai.screenshot.attach"), target: nil, action: nil)
     let agentSaveRecipeButton = NSButton(title: L("ai.recipe.save_current"), target: nil, action: nil)
+    let agentSavePageButton = NSButton(title: L("ai.knowledge.save_page"), target: nil, action: nil)
     var pendingSnapshot: AIPageSnapshot?
 
     // MARK: - 生命周期

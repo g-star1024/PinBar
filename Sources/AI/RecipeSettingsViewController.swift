@@ -196,6 +196,10 @@ final class ModelRoutingViewController: NSViewController {
     private let seconds = NSTextField()
     private let inputTokens = NSTextField()
     private let outputTokens = NSTextField()
+    private let pricingProfile = NSPopUpButton()
+    private let inputPrice = NSTextField()
+    private let outputPrice = NSTextField()
+    private let costCap = NSTextField()
 
     init(profiles: [AIProviderProfile]) {
         self.profiles = profiles
@@ -204,7 +208,7 @@ final class ModelRoutingViewController: NSViewController {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 470)) }
+    override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 580, height: 560)) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -214,11 +218,17 @@ final class ModelRoutingViewController: NSViewController {
         stack.alignment = .leading
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        let scroll = NSScrollView()
+        scroll.documentView = stack
+        scroll.hasVerticalScroller = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scroll)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 22),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -22)
+            scroll.topAnchor.constraint(equalTo: view.topAnchor, constant: 12),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12),
+            stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor, constant: -20)
         ])
         let hint = NSTextField(wrappingLabelWithString: L("ai.routing.hint"))
         hint.font = .systemFont(ofSize: 11)
@@ -250,6 +260,29 @@ final class ModelRoutingViewController: NSViewController {
         budgetHint.preferredMaxLayoutWidth = 480
         stack.addArrangedSubview(budgetHint)
 
+        let pricingTitle = NSTextField(labelWithString: L("ai.budget.pricing.title"))
+        pricingTitle.font = .boldSystemFont(ofSize: 12)
+        stack.addArrangedSubview(pricingTitle)
+        configure(pricingProfile, selected: nil)
+        pricingProfile.removeItem(at: 0)
+        pricingProfile.target = self
+        pricingProfile.action = #selector(pricingProfileChanged)
+        stack.addArrangedSubview(row(L("ai.budget.pricing.profile"), pricingProfile))
+        let prices = AIModelPricingStore.load()
+        if let profile = profiles.first {
+            pricingProfile.selectItem(at: 0)
+            let price = prices[profile.id.uuidString]
+            inputPrice.stringValue = price.map { String($0.inputPerMillion) } ?? ""
+            outputPrice.stringValue = price.map { String($0.outputPerMillion) } ?? ""
+        }
+        inputPrice.placeholderString = "0.00"
+        outputPrice.placeholderString = "0.00"
+        costCap.placeholderString = L("ai.budget.pricing.cost_placeholder")
+        costCap.stringValue = budget.maxEstimatedCost.map { String($0) } ?? ""
+        stack.addArrangedSubview(row(L("ai.budget.pricing.input"), inputPrice))
+        stack.addArrangedSubview(row(L("ai.budget.pricing.output"), outputPrice))
+        stack.addArrangedSubview(row(L("ai.budget.pricing.cap"), costCap))
+
         let save = NSButton(title: L("ai.routing.save"), target: self, action: #selector(save))
         stack.addArrangedSubview(save)
     }
@@ -269,14 +302,39 @@ final class ModelRoutingViewController: NSViewController {
         return UUID(uuidString: value)
     }
 
+    @objc private func pricingProfileChanged() {
+        guard let id = selectedID(pricingProfile),
+              let price = AIModelPricingStore.load()[id.uuidString] else {
+            inputPrice.stringValue = ""
+            outputPrice.stringValue = ""
+            return
+        }
+        inputPrice.stringValue = String(price.inputPerMillion)
+        outputPrice.stringValue = String(price.outputPerMillion)
+    }
+
     @objc private func save() {
         AIModelRoutingStore.save(AIModelRoutingPolicy(economyProfileID: selectedID(economy),
                                                       strongProfileID: selectedID(strong),
                                                       visionProfileID: selectedID(vision)))
+        let cap = Double(costCap.stringValue.replacingOccurrences(of: ",", with: "."))
         AITaskBudgetStore.save(AITaskBudget(maxRounds: Int(rounds.stringValue) ?? 12,
                                             maxSeconds: TimeInterval(seconds.stringValue) ?? 300,
                                             maxInputTokens: Int(inputTokens.stringValue) ?? 250_000,
-                                            maxOutputTokens: Int(outputTokens.stringValue) ?? 40_000))
+                                            maxOutputTokens: Int(outputTokens.stringValue) ?? 40_000,
+                                            maxEstimatedCost: cap))
+        var prices = AIModelPricingStore.load()
+        if let id = selectedID(pricingProfile) {
+            let input = Double(inputPrice.stringValue.replacingOccurrences(of: ",", with: "."))
+            let output = Double(outputPrice.stringValue.replacingOccurrences(of: ",", with: "."))
+            if let input, let output, input >= 0, output >= 0,
+               input.isFinite, output.isFinite {
+                prices[id.uuidString] = AIModelPricing(inputPerMillion: input, outputPerMillion: output)
+            } else {
+                prices.removeValue(forKey: id.uuidString)
+            }
+            AIModelPricingStore.save(prices)
+        }
         view.window?.close()
     }
 

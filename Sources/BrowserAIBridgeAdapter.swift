@@ -121,6 +121,21 @@ extension BrowserViewController: BrowserAIActionProviding {
         completion(.success(sanitized(cached)))
     }
 
+    private func activateTab(_ tabID: UUID, completion: @escaping (Bool) -> Void) {
+        guard let index = tabs.firstIndex(where: { $0.id == tabID }) else {
+            completion(false); return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { completion(false); return }
+            self.switchTab(index, force: true)
+            // restoreCurrentTab attaches the tab's saved WKWebView synchronously;
+            // give WebKit one turn before evaluating its DOM.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                completion(self.currentTabID == tabID)
+            }
+        }
+    }
+
     private func readActivePage(tabID: UUID, includeContent: Bool,
                                 completion: @escaping (Result<AIBrowserPage, Error>) -> Void) {
         guard let url = effectiveCurrentURL,
@@ -214,7 +229,16 @@ extension BrowserViewController: BrowserAIActionProviding {
 
     func snapshotElements(tabID: UUID?,
                           completion: @escaping (Result<AIBrowserElementSnapshot, Error>) -> Void) {
-        guard let currentID = currentTabID, tabID == nil || tabID == currentID else {
+        if let tabID, tabID != currentTabID {
+            activateTab(tabID) { [weak self] success in
+                guard let self, success else {
+                    completion(.failure(AIBrowserBridgeError.inaccessible)); return
+                }
+                self.snapshotElements(tabID: tabID, completion: completion)
+            }
+            return
+        }
+        guard let currentID = currentTabID else {
             completion(.failure(AIBrowserBridgeError.inaccessible))
             return
         }
@@ -261,7 +285,13 @@ extension BrowserViewController: BrowserAIActionProviding {
             completion(.failure(AIBrowserBridgeError.noPage)); return
         }
         if let requestedID = action.tabID, requestedID != tabID {
-            completion(.failure(AIBrowserBridgeError.inaccessible)); return
+            activateTab(requestedID) { [weak self] success in
+                guard let self, success else {
+                    completion(.failure(AIBrowserBridgeError.inaccessible)); return
+                }
+                self.perform(action, completion: completion)
+            }
+            return
         }
         let snapshot = action.snapshotToken.flatMap { aiSnapshots[$0] }
         let element = action.elementID.flatMap { id in

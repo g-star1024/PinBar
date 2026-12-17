@@ -104,6 +104,35 @@ extension AIAssistantWindowController {
         startAgentRun()
     }
 
+    @objc func saveCurrentPageToKnowledge() {
+        guard let provider = BrowserAIHub.shared.activeProvider() else {
+            statusLabel.stringValue = L("ai.knowledge.save_page.no_page")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = L("ai.knowledge.save_page.confirm_title")
+        alert.informativeText = L("ai.knowledge.save_page.confirm_message")
+        alert.addButton(withTitle: L("ai.knowledge.save_page.confirm"))
+        alert.addButton(withTitle: L("ai.recipe.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        provider.currentPage(includeContent: true) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let page):
+                    guard let text = page.text, !text.isEmpty else {
+                        self.statusLabel.stringValue = L("ai.knowledge.save_page.empty")
+                        return
+                    }
+                    KnowledgeIndexStore.shared.savePage(title: page.title ?? "", url: page.url, text: text)
+                    self.statusLabel.stringValue = L("ai.knowledge.save_page.saved")
+                case .failure(let error):
+                    self.statusLabel.stringValue = error.localizedDescription
+                }
+            }
+        }
+    }
+
     @objc func saveCurrentTaskAsRecipe() {
         let goal = agentUserTaskText.isEmpty ? agentInputTextView.string : agentUserTaskText
         let tools = agentRequestedTools
@@ -169,14 +198,7 @@ extension AIAssistantWindowController {
         let taskKind = pendingSnapshot == nil ? AITaskKind.inferred(from: text) : .screenshot
         let routedID = AIModelRoutingStore.load().profileID(for: taskKind, fallback: fallbackProfile.id)
         let profile = configStore.profile(id: routedID) ?? fallbackProfile
-        if pendingSnapshot != nil, profile.kind != .openAICompatible {
-            let alert = NSAlert()
-            alert.messageText = L("ai.screenshot.unsupported_title")
-            alert.informativeText = L("ai.screenshot.unsupported_message")
-            alert.addButton(withTitle: L("ai.recipe.close"))
-            alert.runModal()
-            return
-        }
+
         let apiKey = (try? keychain.apiKey(for: profile.id)) ?? nil
         let snapshot = pendingSnapshot
 
@@ -259,6 +281,7 @@ extension AIAssistantWindowController {
                                              approvalHandler: coordinator,
                                              supplementalSystemPrompt: skillPrompt + "\n\n" + recipePrompt,
                                              budget: AITaskBudgetStore.load(),
+                                             pricing: AIModelPricingStore.pricing(for: profile),
                                              recipeScope: scope,
                                              onEvent: { [weak self] event in
                                                  self?.handleAgentEvent(event)
@@ -271,7 +294,7 @@ extension AIAssistantWindowController {
         updateAgentControls()
         orchestrator.start(userText: userText,
                            imageData: snapshot?.pngData,
-                           imageMediaType: snapshot == nil ? nil : "image/png")
+                           imageMediaType: snapshot?.mediaType)
     }
 
     func showAgentRecipe(_ recipe: AIRecipe) {

@@ -12,7 +12,8 @@ final class KnowledgeSearchTool: AgentBuiltinTool, AgentToolExecuting {
                        parameters: ["type": "object", "properties": [
                         "query": ["type": "string", "description": "Keywords, title, URL or natural-language recall query."],
                         "sources": ["type": "array", "items": ["type": "string", "enum": KnowledgeSource.allCases.map(\.rawValue)]],
-                        "limit": ["type": "number"]
+                        "limit": ["type": "number"],
+                        "all_spaces": ["type": "boolean", "description": "Only when the user explicitly asks to search across all spaces. Default false."]
                        ], "required": ["query"]], policy: policy)
     }
 
@@ -27,8 +28,16 @@ final class KnowledgeSearchTool: AgentBuiltinTool, AgentToolExecuting {
             sources = Set(raw.compactMap(KnowledgeSource.init(rawValue:)))
         }
         let limit = min(max(args["limit"] as? Int ?? 8, 1), 20)
-        let results = store.search(query: query, sources: sources, limit: limit)
-        completion(.success(store.promptBlock(results: results)))
+        if args["all_spaces"] as? Bool == true {
+            let crossSpace = KnowledgeIndexStore.searchAllSpaces(query: query, limit: limit)
+            let blocks = crossSpace.map { spaceID, result in
+                "<space id=\"\(spaceID)\">\n" + store.promptBlock(results: [result]) + "\n</space>"
+            }.joined(separator: "\n\n")
+            completion(.success(blocks.isEmpty ? store.promptBlock(results: []) : blocks))
+        } else {
+            let results = store.search(query: query, sources: sources, limit: limit)
+            completion(.success(store.promptBlock(results: results)))
+        }
         return nil
     }
 }

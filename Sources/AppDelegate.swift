@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMainMenu()
         ProxySettings.startMonitoring()
         SpaceBootstrap.prepareAtLaunch()
+        AICloudEvaluationMain.runIfRequested()
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             BackupScheduleCoordinator.shared.start()
         }

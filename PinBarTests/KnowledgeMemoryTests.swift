@@ -35,6 +35,22 @@ final class KnowledgeMemoryTests: XCTestCase {
         XCTAssertTrue(reloaded.all().isEmpty)
     }
 
+    func testExplicitSavedPageUpdatesOneItemAndRedactsSecrets() throws {
+        let store = makeIndex()
+        let url = try XCTUnwrap(URL(string: "https://example.com/article?token=secret-query#section"))
+        let first = store.savePage(title: "Private article", url: url,
+                                   text: "Public paragraph\npassword=do-not-index-this")
+        let second = store.savePage(title: "Private article", url: url,
+                                    text: "Updated public paragraph")
+        XCTAssertEqual(first.id, second.id)
+        XCTAssertEqual(store.all().filter { $0.source == .savedPage }.count, 1)
+        XCTAssertNil(second.url?.query)
+        XCTAssertNil(second.url?.fragment)
+        XCTAssertFalse(second.excerpt.contains("secret-query"))
+        XCTAssertFalse(second.excerpt.contains("do-not-index-this"))
+        XCTAssertTrue(second.excerpt.contains("Updated public paragraph"))
+    }
+
     func testTimeFilterAndNoResultsDoNotInventData() {
         let store = makeIndex()
         let old = Date(timeIntervalSince1970: 1_000_000)

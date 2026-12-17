@@ -231,8 +231,14 @@ extension AIAssistantWindowController {
         agentSaveRecipeButton.controlSize = .small
         agentSaveRecipeButton.target = self
         agentSaveRecipeButton.action = #selector(saveCurrentTaskAsRecipe)
+        agentSavePageButton.bezelStyle = .inline
+        agentSavePageButton.isBordered = false
+        agentSavePageButton.controlSize = .small
+        agentSavePageButton.target = self
+        agentSavePageButton.action = #selector(saveCurrentPageToKnowledge)
         let toolbar = NSStackView(views: [agentSkillButton, agentModelButton,
-                                          agentSnapshotButton, agentSaveRecipeButton])
+                                          agentSnapshotButton, agentSavePageButton,
+                                          agentSaveRecipeButton])
         toolbar.orientation = .horizontal
         toolbar.alignment = .centerY
         toolbar.spacing = 6

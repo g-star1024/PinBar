@@ -10,6 +10,7 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
     private let recoveryField = NSSecureTextField()
     private let touchIDSwitch = NSSwitch()
     private let autofillSwitch = NSSwitch()
+    private let autoSaveSwitch = NSSwitch()
     private let searchField = NSSearchField()
     private let tableView = NSTableView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
@@ -96,6 +97,8 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         touchIDSwitch.action = #selector(toggleTouchID)
         autofillSwitch.target = self
         autofillSwitch.action = #selector(toggleAutofill)
+        autoSaveSwitch.target = self
+        autoSaveSwitch.action = #selector(toggleAutoSave)
 
         searchField.placeholderString = LT("Passwords", "search.placeholder")
         searchField.target = self
@@ -167,20 +170,26 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
 
         let touchLabel = NSTextField(wrappingLabelWithString: LT("Passwords", "touchid.toggle"))
         let autofillLabel = NSTextField(wrappingLabelWithString: LT("Passwords", "autofill.toggle"))
+        let autoSaveLabel = NSTextField(wrappingLabelWithString: LT("Passwords", "autosave.toggle"))
         let touchRow = NSStackView(views: [touchIDSwitch, touchLabel])
         let autofillRow = NSStackView(views: [autofillSwitch, autofillLabel])
+        let autoSaveRow = NSStackView(views: [autoSaveSwitch, autoSaveLabel])
         preferencesStack.addArrangedSubview(touchRow)
         preferencesStack.addArrangedSubview(autofillRow)
+        preferencesStack.addArrangedSubview(autoSaveRow)
         preferencesStack.orientation = .vertical
         preferencesStack.alignment = .leading
         preferencesStack.spacing = 7
         preferencesStack.translatesAutoresizingMaskIntoConstraints = false
         touchRow.translatesAutoresizingMaskIntoConstraints = false
         autofillRow.translatesAutoresizingMaskIntoConstraints = false
+        autoSaveRow.translatesAutoresizingMaskIntoConstraints = false
         touchLabel.maximumNumberOfLines = 2
         autofillLabel.maximumNumberOfLines = 3
+        autoSaveLabel.maximumNumberOfLines = 3
         touchLabel.font = .systemFont(ofSize: 11)
         autofillLabel.font = .systemFont(ofSize: 11)
+        autoSaveLabel.font = .systemFont(ofSize: 11)
         view.addSubview(preferencesStack)
 
         let actionStack = NSStackView(views: [addButton, lockButton, exportButton, importButton])
@@ -199,6 +208,8 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         tableView.setAccessibilityLabel(LT("Passwords", "list.site"))
         touchIDSwitch.setAccessibilityLabel(LT("Passwords", "touchid.toggle"))
         autofillSwitch.setAccessibilityLabel(LT("Passwords", "autofill.toggle"))
+        autoSaveSwitch.setAccessibilityLabel(LT("Passwords", "autosave.toggle"))
+        autoSaveSwitch.setAccessibilityIdentifier("pinbar.passwords.autosave")
 
         lockObserver = NotificationCenter.default.addObserver(
             forName: PasswordVaultStore.didLockNotification,
@@ -277,6 +288,8 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         touchIDSwitch.isEnabled = state == .unlocked && PasswordVaultKeychain.biometricsAvailable
         touchIDSwitch.state = vault.hasBiometricUnlock() ? .on : .off
         autofillSwitch.state = Preferences.bool(.passwordAutofillEnabled) ? .on : .off
+        autoSaveSwitch.state = Preferences.bool(.passwordAutoSaveEnabled) ? .on : .off
+        autoSaveSwitch.isEnabled = state == .unlocked && Preferences.bool(.passwordAutofillEnabled)
         entries = filteredEntries
         tableView.reloadData()
         let count = vault.entries.count
@@ -404,7 +417,22 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
     }
 
     @objc private func toggleAutofill() {
-        Preferences.set(autofillSwitch.state == .on, for: .passwordAutofillEnabled)
+        let enabled = autofillSwitch.state == .on
+        Preferences.set(enabled, for: .passwordAutofillEnabled)
+        if !enabled {
+            Preferences.set(false, for: .passwordAutoSaveEnabled)
+            autoSaveSwitch.state = .off
+        }
+        refresh()
+    }
+
+    @objc private func toggleAutoSave() {
+        let enabled = autoSaveSwitch.state == .on
+        if enabled && !Preferences.bool(.passwordAutofillEnabled) {
+            Preferences.set(true, for: .passwordAutofillEnabled)
+        }
+        Preferences.set(enabled, for: .passwordAutoSaveEnabled)
+        refresh()
     }
 
     @objc private func lockVault() {

@@ -88,6 +88,25 @@ final class PasswordAutofillCoordinator {
         return submission
     }
 
+    /// Automatic mode is intentionally append-only for a new account. A changed
+    /// password for an existing account must be reviewed in the normal prompt.
+    @discardableResult
+    func saveNewAccountPending(_ requestID: UUID, title: String? = nil) throws -> Bool {
+        guard vault.state == .unlocked else {
+            pendingSubmissions.removeValue(forKey: requestID)
+            throw PasswordVaultError.locked
+        }
+        guard let submission = pendingSubmissions[requestID] else {
+            throw PasswordVaultError.noPendingSubmission
+        }
+        let existing = vault.matchingEntries(for: submission.originURL).first {
+            $0.username == submission.userName
+        }
+        guard existing == nil else { return false }
+        try savePending(requestID, title: title)
+        return true
+    }
+
     func savePending(_ requestID: UUID, title: String? = nil) throws {
         guard vault.state == .unlocked else {
             pendingSubmissions.removeValue(forKey: requestID)

@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum KnowledgeSource: String, Codable, CaseIterable, Identifiable {
     case bookmark
@@ -85,6 +86,27 @@ final class KnowledgeIndexStore {
         queue.sync { items.filter { !$0.deleted }.sorted { $0.updatedAt > $1.updatedAt } }
     }
 
+    static func searchAllSpaces(query: String, limit: Int = 8) -> [(spaceID: String, result: KnowledgeSearchResult)] {
+        let fileManager = FileManager.default
+        let root = SpaceContext.dataDirectory
+        var spaceDirectories: [(String, URL)] = [(SpaceContext.spaceID, root)]
+        if SpaceContext.isDefault {
+            let spacesRoot = root.appendingPathComponent("Spaces", isDirectory: true)
+            let children = (try? fileManager.contentsOfDirectory(at: spacesRoot,
+                                                                  includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            spaceDirectories.append(contentsOf: children.compactMap { url in
+                (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                    ? (url.lastPathComponent, url) : nil
+            })
+        }
+        var matches: [(String, KnowledgeSearchResult)] = []
+        for (spaceID, directory) in spaceDirectories {
+            let store = KnowledgeIndexStore(directory: directory.appendingPathComponent("Knowledge", isDirectory: true))
+            matches.append(contentsOf: store.search(query: query, limit: limit).map { (spaceID, $0) })
+        }
+        return Array(matches.sorted { $0.1.item.updatedAt > $1.1.item.updatedAt }.prefix(limit))
+    }
+
     func search(query: String, sources: Set<KnowledgeSource>? = nil,
                 from: Date? = nil, to: Date? = nil, limit: Int = 8) -> [KnowledgeSearchResult] {
         let terms = Self.terms(query)
@@ -113,6 +135,40 @@ final class KnowledgeIndexStore {
                 $0.score == $1.score ? $0.item.updatedAt > $1.item.updatedAt : $0.score > $1.score
             }.prefix(limit).map { $0 }
         }
+    }
+
+    /// Explicit user action only. Do not call this for every page load.
+    @discardableResult
+    func savePage(title: String, url: URL?, text: String) -> KnowledgeItem {
+        let cleanURL = url.flatMap { original -> URL? in
+            var components = URLComponents(url: original, resolvingAgainstBaseURL: false)
+            components?.query = nil
+            components?.fragment = nil
+            return components?.url
+        }
+        let (redacted, _) = AIBrowserContentSanitizer.redact(text)
+        let normalized = String(redacted.utf8.prefix(48_000)) ?? redacted
+        let now = Date()
+        let stableID = Self.stablePageID(url: cleanURL, title: title)
+        let existing = items.first { $0.source == .savedPage && $0.id == stableID }
+        let item = KnowledgeItem(id: stableID, source: .savedPage,
+                                 title: title.isEmpty ? (cleanURL?.host ?? "Saved page") : title,
+                                 url: cleanURL, excerpt: normalized,
+                                 createdAt: existing?.createdAt ?? now, updatedAt: now)
+        upsert(item)
+        return item
+    }
+
+    private static func stablePageID(url: URL?, title: String) -> UUID {
+        let seed = "saved-page:" + (url?.absoluteString ?? "untitled:\(title)")
+        let digest = SHA256.hash(data: Data(seed.utf8))
+        var bytes = Array(digest.prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3],
+                           bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11],
+                           bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
     func promptBlock(results: [KnowledgeSearchResult]) -> String {
