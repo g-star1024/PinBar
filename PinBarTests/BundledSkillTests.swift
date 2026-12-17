@@ -200,6 +200,14 @@ final class BundledSkillTests: XCTestCase {
         XCTAssertEqual(coordinator.enabledSkills().map(\.id).sorted(), ["pdf", "wired"])
     }
 
+    func testCoordinatorEnabledSkillsScansWithoutExplicitScan() throws {
+        try writeBundledSkill("pdf", body: "Built-in.")
+        try writeUserSkill("wired", body: "User.")
+        let coordinator = makeCoordinator()
+
+        XCTAssertEqual(coordinator.enabledSkills().map(\.id).sorted(), ["pdf", "wired"])
+    }
+
     // MARK: - Helpers
 
     private func makeStore() -> BundledSkillStore {

@@ -49,11 +49,6 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let title = NSTextField(labelWithString: LT("Passwords", "settings.title"))
-        title.font = .systemFont(ofSize: 18, weight: .semibold)
-        title.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(title)
-
         statusLabel.font = Typography.caption()
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -226,27 +221,25 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
             equalTo: authStack.bottomAnchor, constant: 16)
         searchTopToPreferences?.isActive = true
         NSLayoutConstraint.activate([
-            title.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-            title.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-            statusLabel.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
-            statusLabel.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            statusLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
 
             authStack.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 12),
-            authStack.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            authStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             authStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -4),
             preferencesStack.topAnchor.constraint(equalTo: authStack.bottomAnchor, constant: 10),
-            preferencesStack.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            preferencesStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             preferencesStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -4),
 
-            searchField.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             searchField.widthAnchor.constraint(equalToConstant: 250),
             actionStack.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
-            actionStack.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            actionStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             actionStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -4),
 
             scroll.topAnchor.constraint(equalTo: actionStack.bottomAnchor, constant: 10),
-            scroll.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
             scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
             emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),

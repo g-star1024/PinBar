@@ -42,7 +42,14 @@ final class SkillCoordinator {
     }
 
     func enabledSkills() -> [Skill] {
-        bundledStore.enabledSkills() + userStore.enabledSkills()
+        // 选择器可能早于技能设置页完成首次扫描；空快照不能直接视为“没有技能”。
+        if bundledStore.skills.isEmpty {
+            try? bundledStore.scan()
+        }
+        if userStore.skills.isEmpty {
+            try? userStore.scan()
+        }
+        return bundledStore.enabledSkills() + userStore.enabledSkills()
     }
 
     // MARK: - 启停

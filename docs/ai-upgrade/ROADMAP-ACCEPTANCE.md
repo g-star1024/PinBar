@@ -335,6 +335,18 @@
 - 版本说明：本次未做新版本号 bump，也未移动或新增 tag，因此 Info.plist 仍为 `0.17.1 (46)`；该安装是 main 源码构建，不等同于 v0.17.1 tag 的公开 DMG。
 - 仍待真实 UI 验收：sheet 收起和标题栏关闭、Escape、嵌套 Recipe 编辑器、长列表滚动与屏幕边界、悬浮窗窄屏布局、模型切换及技能实际注入。未进行会抢占用户操作的前台 UI 自动化。
 
+### v0.17.2 发布候选：选择器、收藏、密码与帮助中心（2026-12-17）
+
+- 版本更新为 `0.17.2 (47)`；本次提交范围仅包含上述功能修复、测试、中英文资源、CHANGELOG、版本号和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- `SkillCoordinator.enabledSkills()` 在 bundled/user 内存快照为空时自动扫描，覆盖未打开技能设置直接使用悬浮窗的路径；`AIInputPickerItem` 为技能提供压缩后的描述，为模型提供 Profile 名称，并为空列表提供设置引导。
+- 选择器统一为双行 `NSTableView` 条目，行高 48、最大高度 380；高度按实际条目数计算，至少一行，并受屏幕剩余高度约束。网页输入框的 popover 使用 `.maxY` 向上展开。模型选择的既有链路更新默认 Profile，技能选择在发送时激活并注入正文；真实模型请求和云端响应未在本次验收中执行。
+- 底部工具栏在刷新后增加收藏按钮，动作复用 `menuAddCurrentToHome()`、`effectiveCurrentURL` 和 `BookmarkManager.add`，因此沿用当前空间、标题回退、相同 URL 去重及首页变更通知；无有效 URL 时禁用。
+- 删除密码设置控制器内部重复标题。依据实现确认：第 2 个开关是网页保存处理总开关，不控制需解锁和用户确认的手动填充；第 3 个开关只在解锁且总开关开启时自动保存新账号，不覆盖同站同账号已有密码。锁定时不处理保存，填充脚本不自动提交表单，原生也无法判断登录是否成功。
+- 帮助中心新增 `passwords`、`knowledge` 两个主题，共 19 个主题；技能章节覆盖全部 56 个目录及说明，其中 49 个仍为 experimental，不表示已完成真实任务转正。
+- 最终候选源码全量 **406 项 XCTest、0 failures，TEST SUCCEEDED**；另完成中英文 key/顺序 parity、plutil、`git diff --check` 和测试快照检查。
+- 仍待真实 UI 验收：技能/模型 popover 的实际上屏方向、滚动和长文本截断，技能注入与下一次模型请求，收藏在首页“自定义”中的结果，密码库解锁后的开关长文案与 Auto Layout，以及帮助中心搜索、长文滚动和中英文切换。
+- Release commit、tag、CI run、DMG SHA-256 与安装结果将在发布完成后单独补记；发布后记录提交不进入 v0.17.2 tag。
+
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
 - 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。

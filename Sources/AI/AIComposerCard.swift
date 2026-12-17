@@ -129,29 +129,38 @@ class AIComposerCard: DynamicColorView {
 struct AIInputPickerItem {
     let identifier: String?
     let title: String
+    let detail: String?
     let isEnabled: Bool
 
-    init(identifier: String?, title: String, isEnabled: Bool = true) {
+    init(identifier: String?, title: String, detail: String? = nil, isEnabled: Bool = true) {
         self.identifier = identifier
         self.title = title
+        self.detail = detail
         self.isEnabled = isEnabled
     }
 
     static func skillItems(selectedIdentifier: String?) -> [AIInputPickerItem] {
         var items = [AIInputPickerItem(
             identifier: nil,
-            title: LT("Assistant", "assistant.chat.skill.clear")
+            title: LT("Assistant", "assistant.chat.skill.clear"),
+            detail: LT("Assistant", "assistant.chat.skill.clear.detail")
         )]
         let skills = SkillCoordinator.shared.enabledSkills()
         if skills.isEmpty {
             items.append(AIInputPickerItem(
                 identifier: "empty-skills",
                 title: LT("Assistant", "assistant.chat.skill.empty"),
+                detail: LT("Assistant", "assistant.chat.skill.empty.detail"),
                 isEnabled: false
             ))
         } else {
-            items.append(contentsOf: skills.map {
-                AIInputPickerItem(identifier: $0.id, title: $0.name)
+            items.append(contentsOf: skills.map { skill in
+                let detail = skill.description
+                    .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return AIInputPickerItem(identifier: skill.id,
+                                         title: skill.name,
+                                         detail: detail.isEmpty ? nil : detail)
             })
         }
         return items
@@ -163,20 +172,22 @@ struct AIInputPickerItem {
             return [AIInputPickerItem(
                 identifier: "empty-models",
                 title: LT("Assistant", "assistant.chat.model.empty"),
+                detail: LT("Assistant", "assistant.chat.model.empty.detail"),
                 isEnabled: false
             )]
         }
         return profiles.map { profile in
             AIInputPickerItem(identifier: profile.id.uuidString,
-                              title: "\(profile.model) · \(profile.name)")
+                              title: profile.model,
+                              detail: profile.name)
         }
     }
 }
 
 enum AIInputPickerMetrics {
-    static let width: CGFloat = 280
-    static let rowHeight: CGFloat = 30
-    static let maxHeight: CGFloat = 340
+    static let width: CGFloat = 340
+    static let rowHeight: CGFloat = 48
+    static let maxHeight: CGFloat = 380
 
     static func height(itemCount: Int, availableScreenHeight: CGFloat) -> CGFloat {
         let contentHeight = CGFloat(max(itemCount, 1)) * rowHeight
@@ -272,6 +283,9 @@ final class AIInputPickerPresenter: NSObject, NSPopoverDelegate, NSTableViewData
         let item = items[row]
         cell.textField?.stringValue = item.title
         cell.textField?.textColor = item.isEnabled ? .labelColor : .tertiaryLabelColor
+        cell.detailLabel.stringValue = item.detail ?? ""
+        cell.detailLabel.isHidden = item.detail == nil
+        cell.detailLabel.textColor = item.isEnabled ? .secondaryLabelColor : .tertiaryLabelColor
         cell.checkmark.isHidden = item.identifier != selectedIdentifier || !item.isEnabled
         return cell
     }
@@ -314,6 +328,7 @@ private final class AIInputPickerTableView: NSTableView {
 }
 
 private final class AIInputPickerCellView: NSTableCellView {
+    let detailLabel = NSTextField(labelWithString: "")
     let checkmark = NSImageView()
 
     override init(frame frameRect: NSRect) {
@@ -322,9 +337,19 @@ private final class AIInputPickerCellView: NSTableCellView {
         let label = NSTextField(labelWithString: "")
         label.font = .systemFont(ofSize: 12.5, weight: .medium)
         label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField = label
+
+        detailLabel.font = .systemFont(ofSize: 10.5)
+        detailLabel.lineBreakMode = .byTruncatingTail
+        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let stack = NSStackView(views: [label, detailLabel])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
 
         checkmark.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
         checkmark.contentTintColor = ThemeManager.accent
@@ -332,9 +357,11 @@ private final class AIInputPickerCellView: NSTableCellView {
         addSubview(checkmark)
 
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: checkmark.leadingAnchor, constant: -8),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: checkmark.leadingAnchor, constant: -8),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor),
+            detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor),
             checkmark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             checkmark.centerYAnchor.constraint(equalTo: centerYAnchor),
             checkmark.widthAnchor.constraint(equalToConstant: 12),

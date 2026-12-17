@@ -21,9 +21,9 @@
 "help.topic.tabs.keywords" = "地址栏, 搜索, 标签, 快捷键, 键盘, 切换, 关闭, 刷新, 后退, 前进, 表单, 滚动位置, ⌘L, ⌥⌘N, ⌃Tab, shortcut, address bar, tabs";
 
 /* Home categories */
-"help.topic.home.title" = "首页分类、两行布局与展开";
-"help.topic.home.body" = "• 首页分类默认显示两行站点。点按分类标题可展开全部站点，再次点按会收起回两行；各分类的展开或收起状态会被记住。\n\n• 面板宽度变化时，导航网格会自动重排。较窄的面板显示较少列，因此“两行”包含的站点数会随当前列数变化。\n\n• 自定义书签位于独立分类，可添加、删除和排序。首页背景、搜索引擎以及新标签的打开方式可在设置中调整。";
-"help.topic.home.keywords" = "首页, 分类, 两行, 展开, 收起, 网格, 书签, 排序, 背景, home, category, expand, grid";
+"help.topic.home.title" = "首页分类、收藏与两行布局";
+"help.topic.home.body" = "• 首页分类默认显示两行站点。点按分类标题可展开全部站点，再次点按会收起回两行；各分类的展开或收起状态会被记住。\n\n• 面板宽度变化时，导航网格会自动重排。较窄的面板显示较少列，因此“两行”包含的站点数会随当前列数变化。\n\n• 底部工具栏的刷新按钮右侧新增星形“收藏”按钮。点按后会把当前页面加入首页的“自定义”分类；没有有效网页地址时按钮禁用。相同 URL 不会重复添加，之后可在自定义分类中管理、删除和排序。\n\n• 首页背景、搜索引擎以及新标签的打开方式可在设置中调整。";
+"help.topic.home.keywords" = "首页, 分类, 两行, 展开, 收起, 网格, 书签, 收藏, 自定义, 刷新, 星形, 排序, 背景, home, favorite, bookmark, custom";
 
 /* Icons */
 "help.topic.icons.title" = "站点图标与菜单栏图标";
@@ -36,9 +36,14 @@
 "help.topic.scripts.keywords" = "用户脚本, 脚本, 油猴, Greasy Fork, OpenUserJS, ScriptCat, 批量, 全选, 启用, 停用, 删除, 未保存, GM, manifest, userscript, batch";
 
 /* Advertising and privacy */
-"help.topic.privacy.title" = "广告拦截、隐私与浏览数据";
-"help.topic.privacy.body" = "• 在设置 → 隐私与广告中可管理广告拦截、隐私保护、订阅规则、元素选择、站点白名单和自定义规则。\n\n• 广告规则使用本地编译缓存；更新失败时会继续使用已有缓存。每个站点的广告设置可选择跟随全局、拦截或放行。\n\n• 清除缓存、浏览数据、网站数据，以及自动清理或退出时清理，可能分别影响 Cookie、登录状态、缓存和其他站点存储。清除 Cookie 或网站数据后，相关网站可能需要重新登录。\n\n• 同一设置区域还可管理外部应用授权和代理。代理密码等秘密信息不会包含在普通配置备份中。";
-"help.topic.privacy.keywords" = "广告, 拦截, 隐私, 跟踪, EasyList, 白名单, 规则, 缓存, Cookie, 登录态, 清除数据, 代理, adblock, privacy, tracking";
+"help.topic.privacy.title" = "广告拦截、隐私与 AI 数据边界";
+"help.topic.privacy.body" = "• 在设置 → 隐私与广告中可管理广告拦截、隐私保护、订阅规则、元素选择、站点白名单和自定义规则。\n\n• 广告规则使用本地编译缓存；更新失败时会继续使用已有缓存。每个站点的广告设置可选择跟随全局、拦截或放行。\n\n• 清除缓存、浏览数据、网站数据，以及自动清理或退出时清理，可能分别影响 Cookie、登录状态、缓存和其他站点存储。清除 Cookie 或网站数据后，相关网站可能需要重新登录。\n\n• AI 读取网页时会限制正文、表格和链接大小，移除发给模型的 URL 查询参数与锚点，并遮盖密码、验证码、API Key 等敏感样式内容；网页内容始终作为不可信数据处理。使用云端模型时，实际发送的页面片段、命中的知识和记忆仍会离开本机，请先确认内容适合交给模型服务商。\n\n• 同一设置区域还可管理外部应用授权和代理。代理密码等秘密信息不会包含在普通配置备份中。";
+"help.topic.privacy.keywords" = "广告, 拦截, 隐私, 跟踪, EasyList, 白名单, 规则, 缓存, Cookie, 登录态, 清除数据, 代理, AI 隐私, 查询参数, 敏感信息, adblock, privacy, tracking";
+
+/* Password manager */
+"help.topic.passwords.title" = "密码管理器、填充与自动保存";
+"help.topic.passwords.body" = "• 密码库需要先设置主密码或恢复密钥，并在解锁状态下查看、保存和填充。锁定后不会处理网页提交的密码保存信息，也不会自动保存新账号；Touch ID 或设备密码只是解锁已设置密码库的方式。\n\n• 第 1 个开关管理 Touch ID 解锁。第 2 个“允许网页保存提示”是保存处理总开关：开启后才会接收并处理网页登录提交产生的保存请求；关闭后保存提示和自动保存都会停止，也会同时关闭第 3 个开关。它不控制手动密码填充。\n\n• 第 3 个“自动保存”只在密码库已解锁、第 2 个总开关开启且检测到登录提交时生效，并且只自动保存当前网站中不存在的新账号。同一网站、同一用户名的已有密码不会被静默覆盖，仍需你确认是否更新。PinBar 无法判断这次登录是否成功，因此不能保证只保存“登录成功”的密码。\n\n• 手动填充不受第 2 个保存总开关影响，但仍要求密码库已解锁、存在匹配账号、来源和授权有效，并由你在候选列表中确认。填充只把账号密码写入网页表单，不会调用提交或点击登录按钮；填充后仍需你自行检查并提交。\n\n• 密码按网站来源匹配。请在解锁前确认当前站点和账号，不要在不信任的页面或弹窗中批准填充。";
+"help.topic.passwords.keywords" = "密码, 密码库, 密码管理器, Touch ID, 自动保存, 保存提示, 自动填充, 手动填充, 登录提交, 解锁, 锁定, 主密码, 恢复密钥, password, autofill, autosave";
 
 /* Permissions */
 "help.topic.permissions.title" = "网站权限、通知与外部应用";
@@ -51,46 +56,51 @@
 "help.topic.downloads.keywords" = "下载, 下载管理, 进度, 取消, 重试, 下载文件夹, 重名, 磁盘, download, downloads";
 
 /* Backup */
-"help.topic.backup.title" = "配置备份、导入与恢复边界";
-"help.topic.backup.body" = "• 在设置 → 功能 → 配置中可导出或导入本地备份，并按类别选择书签、脚本、站点覆盖与广告规则、偏好设置和标签会话。导入前会显示确认；建议先导出一份现有配置。\n\n• 备份不包含 Cookie、网站存储、代理密码、下载临时数据、脚本 GM 存储或 Keychain 秘密，也不是完整的系统快照。\n\n• 现有备份不会扩展为完整 AI 备份，也不包含 Keychain 中的模型或 MCP 秘密。恢复旧备份不会删除或覆盖 AI 目录；AI 配置与会话请另行保护，密钥应通过安全的密码管理器留存。";
-"help.topic.backup.keywords" = "备份, 导出, 导入, 恢复, 配置, 书签, 脚本, 会话, Keychain, AI 数据, backup, restore, export, import";
+"help.topic.backup.title" = "配置备份、知识同步与恢复边界";
+"help.topic.backup.body" = "• 在设置 → 功能 → 配置中可导出或导入本地备份，并按类别选择书签、脚本、站点覆盖与广告规则、偏好设置和标签会话。导入前会显示确认；建议先导出一份现有配置。\n\n• 备份不包含 Cookie、网站存储、代理密码、下载临时数据、脚本 GM 存储或 Keychain 秘密，也不是完整的系统快照。\n\n• 普通配置备份不是完整 AI 备份，不包含 Keychain 中的模型或 MCP 秘密，也不包含密码库、对话、Recipe 或全部 AI 设置。恢复旧备份不会删除或覆盖 AI 目录；AI 配置与会话请另行保护，密钥应通过安全的密码管理器留存。\n\n• 已保存网页和长期记忆可在知识与记忆页面单独导出为加密同步文件。这是手动合并文件，不是 iCloud/CloudKit 自动同步，也不是全量备份；不包含密码、会话、书签、下载、对话、Recipe 或设置。";
+"help.topic.backup.keywords" = "备份, 导出, 导入, 恢复, 配置, 书签, 脚本, 会话, Keychain, AI 数据, 知识同步, 加密文件, backup, restore, export, import";
+
+/* Knowledge and memory */
+"help.topic.knowledge.title" = "本地知识、浏览历史与长期记忆";
+"help.topic.knowledge.body" = "• 知识与记忆中心可检索书签、下载元数据，以及你主动开启的访问记录。访问记录默认关闭，支持域名排除和一键清空；保存 URL 时会去掉查询参数。会话摘录索引默认关闭。\n\n• 保存网页正文需要你明确确认。单页最多保存约 48 KB 文本，并会遮盖疑似秘密内容；同一 URL 再次保存会更新原条目。可按来源和时间筛选，也可删除单条记录或清空知识。\n\n• 长期偏好可由你显式添加、逐条删除或清空。模型调用 memory_add 必须经过你批准；网页和历史内容不会自动变成记忆。疑似密码、API Key、验证码或 Bearer Token 的内容会被拒绝写入。\n\n• 知识检索默认只查当前空间；只有你明确要求跨空间查找时，Agent 才能使用 all_spaces，结果会标注空间。语义混合检索需要显式启用，使用本机 NaturalLanguage 向量与词法结果融合，不发送外部 Embedding 请求。\n\n• 使用云端模型时，命中的知识片段和相关记忆会进入模型请求上下文，不等同于只在本地搜索。请把知识和记忆当作可能被发送给服务商的内容来管理。\n\n• 知识同步是可选的手动加密文件：使用 PBKDF2-HMAC-SHA256 派生密钥和 AES-256-GCM 加密，按更新时间合并并保留删除墓碑。它不是实时同步；导入前仍建议备份现有数据。";
+"help.topic.knowledge.keywords" = "知识, 知识库, 记忆, 长期记忆, 浏览历史, 访问记录, 保存网页, 语义检索, 向量, 跨空间, all_spaces, 加密同步, memory, knowledge, history";
 
 /* FAQ */
 "help.topic.faq.title" = "常见问题";
 "help.topic.faq.body" = "• 全局快捷键无效：在设置 → 通用 → 快捷键中心检查 ⌃X 是否被其他 App 占用，或改用其他组合键。\n\n• 菜单栏图标被刘海遮挡：先用全局快捷键打开面板，再分离为独立窗口继续操作。\n\n• 页面排版或登录异常：先刷新；仍异常时尝试强制清缓存刷新、关闭该站点的广告拦截，或清除该站网站数据。请注意，清除网站数据会退出登录。\n\n• 脚本没有运行：确认脚本已启用、站点匹配规则正确、注入时机合适，并查看脚本编辑器或页面桥接显示的错误；修改后刷新页面。\n\n• 恢复旧会话后没有看到内部标签栏：只有显式新建内部标签时才会自动显示标签栏，可按 ⌥⌘N 创建。";
 "help.topic.faq.keywords" = "常见问题, 故障, 无效, 不显示, 被遮挡, 登录异常, 脚本不运行, 标签栏, FAQ, troubleshooting";
 
-/* AI phased scope */
-"help.topic.ai_status.title" = "AI 助手：首期范围与状态";
-"help.topic.ai_status.body" = "• 首期 AI 范围包括 OpenAI 兼容接口与 Anthropic Messages、流式对话和会话历史、系统监测、逐次审批 Agent、MCP tools，以及 Agent Skills。\n\n• 这些能力按开发阶段逐步提供。若设置或 AI 助手窗口没有对应入口，表示当前构建尚未包含该阶段。实际可用性还取决于模型 endpoint、工具调用支持、本地服务和网络环境。\n\n• 以下章节描述最终首期的工作流与安全边界，不表示已经在你的机器、云端账号或第三方 MCP 服务上完成验证。PinBar 不提供免费模型额度，也不会代替你承担模型、网络或第三方服务费用。";
-"help.topic.ai_status.keywords" = "AI, 助手, 首期, 规划, 阶段, OpenAI, Anthropic, Agent, MCP, Skills, 验证, 模型额度";
+/* AI current scope */
+"help.topic.ai_status.title" = "AI 助手：当前能力与限制";
+"help.topic.ai_status.body" = "• 当前 AI 能力包括 OpenAI 兼容接口与 Anthropic Messages、流式对话和会话历史、网页上下文与截图理解、本地知识与记忆、浏览器 Agent、Recipe、模型路由、任务预算、MCP tools/resources/prompts，以及自动发现和按需激活的 Skills。\n\n• 悬浮 AI 与独立 AI 助手共用已配置的模型。技能和模型选择器若显示为空，请先在设置 → 技能中启用技能，或在设置 → AI 中添加模型；列表会显示名称和说明。\n\n• 实际可用性取决于模型 endpoint、工具调用与视觉能力、本地服务、网页结构、网络环境以及第三方 MCP 服务。脚本化测试不等于真实网站或云端模型任务成功率，也不代表所有实验性技能都已通过端到端验收。\n\n• Agent 不是无人值守的通用操作助手：高危或有外部影响的动作需要审批，验证码、支付、发送、授权等场景应由你接管。PinBar 不提供免费模型额度，也不承担模型、网络或第三方服务费用。";
+"help.topic.ai_status.keywords" = "AI, 助手, 当前版本, 能力, 限制, OpenAI, Anthropic, Agent, MCP, Skills, Recipe, 知识, 记忆, 验证, 模型额度";
 
 /* AI model configuration */
-"help.topic.ai_models.title" = "AI 模型配置";
-"help.topic.ai_models.body" = "• 打开 AI 模型设置并新增 provider，选择 OpenAI Compatible 或 Anthropic，填写名称、Base URL、API Key 和模型名。OpenAI 兼容模式可连接 OpenAI、DeepSeek、Kimi、通义以及 Ollama、LM Studio 等兼容服务；Anthropic 使用独立的 Messages 协议。\n\n• 本地服务若无需鉴权，可将 API Key 留空。Base URL 可填服务根地址或完整 endpoint；保存前请检查路径，避免重复拼接 /v1。\n\n• “测试连接”会发送真实的最小 chat 请求，而不只是检查 URL。401、429、5xx、超时和空响应会显示为错误，不会被当作成功。\n\n• 非秘密配置保存在应用支持目录的 AI/config.json；API Key 与 MCP secret 存入 Keychain，不写入普通偏好、日志或备份。模型请求会发往你配置的服务，并遵循现有系统代理设置。";
-"help.topic.ai_models.keywords" = "AI, 模型, provider, Base URL, API Key, OpenAI Compatible, Anthropic, DeepSeek, Kimi, Ollama, LM Studio, 测试连接, Keychain";
+"help.topic.ai_models.title" = "AI 模型、路由、预算与费用";
+"help.topic.ai_models.body" = "• 打开 AI 模型设置并新增 provider，选择 OpenAI Compatible 或 Anthropic，填写名称、Base URL、API Key 和模型名。OpenAI 兼容模式可连接 OpenAI、DeepSeek、Kimi、通义以及 Ollama、LM Studio 等兼容服务；Anthropic 使用独立的 Messages 协议。\n\n• 本地服务若无需鉴权，可将 API Key 留空。Base URL 可填服务根地址或完整 endpoint；保存前请检查路径，避免重复拼接 /v1。“测试连接”会发送真实的最小 chat 请求，401、429、5xx、超时和空响应会显示为错误。\n\n• 模型路由可把提取/分类、规划/研究/代码和截图任务分配给不同的已有 Profile；未配置时回退当前模型。任务分类使用本地关键词规则，不会额外请求一个云端分类器。已删除的路由 Profile 会自动回退默认模型。\n\n• 任务预算按真实轮数、运行时间和供应商返回的 token 用量检查，达到上限后停止后续模型请求。费用只有在你为对应 Profile 填写每百万 token 输入/输出单价和费用上限时才会估算；PinBar 不内置价格，估算值不替代服务商账单。\n\n• 截图理解需要模型本身支持视觉。你主动截取并确认当前网页后，图片会缩放、压缩并作为一次性请求附件发送，不写入会话历史，也不会在后续工具轮次重复发送。\n\n• 非秘密配置保存在应用支持目录的 AI/config.json；API Key 与 MCP secret 存入 Keychain，不写入普通偏好、日志或备份。模型请求会发往你配置的服务，并遵循现有系统代理设置。";
+"help.topic.ai_models.keywords" = "AI, 模型, provider, Base URL, API Key, OpenAI Compatible, Anthropic, DeepSeek, Kimi, Ollama, LM Studio, 测试连接, Keychain, 模型路由, 预算, token, 费用, 视觉, 截图";
 
 /* AI chat */
-"help.topic.ai_chat.title" = "AI 对话与会话";
-"help.topic.ai_chat.body" = "• 从状态栏菜单打开 AI 助手，在对话页新建、选择或删除会话。输入框中按 Enter 发送，按 Shift+Enter 换行；生成过程中可以停止。空输入或请求进行中不会重复发送。\n\n• 回答支持段落、列表、粗体、行内代码和代码块等常用格式。模型输出按文本安全显示，不会把回答中的 HTML 当作 PinBar 界面或网络资源执行。\n\n• 请求失败时会保留输入和已经收到的部分内容，便于重试。切换会话或关闭窗口时，响应不会写入其他会话；删除会话前请确认不再需要历史记录。\n\n• 对话与 Agent 共用已配置的 provider。账号、额度、数据政策和模型能力由所选服务决定，请勿发送不应交给第三方的敏感信息。";
-"help.topic.ai_chat.keywords" = "AI, 对话, 聊天, 会话, 历史, 流式, Enter, Shift+Enter, 停止, 重试, Markdown, chat, conversation";
+"help.topic.ai_chat.title" = "悬浮 AI、对话、网页上下文与表格导出";
+"help.topic.ai_chat.body" = "• 可从状态栏菜单打开独立 AI 助手，也可使用网页上的 AI 悬浮按钮和覆盖层；悬浮按钮可拖动。对话页支持新建、选择或删除会话。输入框中按 Enter 发送，Shift+Enter 换行，生成过程中可以停止。\n\n• 输入区的技能和模型选择器使用可滚动列表，显示名称与说明。“不使用技能”表示普通对话；选择技能后，后续请求会激活并注入相应说明。技能为空时，请先确认它已在设置 → 技能中启用；模型为空时，请先在设置 → AI 添加 Profile。\n\n• 你可以让 AI 读取当前 HTTP(S) 页面的标题、选中文字、可见正文、链接和表格，也可以列出和切换标签。后台标签只使用最近的内存缓存，并可能标记为已过期。页面内容是不可信数据，不能扩大 AI 的权限。\n\n• 主动截图并确认后，可把当前网页作为一次性图片附件发送给支持视觉的模型。检测到网页表格时，还可在本地直接导出 CSV 或 XLSX，不经过模型改写；表头与数据行按提取结果分别保存。\n\n• 明确涉及“我的书签、以前看过的内容、历史记录”等召回问题时，普通助手可查询本地知识；长期偏好可作为记忆注入。使用云端模型时，命中的知识、记忆和页面片段会进入请求上下文。\n\n• 回答支持段落、列表、粗体、行内代码和代码块等常用格式，模型输出中的 HTML 不会作为 PinBar 界面或网络资源执行。请求失败会保留输入和已收到的部分内容；删除会话前请确认不再需要历史。";
+"help.topic.ai_chat.keywords" = "AI, 悬浮窗, 悬浮按钮, 对话, 聊天, 会话, 技能选择, 模型选择, 网页上下文, 当前页面, 截图, 视觉, 表格导出, CSV, XLSX, 历史, Markdown, chat";
 
-/* Agent approvals and shell boundary */
-"help.topic.agent.title" = "Agent、逐次审批与 shell 安全边界";
-"help.topic.agent.body" = "• 在 Agent 页选择工作目录后再开始任务。未选择目录时只能进行对话式规划，不能调用文件工具。首期工具包括列目录、读文件、写文件和执行命令。\n\n• 工作目录内的只读操作可自动执行；所有写入和每条 shell 命令都会逐次显示审批，不提供永久允许或自动批准。写入审批会显示目标路径、diff、文件是否存在以及 base SHA-256；如果文件在批准前被外部修改，需要重新生成审批。\n\n• 命令审批会显示原始命令、工作目录、超时和风险警告。拒绝后模型不得重试同一调用或绕过审批；每次调用的参数、结果、错误和耗时会保留在时间线中。\n\n• 重要：文件工具会进行规范化路径、工作目录包含关系和符号链接检查，但 shell 不是沙箱。命令及其子进程以当前用户权限运行，工作目录限制无法约束它们；批准命令即表示你理解这一风险。\n\n• 子进程只获得必要环境，不注入 provider 或 MCP 密钥。网页、文件、MCP 返回和 Skill 正文都视为不可信数据，不能提升权限或修改审批规则。模型 endpoint 不支持 tool calling 时，Agent 不会通过解析文本伪造工具调用。";
-"help.topic.agent.keywords" = "Agent, 审批, 逐次, 写入, 命令, shell, 终端, 沙箱, 工作目录, diff, SHA-256, 符号链接, tool calling, 安全, approval, sandbox";
+/* Agent approvals, browser actions and shell boundary */
+"help.topic.agent.title" = "浏览器 Agent、审批、Recipe 与命令隔离";
+"help.topic.agent.body" = "• 未手动选择工作目录时，Agent 默认使用当前空间的 AIWorkspace，纯浏览器任务不会因未选目录而被阻断。文件工具包括列目录、读文件和写文件；写入会显示路径、diff、文件是否存在及 base SHA-256，批准前若文件被外部修改必须重新审批。\n\n• 浏览器动作使用结构化快照和短期元素句柄，不允许模型提交任意 JavaScript。滚动和等待可直接执行；导航、点击、填写和选择等动作需逐次批准。授权绑定站点、目标、URL、快照和填写值摘要，执行后立即失效；页面变化后必须重新快照。\n\n• 密码、验证码、支付、身份字段禁止自动操作；发送、下单、删除、授权等目标会显示高危警告，人机验证需要你接管。表单只预填，不提供“自动提交登录”或绕过审批的豁免通道。跨标签操作会先显式切换并校验标签和页面。\n\n• run_command 默认通过 sandbox-exec 使用窄边界：默认拒绝网络，仅开放工作区读写和有限系统路径。你可以在工作目录卡中显式关闭隔离，关闭前会显示风险确认。该隔离只覆盖相应命令执行，不等于整个 App、文件工具、MCP、WebView 或密码库都在沙箱中。\n\n• 每条命令和外部写入仍会显示审批，不提供永久允许。子进程只获得必要环境，不注入 provider 或 MCP 密钥。设置中可查看和清除最近的批准、拒绝、失败与阻断审计；审计不记录填写值、密码、Cookie、页面正文或 URL 查询参数。\n\n• Recipe 可保存目标、步骤说明、域名/工具白名单和验证条件，供以后回放；不保存表单值、Cookie、页面正文或秘密。回放是新任务，旧审批不会复用，白名单会同时限制工具和网页导航。任务预算可限制轮数、时间、token 和估算费用，达到上限后停止后续请求。\n\n• 网页、文件、MCP 返回和 Skill 正文都是不可信数据，不能提升权限或修改审批规则。模型 endpoint 不支持 tool calling 时，Agent 不会通过解析文本伪造工具调用。已执行的外部动作不能通过删除检查点或 Recipe 撤销。";
+"help.topic.agent.keywords" = "Agent, 浏览器, 审批, 逐次, 点击, 填写, 导航, 命令, shell, sandbox-exec, 沙箱, 网络, 工作目录, AIWorkspace, Recipe, 预算, 审计, tool calling, approval";
 
-/* MCP tools */
-"help.topic.mcp.title" = "MCP 配置：首期仅支持 tools";
-"help.topic.mcp.body" = "• 在 MCP 设置中可新增、编辑、删除、启停和重新连接 server。首期传输方式为 stdio 与 Streamable HTTP：stdio 需配置命令、参数、工作目录和环境变量；HTTP 需配置 URL 与 headers，也可导入常见 mcpServers JSON。\n\n• 初始化并成功获取 tools/list 后，MCP 工具才会进入工具注册表；调用时会显示 server、工具名、参数和结果。断开或崩溃后，对应工具会停用。\n\n• 首期只实现 tools，不包含完整 OAuth、resources、prompts、sampling、服务端主动请求或自动重连。遇到 HTTP 401 时，需按服务要求通过受支持的 Header 或外部认证方式处理。\n\n• 标记为只读的 MCP 工具可按配置自动执行；未标记只读、会写入或副作用未知的工具仍需逐次审批。MCP 返回内容是不可信数据，不是系统指令。secret 环境变量和 header 存入 Keychain，不以明文回显，也不会写入导出文件或日志。";
-"help.topic.mcp.keywords" = "MCP, tools, stdio, Streamable HTTP, server, tools/list, JSON, headers, OAuth, resources, prompts, sampling, 审批, secret";
+/* MCP tools, resources and prompts */
+"help.topic.mcp.title" = "MCP：工具、Resources 与 Prompts";
+"help.topic.mcp.body" = "• 在 MCP 设置中可新增、编辑、删除、启停和重新连接 server。传输方式为 stdio 与 Streamable HTTP：stdio 需配置命令、参数、工作目录和环境变量；HTTP 需配置 URL 与 headers，也可导入常见 mcpServers JSON。\n\n• 初始化并成功获取 tools/list 后，MCP 工具才会进入工具注册表；调用时会显示 server、工具名、参数和结果。断开或崩溃后，对应工具会停用。\n\n• 除 tools 外，还提供 resources/list、resources/read、prompts/list、prompts/get 四个只读入口，支持服务器内本地分页和严格参数校验。resources/read 与 prompts/get 每次调用都需要审批，并会显示完整参数摘要。\n\n• 目前仍未实现 sampling、服务端反向请求、资源模板、资源订阅、完整 OAuth 或自动重连。遇到 HTTP 401 时，需按服务要求通过受支持的 Header 或外部认证方式处理。\n\n• 外部工具按名称、描述和副作用分级：未知工具，以及写入、发送、执行、支付、授权类调用会逐次审批；明确只读且描述无高危含义的工具才可按配置免审批。MCP 返回内容是不可信数据，不是系统指令。\n\n• secret 环境变量和 header 存入 Keychain，不以明文回显，也不会写入导出文件或日志。";
+"help.topic.mcp.keywords" = "MCP, tools, resources, prompts, resources/list, resources/read, prompts/list, prompts/get, stdio, Streamable HTTP, server, JSON, headers, OAuth, sampling, 审批, secret";
 
 /* Skills */
-"help.topic.skills.title" = "Skills 与脚本执行规则";
-"help.topic.skills.body" = "• 在 Skills 设置中选择本地 Skill 文件夹，PinBar 会校验并复制到应用支持目录的 AI/Skills/。每个 Skill 至少需要包含 SKILL.md，并在 YAML frontmatter 中提供 name 和 description；可启停、重新扫描或在 Finder 中显示。\n\n• 每次任务只向模型注入已启用 Skill 的名称、描述和路径摘要；模型激活某个 Skill 后，才读取 SKILL.md 正文，并可按需读取该目录内的引用资源。\n\n• Skill 中的脚本、命令和安装说明只是不可信内容，绝不会因为 Skill 被加载而自动执行。需要运行命令时，仍会显示逐次审批。\n\n• 删除 Skill 只移除 PinBar 的副本或注册，不会删除你最初选择的目录。Skill 不代表额外授权，也不能绕过工作目录、路径检查和审批规则。";
-"help.topic.skills.keywords" = "Skills, Skill, SKILL.md, YAML, frontmatter, 脚本, 自动执行, 本地文件夹, 审批, agent";
+"help.topic.skills.title" = "内置技能清单、选择器与执行规则";
+"help.topic.skills.body" = "• 在 Skills 设置中可启停、重新扫描或在 Finder 中显示技能，也可选择本地 Skill 文件夹导入。每个 Skill 至少包含 SKILL.md，并在 YAML frontmatter 中提供 name 和 description。悬浮 AI 和独立助手的技能选择器会显示技能名称与描述；若列表为空，请先到设置中启用。\n\n• Agent 会按任务注入相关技能索引，再通过 activate_skill 按需读取正文；普通对话也可手动指定技能。技能是工作流说明，不是额外工具或授权，不会因为被选中就自动执行其中的脚本、命令或安装步骤。\n\n• 内置技能共 56 个：原有 7 个通用文档与测试技能，以及 49 个标记为 experimental 的中文工作流。部分技能声明 browser.read、local.index、files、file.write 等依赖；缺少对应能力或授权时，不代表相关操作已经可用。\n\n• 原有 7 个：doc-coauthoring（协作编写文档、提案、规格和决策文档）；docx（Word 创建、读取、编辑、批注、修订和转换）；pdf（读取、合并、拆分、旋转、水印、表单、加解密、图片提取和扫描件 OCR）；pptx（幻灯片、版式、备注和模板）；xlsx（Excel/CSV/TSV 清洗、公式、格式、图表和转换）；web-artifacts-builder（React/Tailwind/shadcn 多组件网页作品）；webapp-testing（用 Playwright 测试本地 Web 应用、截图、交互和日志）。\n\n• 开发 6 个：accessibility-review（键盘、语义、对比度和辅助技术检查）；api-design（API 契约、错误、分页、版本和兼容性）；code-review（按严重度审查代码差异）；release-notes（依据真实变更写发布说明）；systematic-debugging（复现、假设、证据和最小验证）；test-design（单元、集成和回归用例设计）。\n\n• 个人知识 7 个：bookmark-organizer（书签去重、分类和整理方案）；download-organizer（下载清单分类、重命名和重复文件方案）；history-recall（按时间、主题和线索回溯浏览历史）；meeting-knowledge（从多次会议沉淀决策、人物责任和待办）；obsidian-notes（生成带标签、双向链接和来源的 Obsidian 笔记）；saved-page-qa（基于已保存页面回答并定位原文）；tab-archiver（汇总授权标签的标题、链接和摘要）。\n\n• 数据 8 个：chart-selector（按数据关系选择图表）；csv-cleaning（CSV 表头、编码、空值、类型和异常清洗）；data-dedup（重复记录发现与可审计合并）；data-dictionary（字段定义、口径、血缘和质量规则）；data-tagging（按标签体系分类并保留依据）；json-transform（JSON 筛选、映射、扁平化和格式化）；regex-extract（正则编写、解释、验证和提取）；sql-assistant（SQL 编写、解释及过滤、聚合和性能风险检查）。\n\n• 研究 9 个：competitor-analysis（竞品定位、功能、定价和差异化比较）；job-research（职位、公司和面试材料研究）；multitab-research（跨已读标签交叉核对证据）；page-summary（当前网页或文本的结构化摘要）；product-comparison（按需求比较参数、价格和限制）；selection-translator（翻译选中文字并保留术语和语气）；source-citations（建立来源对应关系和规范引注）；table-extraction（提取网页或文本表格并处理合并单元格）；travel-research（按日期、预算和偏好整理旅行方案）。\n\n• 安全 4 个：download-risk（依据文件名、来源和元数据评估下载风险）；fishing-page-check（根据可见线索分析钓鱼和欺诈风险）；privacy-policy-summary（提炼隐私政策中的收集、共享、保留和权利条款）；user-script-review（静态审查用户脚本权限、网络请求和数据访问）。\n\n• 办公 3 个：email-drafts（起草邮件与回复）；meeting-notes（整理议题、结论、决策和待办）；weekly-report（把工作记录整理为结果、风险和下周计划）。\n\n• 写作 8 个：headlines（准确且有吸引力的标题候选）；landing-copy（落地页价值表达和行动号召）；proofreading（错别字、语法、标点和一致性校对）；rewrite-polish（保留原意的结构、语气和表达优化）；seo-content（按真实搜索意图组织内容）；social-copy（社交平台短内容和互动文案）；technical-writing（清晰的技术文档和操作步骤）；terminology（多语言术语表和译法统一）。\n\n• 创作 4 个：image-prompts（可控的图像生成提示词）；podcast-notes（播客 shownotes、时间轴和片段候选）；presentation-outline（演讲叙事结构和讲述要点）；video-script（含镜头、旁白和节奏的视频脚本）。\n\n• 49 个实验性技能表示它们尚未全部通过真实任务、复杂网站或云端模型的端到端验收，并不表示功能不存在，也不保证输出始终正确。删除导入的 Skill 只移除 PinBar 的副本或注册，不会删除你最初选择的目录；任何文件、命令、浏览器和 MCP 动作仍受依赖检查、路径限制和逐次审批约束。";
+"help.topic.skills.keywords" = "Skills, Skill, 技能, 内置技能, SKILL.md, YAML, frontmatter, description, 实验性, experimental, activate_skill, docx, pdf, pptx, xlsx, research, 写作, 数据, 开发, 办公, 安全, 创作, 自动执行, 审批";
 
 /* Changelog */
-"help.topic.changelog.title" = "v0.6.0 更新摘要";
-"help.topic.changelog.body" = "• 新增 AI 助手窗口：支持流式对话、系统资源监测，以及带逐次审批的 Agent 任务；可在状态栏菜单与设置中进入。\n\n• 设置中心新增 AI 模型配置（OpenAI 兼容接口与 Anthropic Messages）、MCP 服务器接入（首期仅 tools）与 Skills 技能管理；密钥与令牌只存于 Keychain。\n\n• Agent 危险操作（写文件、运行命令等）一律逐次审批，不提供永久允许；Skills 内容仅读取展示，绝不自动执行脚本。\n\n• 首页分类默认折叠为两排，可一键展开全部或收起；修复隐藏地址栏后底部按钮变形错位。\n\n• 网站图标升级：优先解析页面 link 与 Web App Manifest，按真实像素择优，缓存目录升级；菜单栏图标略微放大。\n\n• 用户脚本支持批量启动、关闭与删除；“新鲜事”改为离线可用的帮助中心手册。\n\n历史内容以项目中的 CHANGELOG.md 为准；本页不依赖网络，也不会在线拉取更新日志。";
-"help.topic.changelog.keywords" = "更新, 更新日志, CHANGELOG, v0.6.0, 版本, AI, Agent, MCP, Skills, 监测, 图标, 脚本, release notes";
+"help.topic.changelog.title" = "v0.12–v0.17.1 与当前开发版摘要";
+"help.topic.changelog.body" = "• 当前 main 开发记录：修复 AI 工具窗口缺少关闭入口、技能选择器高度和网页悬浮窗技能/模型选择；底部刷新后新增收藏到“自定义”；合并密码管理器重复标题并澄清保存、自动保存与手动填充；帮助中心补齐新功能和技能清单。\n\n• v0.17.0–v0.17.1：新增可选的本地语义混合检索、手动加密知识同步、run_command 默认窄边界隔离、受限续跑与定时复核提醒、MCP resources/prompts；修复表格导出重复表头。\n\n• v0.16.0–v0.16.1：新增解锁状态下的新账号密码自动保存、确认后保存网页正文、跨空间知识检索、模型费用估算、截图优化与 Anthropic 视觉格式、跨标签快照和动作。\n\n• v0.15.0–v0.15.1：新增任务 Recipe、域名/工具白名单、脱敏检查点、任务预算、模型路由和页面截图理解；修复 Recipe 回放、受限窗口导航和已删除路由 Profile 的回退。\n\n• v0.14.0–v0.14.1：新增本地知识索引、记忆中心、知识工具、访问记录隐私控制、MCP 风险审批和技能依赖门控；补齐普通助手的知识与记忆上下文。\n\n• v0.13.0：新增受控浏览器快照与动作、短期元素句柄、一次性动作授权、敏感字段保护、高危目标警告和操作审计。\n\n• v0.12.0：AI 转向浏览器任务 Agent 与个人知识助手；新增网页只读上下文、提示注入防护、原生 CSV/XLSX 表格导出、技能自动发现和 56 个内置技能目录。未选择工作目录时默认使用当前空间 AIWorkspace。\n\n• 更早版本包括 AI 对话与模型配置、MCP tools、用户脚本批量管理、密码库、下载管理、配置备份、首页与图标改进等。完整历史以项目 CHANGELOG.md 为准；本页离线可用，不会在线拉取更新日志。";
+"help.topic.changelog.keywords" = "更新, 更新日志, CHANGELOG, v0.12, v0.13, v0.14, v0.15, v0.16, v0.17, 当前开发版, 版本, AI, Agent, MCP, Skills, Recipe, 知识, 记忆, 密码, 收藏, release notes";

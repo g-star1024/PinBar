@@ -1215,6 +1215,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         case .back: webView.goBack()
         case .forward: webView.goForward()
         case .reload: reloadCurrentPage()
+        case .addToCustom: menuAddCurrentToHome()
         case .home: menuHome()
         case .pinToggle:
             togglePinned()
@@ -2539,6 +2540,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func updateToolbarState() {
+        toolbar.addToCustomButton.isEnabled = effectiveCurrentURL != nil
         updateDeviceIndicator(forHost: currentSiteHost)
         if homeGridVisible {
             toolbar.syncURL("")

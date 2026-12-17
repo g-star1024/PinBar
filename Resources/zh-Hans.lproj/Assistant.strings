@@ -44,10 +44,13 @@
 "assistant.chat.new_conversation" = "新开对话";
 "assistant.chat.skill.none" = "技能";
 "assistant.chat.skill.clear" = "不使用技能";
+"assistant.chat.skill.clear.detail" = "普通对话，不加载技能说明";
 "assistant.chat.skill.empty" = "暂无已启用技能";
+"assistant.chat.skill.empty.detail" = "请先在“设置 → 技能”中启用技能";
 "assistant.chat.skill_prompt_format" = "你正在执行技能「%@」。请严格按以下技能说明完成用户的请求：";
 "assistant.chat.model.none" = "模型";
 "assistant.chat.model.empty" = "暂无已配置模型";
+"assistant.chat.model.empty.detail" = "请先在“设置 → AI”中添加模型";
 "assistant.chat.suggest.1" = "帮我总结这个网页的内容";
 "assistant.chat.suggest.2" = "写一个网页增强用户脚本";
 "assistant.chat.suggest.3" = "推荐几个学习编程的网站";

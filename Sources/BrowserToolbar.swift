@@ -1,7 +1,7 @@
 import Cocoa
 
 enum ToolbarAction {
-    case back, forward, reload, home, pinToggle, close, detach, device, menu, script
+    case back, forward, reload, addToCustom, home, pinToggle, close, detach, device, menu, script
 }
 
 /// 统一的几何线性图标：24×24 原始网格、1.5 描边、方形端点与斜接转角。
@@ -9,7 +9,7 @@ enum ToolbarAction {
 enum PinBarIcon: Equatable {
     case home, back, forward, reload, detach, reattach
     case desktop, mobile, tablet, kindle
-    case pin, pinFilled, more, script
+    case pin, pinFilled, more, script, favorite
 
     static func image(_ icon: PinBarIcon, size: CGFloat = 18) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
@@ -50,6 +50,19 @@ enum PinBarIcon: Equatable {
                 stroke.move(to: NSPoint(x: 20, y: 4))
                 stroke.line(to: NSPoint(x: 20, y: 11))
                 stroke.line(to: NSPoint(x: 13, y: 11))
+
+            case .favorite:
+                stroke.move(to: NSPoint(x: 12, y: 3.5))
+                stroke.line(to: NSPoint(x: 14.7, y: 9))
+                stroke.line(to: NSPoint(x: 20.7, y: 9.8))
+                stroke.line(to: NSPoint(x: 16.3, y: 14))
+                stroke.line(to: NSPoint(x: 17.4, y: 20))
+                stroke.line(to: NSPoint(x: 12, y: 17.1))
+                stroke.line(to: NSPoint(x: 6.6, y: 20))
+                stroke.line(to: NSPoint(x: 7.7, y: 14))
+                stroke.line(to: NSPoint(x: 3.3, y: 9.8))
+                stroke.line(to: NSPoint(x: 9.3, y: 9))
+                stroke.close()
 
             case .detach:
                 stroke.move(to: NSPoint(x: 9, y: 8))
@@ -174,6 +187,7 @@ final class BottomToolbar: NSVisualEffectView {
     private let backButton = IconButton(icon: .back, tip: "toolbar.back")
     private let forwardButton = IconButton(icon: .forward, tip: "toolbar.forward")
     private let reloadButton = IconButton(icon: .reload, tip: "toolbar.reload")
+    let addToCustomButton = IconButton(icon: .favorite, tip: "nav.add_to_custom")
     private let detachButton = IconButton(icon: .detach, tip: "toolbar.detach.tip")
     let scriptButton = IconButton(icon: .script, tip: "toolbar.script.tip")
     private let deviceButton = IconButton(icon: .desktop, tip: "toolbar.device")
@@ -269,6 +283,7 @@ final class BottomToolbar: NSVisualEffectView {
         wire(backButton) { [weak self] in self?.emit(.back) }
         wire(forwardButton) { [weak self] in self?.emit(.forward) }
         wire(reloadButton) { [weak self] in self?.emit(.reload) }
+        wire(addToCustomButton) { [weak self] in self?.emit(.addToCustom) }
         wire(deviceButton) { [weak self] in self?.emit(.device) }
         wire(pinButton) { [weak self] in self?.emit(.pinToggle) }
         wire(menuButton) { [weak self] in self?.emit(.menu) }
@@ -305,7 +320,7 @@ final class BottomToolbar: NSVisualEffectView {
         spacerVisibleWidthConstraint = flexibleSpacer.widthAnchor.constraint(equalToConstant: 0)
 
         let stack = NSStackView(views: [homeButton, urlContainer, backButton, forwardButton,
-                                        reloadButton, separatorView, flexibleSpacer,
+                                        reloadButton, addToCustomButton, separatorView, flexibleSpacer,
                                         scriptButton, detachButton, deviceButton, pinButton, menuButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -313,7 +328,7 @@ final class BottomToolbar: NSVisualEffectView {
         stack.spacing = 5
         stack.setCustomSpacing(3, after: homeButton)
         stack.setCustomSpacing(3, after: urlContainer)
-        [homeButton, backButton, forwardButton, reloadButton, scriptButton, detachButton,
+        [homeButton, backButton, forwardButton, reloadButton, addToCustomButton, scriptButton, detachButton,
          deviceButton, pinButton, menuButton].forEach {
             $0.setContentCompressionResistancePriority(.required, for: .horizontal)
             $0.setContentHuggingPriority(.required, for: .horizontal)
@@ -456,7 +471,7 @@ final class BottomToolbar: NSVisualEffectView {
         separatorView.layer?.backgroundColor = palette.separator.resolvedCGColor(
             for: separatorView.effectiveAppearance
         )
-        [homeButton, backButton, forwardButton, reloadButton, scriptButton, detachButton,
+        [homeButton, backButton, forwardButton, reloadButton, addToCustomButton, scriptButton, detachButton,
          deviceButton, pinButton, menuButton].forEach { $0.setPalette(palette) }
     }
 }

@@ -128,6 +128,30 @@ final class UISnapshotTests: XCTestCase {
         teardown(toolbar)
     }
 
+    func testFavoriteButtonIsAfterReloadAndEmitsAddToCustom() throws {
+        let toolbar = BottomToolbar(frame: container.bounds)
+        var receivedAction: ToolbarAction?
+        toolbar.onAction = { receivedAction = $0 }
+        layoutAndSnapshot(toolbar, name: "toolbar-favorite-after-reload")
+
+        let reload = try XCTUnwrap(toolbar.descendants().first {
+            $0.accessibilityIdentifier() == "pinbar.toolbar.toolbar.reload"
+        })
+        let favorite = try XCTUnwrap(toolbar.descendants().first {
+            $0.accessibilityIdentifier() == "pinbar.toolbar.nav.add_to_custom"
+        })
+        let stack = try XCTUnwrap(favorite.superview as? NSStackView)
+        let reloadIndex = try XCTUnwrap(stack.arrangedSubviews.firstIndex(of: reload))
+        let favoriteIndex = try XCTUnwrap(stack.arrangedSubviews.firstIndex(of: favorite))
+        XCTAssertEqual(favoriteIndex, reloadIndex + 1, "收藏按钮必须紧跟刷新按钮")
+
+        (favorite as? IconButton)?.onTap?()
+        guard let received = receivedAction, case .addToCustom = received else {
+            return XCTFail("收藏按钮应发送 .addToCustom，实际为 \(String(describing: receivedAction))")
+        }
+        teardown(toolbar)
+    }
+
     func testToolbarButtonsIntactWhenURLVisibleAtMinWidth() {
         window.setContentSize(NSSize(width: 320, height: 44))
         let toolbar = BottomToolbar(frame: container.bounds)
@@ -896,6 +920,9 @@ final class UISnapshotTests: XCTestCase {
         view.layoutSubtreeIfNeeded()
 
         let fields = view.descendants().compactMap { $0 as? NSTextField }
+        XCTAssertFalse(fields.contains {
+            $0.stringValue == LT("Passwords", "settings.title")
+        }, "密码设置页只保留设置窗口的统一页头，不应再创建内部大标题")
         let master = try XCTUnwrap(fields.first {
             $0.accessibilityIdentifier() == "pinbar.passwords.master"
         })
@@ -1944,10 +1971,13 @@ final class UISnapshotTests: XCTestCase {
     }
 
     func testAIInputPickerHeightIsBounded() {
-        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 2, availableScreenHeight: 900), 60)
-        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 10, availableScreenHeight: 900), 300)
-        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 900), 340)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 0, availableScreenHeight: 900), 48)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 1, availableScreenHeight: 900), 48)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 2, availableScreenHeight: 900), 96)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 10, availableScreenHeight: 900), 380)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 900), 380)
         XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 200), 120)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 1, availableScreenHeight: 100), 48)
     }
 
     func testBrowserChatPickerButtonsFitNarrowCard() {
