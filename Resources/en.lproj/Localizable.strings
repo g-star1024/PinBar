@@ -13,6 +13,8 @@
 "toolbar.back" = "Back";
 "toolbar.forward" = "Forward";
 "toolbar.reload" = "Reload";
+"menu.reload_global" = "Reload Globally";
+"nav.favorite.saved" = "Already Saved to Home";
 "toolbar.home" = "Home";
 "toolbar.pin" = "Pin Window";
 "toolbar.close" = "Close";

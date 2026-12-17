@@ -9,7 +9,7 @@ enum ToolbarAction {
 enum PinBarIcon: Equatable {
     case home, back, forward, reload, detach, reattach
     case desktop, mobile, tablet, kindle
-    case pin, pinFilled, more, script, favorite
+    case pin, pinFilled, more, script, favorite, favoriteFilled
 
     static func image(_ icon: PinBarIcon, size: CGFloat = 18) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
@@ -51,18 +51,24 @@ enum PinBarIcon: Equatable {
                 stroke.line(to: NSPoint(x: 20, y: 11))
                 stroke.line(to: NSPoint(x: 13, y: 11))
 
-            case .favorite:
-                stroke.move(to: NSPoint(x: 12, y: 3.5))
-                stroke.line(to: NSPoint(x: 14.7, y: 9))
-                stroke.line(to: NSPoint(x: 20.7, y: 9.8))
-                stroke.line(to: NSPoint(x: 16.3, y: 14))
-                stroke.line(to: NSPoint(x: 17.4, y: 20))
-                stroke.line(to: NSPoint(x: 12, y: 17.1))
-                stroke.line(to: NSPoint(x: 6.6, y: 20))
-                stroke.line(to: NSPoint(x: 7.7, y: 14))
-                stroke.line(to: NSPoint(x: 3.3, y: 9.8))
-                stroke.line(to: NSPoint(x: 9.3, y: 9))
-                stroke.close()
+            case .favorite, .favoriteFilled:
+                let star = NSBezierPath()
+                star.move(to: NSPoint(x: 12, y: 3.5))
+                star.line(to: NSPoint(x: 14.7, y: 9))
+                star.line(to: NSPoint(x: 20.7, y: 9.8))
+                star.line(to: NSPoint(x: 16.3, y: 14))
+                star.line(to: NSPoint(x: 17.4, y: 20))
+                star.line(to: NSPoint(x: 12, y: 17.1))
+                star.line(to: NSPoint(x: 6.6, y: 20))
+                star.line(to: NSPoint(x: 7.7, y: 14))
+                star.line(to: NSPoint(x: 3.3, y: 9.8))
+                star.line(to: NSPoint(x: 9.3, y: 9))
+                star.close()
+                if icon == .favoriteFilled {
+                    fill.append(star)
+                } else {
+                    stroke.append(star)
+                }
 
             case .detach:
                 stroke.move(to: NSPoint(x: 9, y: 8))
@@ -320,8 +326,9 @@ final class BottomToolbar: NSVisualEffectView {
         spacerVisibleWidthConstraint = flexibleSpacer.widthAnchor.constraint(equalToConstant: 0)
 
         let stack = NSStackView(views: [homeButton, urlContainer, backButton, forwardButton,
-                                        reloadButton, addToCustomButton, separatorView, flexibleSpacer,
-                                        scriptButton, detachButton, deviceButton, pinButton, menuButton])
+                                        reloadButton, separatorView, flexibleSpacer,
+                                        addToCustomButton, scriptButton, detachButton,
+                                        deviceButton, pinButton, menuButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.distribution = .fill
@@ -378,6 +385,18 @@ final class BottomToolbar: NSVisualEffectView {
         isPinned = pinned
         pinButton.setIcon(pinned ? .pinFilled : .pin)
         pinButton.setAccent(pinned)
+    }
+
+    private(set) var isFavoriteSaved = false
+
+    func setFavoriteSaved(_ saved: Bool) {
+        guard saved != isFavoriteSaved else { return }
+        isFavoriteSaved = saved
+        addToCustomButton.setIcon(saved ? .favoriteFilled : .favorite)
+        addToCustomButton.setAccent(saved)
+        let tip = L(saved ? "nav.favorite.saved" : "nav.add_to_custom")
+        addToCustomButton.toolTip = tip
+        addToCustomButton.setAccessibilityLabel(tip)
     }
 
     func setNavigation(backEnabled: Bool, forwardEnabled: Bool) {
@@ -625,19 +644,7 @@ final class IconButton: NSControl {
     }
 
     private func performPressFeedback() {
-        guard !Motion.reduceMotion else {
-            layer?.setAffineTransform(.identity)
-            return
-        }
-        // press 反馈：0.92 缩放回弹（Motion.fast）
-        animateLayer(duration: Motion.fast) { [weak self] in
-            self?.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.92, y: 0.92))
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fast) { [weak self] in
-            self?.animateLayer(duration: Motion.fast) {
-                self?.layer?.setAffineTransform(.identity)
-            }
-        }
+        performPressScaleFeedback()
     }
 
     private func animateLayer(duration: TimeInterval, _ change: @escaping () -> Void) {

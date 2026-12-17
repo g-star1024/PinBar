@@ -28,6 +28,12 @@ struct PasswordEntry: Codable, Identifiable, Equatable {
     }
 }
 
+struct BrowserPasswordImportSummary: Equatable {
+    var added = 0
+    var duplicates = 0
+    var invalid = 0
+}
+
 enum PasswordVaultError: Error, Equatable, LocalizedError {
     case notSetup
     case locked
@@ -488,6 +494,54 @@ final class PasswordVaultStore {
             restoreSnapshot(snapshot)
             throw error
         }
+    }
+
+    /// 批量导入只新增，不更新同站同账号的已有密码；CSV 内重复也只保留首条。
+    func importBrowserPasswords(_ file: BrowserPasswordCSVFile) throws -> BrowserPasswordImportSummary {
+        guard state == .unlocked else { throw PasswordVaultError.locked }
+        var identities = Set(entries.compactMap(Self.importIdentity))
+        var pending: [PasswordEntry] = []
+        var summary = BrowserPasswordImportSummary(invalid: file.invalidRows)
+
+        for imported in file.entries {
+            guard let identity = Self.importIdentity(for: imported) else {
+                summary.invalid += 1
+                continue
+            }
+            guard !identities.contains(identity) else {
+                summary.duplicates += 1
+                continue
+            }
+            identities.insert(identity)
+            pending.append(imported)
+        }
+
+        let now = Date()
+        for index in pending.indices {
+            pending[index].id = UUID()
+            pending[index].createdAt = now
+            pending[index].updatedAt = now
+        }
+        summary.added = pending.count
+        guard !pending.isEmpty else { return summary }
+
+        let snapshot = (entries, vaultFile)
+        entries.append(contentsOf: pending)
+        do {
+            try persistEntries()
+        } catch {
+            restoreSnapshot(snapshot)
+            throw error
+        }
+        return summary
+    }
+
+    private static func importIdentity(for entry: PasswordEntry) -> String? {
+        guard let url = normalizeWebsite(entry.website),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased() else { return nil }
+        let port = url.port ?? (scheme == "https" ? 443 : 80)
+        return [scheme, host, String(port), entry.username].joined(separator: "\u{1f}")
     }
 
     func update(_ entry: PasswordEntry) throws {

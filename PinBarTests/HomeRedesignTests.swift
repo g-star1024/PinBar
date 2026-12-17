@@ -149,4 +149,22 @@ final class HomeRedesignTests: XCTestCase {
         let second = HomeWallpaper.aurora.render(size: size)
         XCTAssertTrue(first === second, "壁纸渲染应走 NSCache 复用")
     }
+
+    func testHomeSiteCatalogMarksSameWebsiteFromBookmarks() throws {
+        let current = try XCTUnwrap(URL(string: "https://www.favorite-test.invalid/some/article?q=1#fragment"))
+        let bookmark = Bookmark(title: "Test", url: "https://favorite-test.invalid/")
+        XCTAssertTrue(HomeSiteCatalog.contains(current, bookmarks: [bookmark]))
+        XCTAssertFalse(HomeSiteCatalog.contains(current, bookmarks: []))
+
+        let other = try XCTUnwrap(URL(string: "https://other.invalid/"))
+        XCTAssertFalse(HomeSiteCatalog.contains(other, bookmarks: [bookmark]))
+    }
+
+    func testHomeSiteCatalogMarksDeepPagesFromBuiltinCategories() throws {
+        let site = try XCTUnwrap(SiteNav.categories.first?.sites.first)
+        let siteURL = try XCTUnwrap(URL(string: site.url))
+        let components = try XCTUnwrap(URLComponents(url: siteURL, resolvingAgainstBaseURL: false))
+        let deepURL = try XCTUnwrap(components.url?.appendingPathComponent("nested/page"))
+        XCTAssertTrue(HomeSiteCatalog.contains(deepURL, bookmarks: []))
+    }
 }

@@ -128,8 +128,14 @@ final class DraggableAIFloatingButton: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func mouseDown(with event: NSEvent) {
+        performPressScaleFeedback(scale: 0.97)
+        super.mouseDown(with: event)
+    }
+
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 49 || event.keyCode == 36 {
+            performPressScaleFeedback(scale: 0.97)
             onOpen?()
         } else {
             super.keyDown(with: event)

@@ -17,6 +17,25 @@ struct NavCategory {
     let sites: [NavSite]
 }
 
+enum HomeSiteCatalog {
+    /// 首页站点按“同一网站”显示收藏态：忽略 http/https、路径、query、fragment 和 www。
+    /// 仅用于状态展示，不改变书签按具体 URL 去重和打开的行为。
+    static func contains(_ url: URL, bookmarks: [Bookmark]) -> Bool {
+        guard let host = normalizedHost(url) else { return false }
+        if bookmarks.contains(where: { normalizedHost(URL(string: $0.url)) == host }) {
+            return true
+        }
+        return SiteNav.categories.contains { category in
+            category.sites.contains { normalizedHost(URL(string: $0.url)) == host }
+        }
+    }
+
+    private static func normalizedHost(_ url: URL?) -> String? {
+        guard let host = url?.host?.lowercased(), !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+}
+
 enum SiteNav {
 
     static let categories: [NavCategory] = [

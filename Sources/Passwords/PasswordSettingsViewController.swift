@@ -21,6 +21,7 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
     private let lockButton = NSButton()
     private let exportButton = NSButton()
     private let importButton = NSButton()
+    private let browserImportButton = NSButton()
     private let recoveryRow = NSStackView()
     private let confirmRow = NSStackView()
     private let preferencesStack = NSStackView()
@@ -136,7 +137,11 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         importButton.title = LT("Passwords", "action.import")
         importButton.target = self
         importButton.action = #selector(importEncryptedBackup)
-        [addButton, lockButton, exportButton, importButton].forEach {
+        browserImportButton.title = LT("Passwords", "action.import_browser")
+        browserImportButton.target = self
+        browserImportButton.action = #selector(importBrowserPasswords)
+        browserImportButton.setAccessibilityIdentifier("pinbar.passwords.import_browser")
+        [addButton, lockButton, exportButton, importButton, browserImportButton].forEach {
             $0.bezelStyle = .rounded
             $0.translatesAutoresizingMaskIntoConstraints = false
         }
@@ -187,7 +192,7 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         autoSaveLabel.font = .systemFont(ofSize: 11)
         view.addSubview(preferencesStack)
 
-        let actionStack = NSStackView(views: [addButton, lockButton, exportButton, importButton])
+        let actionStack = NSStackView(views: [addButton, browserImportButton, lockButton, exportButton, importButton])
         actionStack.orientation = .horizontal
         actionStack.spacing = 8
         actionStack.translatesAutoresizingMaskIntoConstraints = false
@@ -277,6 +282,7 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
         addButton.isEnabled = state == .unlocked
         exportButton.isEnabled = state == .unlocked
         importButton.isEnabled = state == .unlocked
+        browserImportButton.isEnabled = state == .unlocked
         lockButton.isEnabled = state == .unlocked
         touchIDSwitch.isEnabled = state == .unlocked && PasswordVaultKeychain.biometricsAvailable
         touchIDSwitch.state = vault.hasBiometricUnlock() ? .on : .off
@@ -548,6 +554,31 @@ final class PasswordSettingsViewController: NSViewController, NSTableViewDataSou
             try vault.restoreEncryptedBackup(data, password: password)
             refresh()
         } catch { showError(error) }
+    }
+
+    @objc private func importBrowserPasswords() {
+        let panel = NSOpenPanel()
+        panel.allowedFileTypes = ["csv"]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = LT("Passwords", "import_browser.panel_message")
+        panel.prompt = LT("Passwords", "import_browser.choose")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let file = try BrowserPasswordCSVImporter.parse(Data(contentsOf: url))
+            let result = try vault.importBrowserPasswords(file)
+            refresh()
+
+            let alert = NSAlert()
+            alert.messageText = LT("Passwords", "import_browser.result_title")
+            alert.informativeText = LT("Passwords", "import_browser.result_message",
+                                       result.added, result.duplicates, result.invalid)
+            alert.alertStyle = result.added == 0 && result.invalid > 0 ? .warning : .informational
+            alert.addButton(withTitle: LT("Passwords", "action.continue"))
+            alert.runModal()
+        } catch {
+            showError(error)
+        }
     }
 
     private func askBackupPassword(export: Bool) -> String? {

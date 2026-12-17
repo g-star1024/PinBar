@@ -13,6 +13,8 @@
 "toolbar.back" = "后退";
 "toolbar.forward" = "前进";
 "toolbar.reload" = "刷新";
+"menu.reload_global" = "刷新全局";
+"nav.favorite.saved" = "已在首页收藏";
 "toolbar.home" = "首页站点";
 "toolbar.pin" = "钉住窗口";
 "toolbar.close" = "关闭";

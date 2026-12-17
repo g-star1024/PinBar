@@ -402,6 +402,62 @@ final class PasswordVaultTests: XCTestCase {
         XCTAssertEqual(store.state, .unlocked)
     }
 
+    func testBrowserImportDeduplicatesByOriginAndUsernameWithoutOverwriting() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let existing = PasswordEntry(title: "Existing", username: "alice",
+                                     password: "original-secret", website: "https://example.com/path")
+        try store.add(existing)
+        func candidate(username: String, password: String, website: String) -> PasswordEntry {
+            PasswordEntry(title: "Imported", username: username, password: password, website: website)
+        }
+        let file = BrowserPasswordCSVFile(entries: [
+            candidate(username: "alice", password: "replacement-secret",
+                      website: "https://example.com/login"),
+            candidate(username: "bob", password: "bob-secret", website: "https://example.com"),
+            candidate(username: "bob", password: "second-bob-secret", website: "https://EXAMPLE.com/other"),
+            candidate(username: "alice", password: "http-secret", website: "http://example.com")
+        ], invalidRows: 2)
+
+        let result = try store.importBrowserPasswords(file)
+
+        XCTAssertEqual(result.added, 2)
+        XCTAssertEqual(result.duplicates, 2)
+        XCTAssertEqual(result.invalid, 2)
+        XCTAssertEqual(store.entries.count, 3)
+        XCTAssertEqual(store.entries.first(where: { $0.username == "alice" && $0.website.hasPrefix("https") })?.password,
+                       "original-secret")
+        XCTAssertEqual(store.entries.first(where: { $0.username == "bob" })?.password, "bob-secret")
+
+        let reloaded = makeStore()
+        try reloaded.unlock(masterPassword: "master password")
+        XCTAssertEqual(reloaded.entries.count, 3)
+    }
+
+    func testFailedBrowserImportRestoresPreviousEntries() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let original = PasswordEntry(title: "Original", username: "alice",
+                                     password: "original-secret", website: "https://original.test")
+        try store.add(original)
+        let file = BrowserPasswordCSVFile(entries: [
+            PasswordEntry(title: "New", username: "bob", password: "new-secret",
+                          website: "https://new.test")
+        ], invalidRows: 0)
+
+        #if DEBUG
+        store.testWriteFailureCount = 1
+        XCTAssertThrowsError(try store.importBrowserPasswords(file))
+        XCTAssertEqual(store.entries.map(\.id), [original.id])
+
+        let retry = try store.importBrowserPasswords(file)
+        XCTAssertEqual(retry.added, 1)
+        XCTAssertEqual(store.entries.count, 2)
+        #else
+        throw XCTSkip("写盘故障注入仅用于 Debug 测试")
+        #endif
+    }
+
     func testIdleLockAndGlobalDirectorySurviveSpaceDeletion() throws {
         let store = makeStore()
         _ = try store.setup(masterPassword: "master password")

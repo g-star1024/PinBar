@@ -194,6 +194,24 @@ enum AIInputPickerMetrics {
         let screenCap = max(rowHeight, availableScreenHeight - 80)
         return min(contentHeight, min(maxHeight, screenCap))
     }
+
+    /// NSPopover 的 preferredEdge 使用定位视图自身坐标系。
+    /// 普通 NSButton 是 flipped，视觉上方对应 .minY；非 flipped 视图对应 .maxY。
+    static func upwardEdge(for anchor: NSView) -> NSRectEdge {
+        anchor.isFlipped ? .minY : .maxY
+    }
+
+    static func height(itemCount: Int, above anchor: NSView, fallbackScreenHeight: CGFloat) -> CGFloat {
+        let screenHeight = anchor.window?.screen?.visibleFrame.height ?? fallbackScreenHeight
+        let baseHeight = height(itemCount: itemCount, availableScreenHeight: screenHeight)
+        guard let window = anchor.window else { return baseHeight }
+        let anchorRect = anchor.convert(anchor.bounds, to: nil)
+        let anchorScreenRect = window.convertToScreen(anchorRect)
+        let visibleTop = (window.screen ?? NSScreen.main)?.visibleFrame.maxY
+            ?? anchorScreenRect.maxY + screenHeight
+        let above = max(rowHeight, visibleTop - anchorScreenRect.maxY - 12)
+        return min(baseHeight, above)
+    }
 }
 
 /// 限高、可滚动的技能/模型选择器。复用同一个 popover，避免旧菜单超出屏幕。
@@ -220,7 +238,8 @@ final class AIInputPickerPresenter: NSObject, NSPopoverDelegate, NSTableViewData
             ?? NSScreen.main?.visibleFrame.height
             ?? 900
         let height = AIInputPickerMetrics.height(itemCount: items.count,
-                                                  availableScreenHeight: screenHeight)
+                                                  above: anchor,
+                                                  fallbackScreenHeight: screenHeight)
         let contentSize = NSSize(width: AIInputPickerMetrics.width, height: height)
         let contentView = NSView(frame: NSRect(origin: .zero, size: contentSize))
 
@@ -264,7 +283,8 @@ final class AIInputPickerPresenter: NSObject, NSPopoverDelegate, NSTableViewData
         if let selectedRow = items.firstIndex(where: { $0.identifier == selectedIdentifier }) {
             tableView.selectRowIndexes(IndexSet(integer: selectedRow), byExtendingSelection: false)
         }
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        popover.show(relativeTo: anchor.bounds, of: anchor,
+                     preferredEdge: AIInputPickerMetrics.upwardEdge(for: anchor))
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {

@@ -350,6 +350,16 @@
 - 已从该 DMG 全新替换 `/Applications/PinBar.app` 并启动，进程路径确认来自 `/Applications`；安装后签名和 56 个技能资源再次校验通过。旧版备份于 `/tmp/PinBar-old-pre-v0.17.2-20261217-224850.app`，未删除任何用户数据目录。
 - 本条及顶部版本板的发布后更新作为独立文档提交推送到 `main`，不移动 v0.17.2 tag；发布 tag 仍指向上述 release commit。
 
+### v0.17.3 发布候选：收藏状态、弹层反馈与浏览器 CSV 密码导入（2026-12-18）
+
+- 版本更新为 `0.17.3 (48)`；本次提交范围仅包含五项界面修正、浏览器 CSV 导入、测试、中英文资源、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- 收藏按钮位于 JS 脚本按钮前；已保存状态使用实心星形和强调色，并在 URL 变化、标签切换、书签变更及工具栏刷新时更新。`HomeSiteCatalog` 合并现有书签与首页内置站点，只按 host 匹配展示状态，忽略协议、路径、query、fragment 和 `www.`，不改变实际书签数据。
+- AI 悬浮按钮增加与工具栏一致的按压缩放反馈；技能和模型 popover 按锚点视图坐标系选择向上的边，并按上方可用屏幕空间限高。密码填充菜单改用 Passwords strings table，指定刷新项改为“刷新全局”。
+- 密码设置新增“从浏览器导入…”，仅在密码库解锁时启用，通过 `NSOpenPanel` 选择用户主动提供的 CSV。解析器支持 UTF-8 BOM、CR/LF/CRLF、引号内逗号、转义双引号和字段内换行，映射 Chrome、Edge、Firefox 常见 URL、username、password、title 和 notes 表头。
+- 导入仅接受有效 HTTP(S) origin 和非空密码；以 scheme、host、显式端口和 username 作为身份，CSV 内及密码库已有重复项均跳过，不覆盖现有密码。新条目统一分配 UUID 和当前时间；无新增时不写盘，持久化失败时恢复导入前快照。
+- 最终候选源码全量 **415 项 XCTest、0 failures，TEST SUCCEEDED**；`plutil -lint`、`git diff --check` 通过，工具栏按钮顺序/状态与密码设置快照已检查。测试只使用合成 CSV 和临时密码库。
+- **尚未完成真实外部验收**：未使用真实 Chrome、Edge、Firefox 导出文件，未操作真实密码库或人工 `NSOpenPanel` 完成导入；未读取浏览器 Profile、浏览器数据库、Keychain 或真实密码。弹出方向、悬浮按钮手感和收藏高亮仍可在安装版进行人工 UI 复核；真实云端模型、真实网站及此前未闭环项目不因此次发布自动通过。
+
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
 - 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。

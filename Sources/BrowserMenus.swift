@@ -223,8 +223,9 @@ extension BrowserViewController: NSMenuDelegate {
 
         func item(_ titleKey: String, _ action: Selector?, key: String = "",
                   mask: NSEvent.ModifierFlags = [], symbol: String? = nil,
-                  destructive: Bool = false) -> NSMenuItem {
-            let it = NSMenuItem(title: L(titleKey), action: action, keyEquivalent: key)
+                  destructive: Bool = false, table: String? = nil) -> NSMenuItem {
+            let title = table.map { LT($0, titleKey) } ?? L(titleKey)
+            let it = NSMenuItem(title: title, action: action, keyEquivalent: key)
             it.target = action == nil ? nil : self
             it.keyEquivalentModifierMask = mask
             it.isEnabled = action != nil
@@ -448,7 +449,7 @@ extension BrowserViewController: NSMenuDelegate {
 
         // ⑬ 密码、下载与用户脚本
         menu.addItem(item("action.fill", #selector(showPasswordFillCandidates),
-                          key: "P", mask: [.command, .shift], symbol: "key"))
+                          key: "P", mask: [.command, .shift], symbol: "key", table: "Passwords"))
         menu.addItem(item("pane.passwords", #selector(menuOpenPasswordSettings)))
         menu.addItem(item("menu.downloads", #selector(menuOpenDownloads)))
         menu.addItem(item("menu.scripts", #selector(menuOpenScriptEditor)))
@@ -459,8 +460,8 @@ extension BrowserViewController: NSMenuDelegate {
         menu.addItem(item("toolbar.home", #selector(menuHome),
                           key: "H", mask: [.command, .shift]))
 
-        // ⑮ 刷新 ⌘R
-        menu.addItem(item("toolbar.reload", #selector(menuReload),
+        // ⑮ 刷新全局 ⌘R
+        menu.addItem(item("menu.reload_global", #selector(menuReload),
                           key: "R", mask: [.command]))
 
         // ⑯ 删除网站数据（红色 destructive）
@@ -829,6 +830,7 @@ extension BrowserViewController: NSMenuDelegate {
         let title = (webView.title.flatMap { $0.isEmpty ? nil : $0 })
             ?? (pageURL.host ?? url)
         BookmarkManager.shared.add(title: title, url: url)
+        updateFavoriteButtonState()
     }
 
     // MARK: - 错误页 HTML（双语）

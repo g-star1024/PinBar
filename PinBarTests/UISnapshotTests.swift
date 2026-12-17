@@ -128,22 +128,28 @@ final class UISnapshotTests: XCTestCase {
         teardown(toolbar)
     }
 
-    func testFavoriteButtonIsAfterReloadAndEmitsAddToCustom() throws {
+    func testFavoriteButtonIsBeforeScriptAndEmitsAddToCustom() throws {
         let toolbar = BottomToolbar(frame: container.bounds)
         var receivedAction: ToolbarAction?
         toolbar.onAction = { receivedAction = $0 }
-        layoutAndSnapshot(toolbar, name: "toolbar-favorite-after-reload")
+        layoutAndSnapshot(toolbar, name: "toolbar-favorite-before-script")
 
-        let reload = try XCTUnwrap(toolbar.descendants().first {
-            $0.accessibilityIdentifier() == "pinbar.toolbar.toolbar.reload"
-        })
         let favorite = try XCTUnwrap(toolbar.descendants().first {
             $0.accessibilityIdentifier() == "pinbar.toolbar.nav.add_to_custom"
         })
+        let script = toolbar.scriptButton
         let stack = try XCTUnwrap(favorite.superview as? NSStackView)
-        let reloadIndex = try XCTUnwrap(stack.arrangedSubviews.firstIndex(of: reload))
+        let scriptIndex = try XCTUnwrap(stack.arrangedSubviews.firstIndex(of: script))
         let favoriteIndex = try XCTUnwrap(stack.arrangedSubviews.firstIndex(of: favorite))
-        XCTAssertEqual(favoriteIndex, reloadIndex + 1, "收藏按钮必须紧跟刷新按钮")
+        XCTAssertEqual(favoriteIndex, scriptIndex - 1, "收藏按钮必须位于 JS 脚本按钮前")
+
+        XCTAssertFalse(toolbar.isFavoriteSaved)
+        toolbar.setFavoriteSaved(true)
+        XCTAssertTrue(toolbar.isFavoriteSaved)
+        XCTAssertEqual(favorite.toolTip, L("nav.favorite.saved"))
+        toolbar.setFavoriteSaved(false)
+        XCTAssertFalse(toolbar.isFavoriteSaved)
+        XCTAssertEqual(favorite.toolTip, L("nav.add_to_custom"))
 
         (favorite as? IconButton)?.onTap?()
         guard let received = receivedAction, case .addToCustom = received else {
@@ -1978,6 +1984,15 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 900), 380)
         XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 200), 120)
         XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 1, availableScreenHeight: 100), 48)
+    }
+
+    func testAIInputPickerUpwardEdgeUsesAnchorCoordinateSystem() {
+        final class FlippedAnchorView: NSView {
+            override var isFlipped: Bool { true }
+        }
+
+        XCTAssertEqual(AIInputPickerMetrics.upwardEdge(for: FlippedAnchorView()), .minY)
+        XCTAssertEqual(AIInputPickerMetrics.upwardEdge(for: NSView()), .maxY)
     }
 
     func testBrowserChatPickerButtonsFitNarrowCard() {

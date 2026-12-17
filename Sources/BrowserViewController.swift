@@ -79,6 +79,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var progressObservation: NSKeyValueObservation?
     private var canGoBackObservation: NSKeyValueObservation?
     private var canGoForwardObservation: NSKeyValueObservation?
+    private var urlObservation: NSKeyValueObservation?
     private var panelOpacityObserver: NSObjectProtocol?
     private var pinnedObserver: NSObjectProtocol?
     var homeGridVisible = false
@@ -460,6 +461,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             forName: .pinbarBookmarksChanged, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
+            self.updateFavoriteButtonState()
             if self.homeGridVisible {
                 self.homeGrid.refreshCustomBookmarks()
             } else {
@@ -522,6 +524,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         chatOverlay.syncFloatingVisibility()
         // 同步脚本管理工具栏按钮的显示偏好。
         toolbar.scriptButton.isHidden = !Preferences.scriptToolbarButtonEnabled
+        updateFavoriteButtonState()
         // NSPopover 每次显示都会重建承载箭头的 NSPanel，窗口 backgroundColor 回退系统默认，
         // 必须在重新关联窗口后再染一次首页背景色，否则自定义背景下箭头尖端残留黑色。
         updateToolbarAppearance()
@@ -665,6 +668,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         progressObservation?.invalidate()
         canGoBackObservation?.invalidate()
         canGoForwardObservation?.invalidate()
+        urlObservation?.invalidate()
         autoReloadTimer?.invalidate()
         autoRetryWorkItem?.cancel()
         if let keyMonitor {
@@ -836,6 +840,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         canGoForwardObservation = newWebView.observe(\.canGoForward, options: [.new]) {
             [weak self] _, _ in
             DispatchQueue.main.async { self?.updateNavigationButtons() }
+        }
+        urlObservation?.invalidate()
+        urlObservation = newWebView.observe(\.url, options: [.new]) {
+            [weak self, weak newWebView] _, _ in
+            DispatchQueue.main.async {
+                guard let self, let newWebView, self.webView === newWebView else { return }
+                self.updateFavoriteButtonState()
+            }
         }
 
         if applyRules {
@@ -1824,6 +1836,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         showingErrorPage = false
         hideHomeGrid()
         toolbar.syncURL(tab.url)
+        updateFavoriteButtonState()
         let targetHost = URL(string: tab.url)?.host
         let refreshOnOpen = SiteOverrides.openReloadMode(forHost: targetHost) == .reloadOnOpen
 
@@ -2540,7 +2553,7 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     private func updateToolbarState() {
-        toolbar.addToCustomButton.isEnabled = effectiveCurrentURL != nil
+        updateFavoriteButtonState()
         updateDeviceIndicator(forHost: currentSiteHost)
         if homeGridVisible {
             toolbar.syncURL("")
@@ -2551,6 +2564,15 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         } else {
             toolbar.syncURL(webView.url?.absoluteString ?? "")
         }
+    }
+
+    func updateFavoriteButtonState() {
+        let currentURL = effectiveCurrentURL
+        toolbar.addToCustomButton.isEnabled = currentURL != nil
+        let isSaved = currentURL.map {
+            HomeSiteCatalog.contains($0, bookmarks: BookmarkManager.shared.bookmarks)
+        } ?? false
+        toolbar.setFavoriteSaved(isSaved)
     }
 
     private func syncLocationState() {

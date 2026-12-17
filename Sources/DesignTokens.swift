@@ -27,6 +27,32 @@ enum Motion {
     }
 }
 
+extension NSView {
+    /// 与按钮一致的按压缩放反馈；拖动按钮也可在 mouseDown 时调用。
+    func performPressScaleFeedback(scale: CGFloat = 0.92) {
+        guard !Motion.reduceMotion else {
+            layer?.setAffineTransform(.identity)
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(false)
+        CATransaction.setAnimationDuration(Motion.fast)
+        CATransaction.setAnimationTimingFunction(Motion.easeOut)
+        layer?.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        CATransaction.commit()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fast) { [weak self] in
+            guard let self else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(Motion.reduceMotion)
+            CATransaction.setAnimationDuration(Motion.fast)
+            CATransaction.setAnimationTimingFunction(Motion.easeOut)
+            self.layer?.setAffineTransform(.identity)
+            CATransaction.commit()
+        }
+    }
+}
+
 enum Radius {
     /// 卡片/大型浮层
     static let card: CGFloat = 14
