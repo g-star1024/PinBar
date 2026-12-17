@@ -247,7 +247,7 @@
 
 ## v0.17 进行中：剩余任务关闭记录
 
-> 本节记录 v0.17.0 (45) 发布候选的本地验收。版本号与 CHANGELOG 已更新；tag、Release、CI 资产和 `/Applications` 全新安装证据在发布后另行补齐，在此之前不得记作已发布。
+> v0.17.0 (45) 已由 commit `2c7b9589af3bfa6d5b7daf8bd47b3daa7f0c8cf0` 发布并完成 DMG 校验与 `/Applications` 全新安装；详见本节末尾发布记录。真实网站、登录态、真实 MCP、Numbers 和人工 UI 点击等仍按下方“未闭环项”单独追踪。
 
 ### 已实现并通过本地测试
 
@@ -287,3 +287,13 @@
 11. **跨空间真实验收**：显式 `all_spaces` 的目录枚举已改为校验 ID 的统一注册表路径，并有临时目录测试；尚未在真实多空间数据与权限配置下验收。默认仍只搜索当前空间。
 12. **语义质量**：当前是本地中文句向量与固定相似度阈值，未证明跨语言、长网页或复杂问句的召回质量，也未建立用户可调阈值/重建索引 UI。
 13. **新增界面手工验收**：知识同步导入/导出面板、“强隔离”复选框及关闭确认、MCP 通用审批详情、恢复工作目录确认和定时提醒尚未逐项进行真实 UI 点击验收；既有 UISnapshot 全量测试通过不能替代这些检查。
+
+### v0.17.0 发布与安装记录（2026-12-17）
+
+- Release commit：`2c7b9589af3bfa6d5b7daf8bd47b3daa7f0c8cf0`；annotated tag：`v0.17.0`，tag target 已核对为同一 commit。
+- GitHub Actions run：[`50009530642`](https://github.com/g-star1024/PinBar/actions/runs/50009530642)，`success`；Release：<https://github.com/g-star1024/PinBar/releases/tag/v0.17.0>。
+- DMG：`PinBar-0.17.0.dmg`，12,323,370 字节；SHA-256：`e46f9350fea1ee7f5a5522cfcbf7430576718b6dbd74fbe768fa25abacccf943`，与 GitHub Release API `digest` 一致。
+- 全新下载路径：`/tmp/pinbar-v017-install.IyqiPd/PinBar-0.17.0.dmg`；`hdiutil verify` VALID。挂载后的 App 通过 `codesign --verify --deep --strict`、`Tools/verify_ai_resources.py`、x86_64/arm64 架构及 0.17.0 (45) 版本检查。
+- 旧版 v0.16.1 (44) 已备份至 `/tmp/pinbar-v017-old.LodZWJ/PinBar.app`；退出旧进程后删除整个 `/Applications/PinBar.app`，再从 DMG 全新复制。安装后的签名、资源和版本检查通过。
+- 使用 `open -n /Applications/PinBar.app` 启动，验证时 PID 为 35748，可执行文件路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`；未把 Xcode Debug 进程作为安装证据。
+- 上述记录只证明构建、资产、安装和启动；不证明真实网站任务成功率、真实云端任务数、登录态、第三方 MCP、Numbers 或全部人工交互已验收。
