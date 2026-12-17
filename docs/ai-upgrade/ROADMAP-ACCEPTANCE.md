@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复 | v0.17.1 已发布并全新安装；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过；安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和人工 UI 验收未闭环 | v0.17.1 (46) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复 | v0.17.2 已发布并全新安装；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过；安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和人工 UI 验收未闭环 | v0.17.2 (47) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -345,7 +345,10 @@
 - 帮助中心新增 `passwords`、`knowledge` 两个主题，共 19 个主题；技能章节覆盖全部 56 个目录及说明，其中 49 个仍为 experimental，不表示已完成真实任务转正。
 - 最终候选源码全量 **406 项 XCTest、0 failures，TEST SUCCEEDED**；另完成中英文 key/顺序 parity、plutil、`git diff --check` 和测试快照检查。
 - 仍待真实 UI 验收：技能/模型 popover 的实际上屏方向、滚动和长文本截断，技能注入与下一次模型请求，收藏在首页“自定义”中的结果，密码库解锁后的开关长文案与 Auto Layout，以及帮助中心搜索、长文滚动和中英文切换。
-- Release commit、tag、CI run、DMG SHA-256 与安装结果将在发布完成后单独补记；发布后记录提交不进入 v0.17.2 tag。
+- 已发布：release commit `4652757f47c339a79bfbc74e65542b0d616e3dea`，annotated tag `v0.17.2` 指向同一提交；Release CI run [50077681742](https://github.com/g-star1024/PinBar/actions/runs/50077681742) 成功，[GitHub Release v0.17.2](https://github.com/g-star1024/PinBar/releases/tag/v0.17.2) 已生成。
+- 实际资产 `PinBar-0.17.2.dmg` 为 12,373,323 字节，SHA-256 `e4660db2139a3f2beb46f4606c6e5cb679c8095f2c3de1d9425ad0bf9c714a23`，与 GitHub digest 一致；本地 `hdiutil verify`、深层签名、资源校验通过，二进制架构为 `x86_64 arm64`，Info.plist 为 `0.17.2 (47)`。
+- 已从该 DMG 全新替换 `/Applications/PinBar.app` 并启动，进程路径确认来自 `/Applications`；安装后签名和 56 个技能资源再次校验通过。旧版备份于 `/tmp/PinBar-old-pre-v0.17.2-20261217-224850.app`，未删除任何用户数据目录。
+- 本条及顶部版本板的发布后更新作为独立文档提交推送到 `main`，不移动 v0.17.2 tag；发布 tag 仍指向上述 release commit。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
