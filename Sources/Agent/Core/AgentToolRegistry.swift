@@ -85,20 +85,30 @@ final class AgentToolRegistry {
     }
 
     /// 内置工具集合（使用默认 60s 命令超时）。
-    static func builtinTools(policy: AgentPathPolicy) -> [AgentToolExecuting] {
+    static func builtinTools(
+        policy: AgentPathPolicy,
+        commandExecutionMode: AgentCommandExecutionMode = .compatible,
+        sandboxExecutablePath: String = AgentCommandSandbox.defaultExecutablePath
+    ) -> [AgentToolExecuting] {
         [
             AgentListDirectoryTool(policy: policy),
             AgentReadFileTool(policy: policy),
             AgentWriteFileTool(policy: policy),
-            AgentRunCommandTool(policy: policy)
+            AgentRunCommandTool(policy: policy,
+                                executionMode: commandExecutionMode,
+                                sandboxExecutablePath: sandboxExecutablePath)
         ]
     }
 
     /// 创建已注册全部内置工具的注册表。
     static func withBuiltins(policy: AgentPathPolicy,
-                             browser: Bool = true) throws -> AgentToolRegistry {
+                             browser: Bool = true,
+                             commandExecutionMode: AgentCommandExecutionMode = .compatible,
+                             sandboxExecutablePath: String = AgentCommandSandbox.defaultExecutablePath) throws -> AgentToolRegistry {
         let registry = AgentToolRegistry()
-        for tool in builtinTools(policy: policy) {
+        for tool in builtinTools(policy: policy,
+                                 commandExecutionMode: commandExecutionMode,
+                                 sandboxExecutablePath: sandboxExecutablePath) {
             try registry.registerBuiltin(tool)
         }
         try registry.registerBuiltin(KnowledgeSearchTool(policy: policy))

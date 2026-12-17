@@ -60,6 +60,11 @@
 "assistant.agent.workdir.choose" = "Choose…";
 "assistant.agent.workdir.panel_message" = "Choose the agent's working directory; file and command operations are restricted to it.";
 "assistant.agent.workdir_required" = "Choose a working directory first.";
+"assistant.agent.sandbox.enabled" = "Isolate";
+"assistant.agent.sandbox.tooltip" = "Allow run_command to write only inside the workspace; network and outside file reads are denied by default. This does not sandbox the whole app.";
+"assistant.agent.sandbox.disable_title" = "Disable strong command isolation?";
+"assistant.agent.sandbox.disable_message" = "When disabled, run_command can access files and network with your user privileges. Every command still requires your approval; this setting does not restrict other agent tools.";
+"assistant.agent.sandbox.disable_confirm" = "Disable Isolation";
 "assistant.agent.registry_failed" = "Unable to initialize agent tools: %1$@";
 "assistant.agent.input_placeholder" = "Give the agent a task (Enter to send, Shift+Enter for a new line)";
 "assistant.agent.send" = "Send";

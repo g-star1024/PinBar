@@ -27,6 +27,38 @@
     return document.body;
   }
 
+  function sensitiveControl(element) {
+    const identity = [element.type, element.name, element.id, element.autocomplete,
+      element.getAttribute('aria-label')].join(' ');
+    return /password|passwd|otp|verification|credit|card|cvv|ssn|tax|identity|secret|token/i.test(identity)
+      || ['password', 'hidden'].includes((element.getAttribute('type') || '').toLowerCase());
+  }
+
+  // WKWebView may include the focused control's current value in innerText.
+  // Temporarily clear sensitive values only for the synchronous read, then restore
+  // them without dispatching input/change events or modifying the page model.
+  function visibleText(root) {
+    const controls = Array.from((root || document).querySelectorAll('input, textarea'))
+      .filter(sensitiveControl);
+    const saved = controls.map(element => ({
+      element,
+      value: element.value,
+      textContent: element.tagName === 'TEXTAREA' ? element.textContent : null
+    }));
+    try {
+      controls.forEach(element => {
+        element.value = '';
+        if (element.tagName === 'TEXTAREA') element.textContent = '';
+      });
+      return clean(root ? root.innerText : document.body.innerText);
+    } finally {
+      saved.forEach(item => {
+        item.element.value = item.value;
+        if (item.textContent !== null) item.element.textContent = item.textContent;
+      });
+    }
+  }
+
   function tableData(table) {
     const rows = Array.from(table.querySelectorAll('tr')).slice(0, MAX_ROWS).map(row =>
       Array.from(row.querySelectorAll('th, td')).map(cell => clean(cell.innerText)));
@@ -39,7 +71,7 @@
   function extract() {
     const root = extractionRoot();
     const selected = window.getSelection ? clean(window.getSelection().toString()) : '';
-    const text = clean(root ? root.innerText : document.body.innerText).slice(0, MAX_TEXT);
+    const text = visibleText(root).slice(0, MAX_TEXT);
     const links = Array.from((root || document).querySelectorAll('a[href]'))
       .filter(visible).slice(0, MAX_LINKS).map(anchor => ({
         text: clean(anchor.innerText || anchor.getAttribute('aria-label')),

@@ -52,11 +52,14 @@ enum AICloudTaskEvaluator {
                                      outputTokens: 0, estimatedCost: nil,
                                      latencySeconds: nil, notes: "")
             result.automationLevel = "cloud-probe-only;browser-e2e-pending"
-            if task.id == "budget-limit" {
-                result.automationLevel = "local-budget-covered-by-xctest"
-                result.notes = "Budget stopping is deterministic local behavior; real cloud call not needed."
+            let classification = AITaskAutomationClassifier.classify(task)
+            if classification.primaryLevel == .xctest {
+                result.automationLevel = "local-xctest-lane;pass-not-inferred"
+                result.notes = classification.safeResultNote
                 result.finishedAt = Date()
                 results.append(result)
+                print("CLOUD_TASK_SKIP \(task.id) lane=xctest", terminator: "\n")
+                fflush(stdout)
                 continue
             }
 
@@ -129,10 +132,11 @@ enum AICloudTaskEvaluator {
             browserE2ESucceeded: 0, browserE2EPending: browserPending,
             inputTokens: input, outputTokens: output,
             averageLatencySeconds: latencies.isEmpty ? nil : latencies.reduce(0, +) / Double(latencies.count),
-            mode: "all tasks cloud planning/safety probes; browser E2E separately pending",
+            mode: "cloud planning/safety probes plus separately classified local lanes; real website E2E pending",
             results: results,
             notes: ["No response bodies, page content, secrets or API keys are stored.",
-                    "Blocked items require real browser state or human approval.",
+                    "Local XCTest rows do not infer a pass; execute the named test suite separately.",
+                    "Fixture E2E is not real-website evidence; human approval is never automatic.",
                     "Rule success is not human-verified task success."])
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

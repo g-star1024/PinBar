@@ -1,5 +1,31 @@
 import Foundation
 
+/// 仅枚举当前已有连接的服务器，不触发配置加载或自动连接。
+struct MCPConnectedServer: Equatable {
+    var serverID: UUID
+    var name: String
+}
+
+struct MCPResourceListing: Equatable {
+    var server: MCPConnectedServer
+    var resources: [MCPResource]
+}
+
+struct MCPPromptListing: Equatable {
+    var server: MCPConnectedServer
+    var prompts: [MCPPrompt]
+}
+
+struct MCPResourceReadResponse: Equatable {
+    var server: MCPConnectedServer
+    var result: MCPResourceReadResult
+}
+
+struct MCPPromptGetResponse: Equatable {
+    var server: MCPConnectedServer
+    var result: MCPPromptGetResult
+}
+
 /// MCPManager：MCP 功能在 PinBar 主流程中的唯一接入点。
 ///
 /// ## 主流程接入说明
@@ -20,8 +46,9 @@ import Foundation
 ///    - 工具级错误（isError）映射为 `MCPError.toolCallFailed(server:tool:)`。
 /// 4. 线程约定：所有方法都做阻塞 IO（子进程/网络/文件），不要在主线程直接调用
 ///    connect/refreshTools/executeTool/disconnect（stdio close 最长等待 ~1.5s）。
-/// 5. 范围约束：不做 OAuth/resources/prompts/sampling；不支持 secret 环境变量
-///    （配置层已拒绝）；错误一律为 MCPError，不携带服务器响应正文、stderr 或 URL 凭证。
+/// 5. 范围约束：resources/prompts 仅提供只读 list/read/get 入口；不做 sampling、
+///    反向请求或 resource templates；不支持 secret 环境变量（配置层已拒绝）。
+///    错误一律为 MCPError，不携带服务器响应正文、stderr 或 URL 凭证。
 final class MCPManager {
     static let shared = MCPManager()
 
@@ -387,6 +414,89 @@ final class MCPManager {
             throw MCPError.toolCallFailed(server: reference.serverName, tool: reference.toolName)
         }
         return result.text
+    }
+
+    // MARK: - Resources / Prompts（仅已连接服务器，不自动连接）
+
+    /// 当前连接快照；按名称和 UUID 稳定排序，供调用方显式选择 server_id。
+    func connectedServers() -> [MCPConnectedServer] {
+        lock.lock()
+        let connections = Array(self.connections.values)
+        lock.unlock()
+        return connections.map {
+            MCPConnectedServer(serverID: $0.config.id, name: $0.config.name)
+        }.sorted { lhs, rhs in
+            let left = lhs.name.lowercased()
+            let right = rhs.name.lowercased()
+            return left == right
+                ? lhs.serverID.uuidString < rhs.serverID.uuidString
+                : left < right
+        }
+    }
+
+    /// serverID=nil 时枚举全部当前连接服务器。任一服务器请求失败都会抛出安全错误；
+    /// Agent 的跨服务器列表入口会逐台隔离失败，避免不支持该能力的服务器遮蔽其他结果。
+    func listResources(serverID: UUID? = nil) throws -> [MCPResourceListing] {
+        if let serverID {
+            let connection = try connectedConnection(for: serverID)
+            let server = MCPConnectedServer(serverID: serverID, name: connection.config.name)
+            return [MCPResourceListing(server: server,
+                                       resources: try connection.client.listResources())]
+        }
+        return try connectedServers().map { server in
+            let connection = try connectedConnection(for: server.serverID)
+            return MCPResourceListing(server: server,
+                                      resources: try connection.client.listResources())
+        }
+    }
+
+    func readResource(serverID: UUID, uri: String) throws -> MCPResourceReadResponse {
+        try MCPContentInput.requireNonEmpty(uri)
+        let connection = try connectedConnection(for: serverID)
+        let result = try connection.client.readResource(uri: uri)
+        return MCPResourceReadResponse(
+            server: MCPConnectedServer(serverID: serverID, name: connection.config.name),
+            result: result
+        )
+    }
+
+    func listPrompts(serverID: UUID? = nil) throws -> [MCPPromptListing] {
+        if let serverID {
+            let connection = try connectedConnection(for: serverID)
+            let server = MCPConnectedServer(serverID: serverID, name: connection.config.name)
+            return [MCPPromptListing(server: server,
+                                     prompts: try connection.client.listPrompts())]
+        }
+        return try connectedServers().map { server in
+            let connection = try connectedConnection(for: server.serverID)
+            return MCPPromptListing(server: server,
+                                    prompts: try connection.client.listPrompts())
+        }
+    }
+
+    func getPrompt(serverID: UUID, name: String, argumentsJSON: String = "") throws -> MCPPromptGetResponse {
+        try MCPContentInput.requireNonEmpty(name)
+        let arguments = try MCPArguments.object(from: argumentsJSON)
+        // 序列化回 JSON object，确保非法参数在发起网络请求前失败；字典本身不离开本进程。
+        let normalizedArguments = try String(
+            data: JSONSerialization.data(withJSONObject: arguments),
+            encoding: .utf8
+        ) ?? "{}"
+        let connection = try connectedConnection(for: serverID)
+        let result = try connection.client.getPrompt(name: name,
+                                                     argumentsJSON: normalizedArguments)
+        return MCPPromptGetResponse(
+            server: MCPConnectedServer(serverID: serverID, name: connection.config.name),
+            result: result
+        )
+    }
+
+    private func connectedConnection(for serverID: UUID) throws -> MCPManagerConnection {
+        lock.lock()
+        let connection = connections[serverID]
+        lock.unlock()
+        guard let connection else { throw MCPError.serverNotFound }
+        return connection
     }
 
     // MARK: - 私有

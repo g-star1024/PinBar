@@ -5,13 +5,16 @@ final class RecipeSettingsViewController: NSViewController, NSTableViewDataSourc
 
     private let store: AIRecipeStore
     private let checkpointStore: AICheckpointStore
+    private let scheduleStore: AIRecipeScheduleStore
     private var recipes: [AIRecipe] = []
     private let tableView = NSTableView()
     private let statusLabel = NSTextField(labelWithString: "")
 
-    init(store: AIRecipeStore = .shared, checkpointStore: AICheckpointStore = .shared) {
+    init(store: AIRecipeStore = .shared, checkpointStore: AICheckpointStore = .shared,
+         scheduleStore: AIRecipeScheduleStore = .shared) {
         self.store = store
         self.checkpointStore = checkpointStore
+        self.scheduleStore = scheduleStore
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -55,6 +58,7 @@ final class RecipeSettingsViewController: NSViewController, NSTableViewDataSourc
         stack.addArrangedSubview(row(
             button(L("ai.recipe.new"), action: #selector(newRecipe)),
             button(L("ai.recipe.replay"), action: #selector(replaySelected)),
+            button(L("ai.recipe.schedule"), action: #selector(scheduleSelected)),
             button(L("ai.recipe.checkpoints"), action: #selector(showCheckpoints)),
             button(L("ai.recipe.delete"), action: #selector(deleteSelected))
         ))
@@ -151,8 +155,40 @@ final class RecipeSettingsViewController: NSViewController, NSTableViewDataSourc
 
     @objc private func deleteSelected() {
         guard let recipe = selectedRecipe() else { return }
+        try? scheduleStore.disable(recipeID: recipe.id)
         try? store.delete(id: recipe.id)
         reload()
+    }
+
+    @objc private func scheduleSelected() {
+        guard let recipe = selectedRecipe() else { return }
+        let alert = NSAlert()
+        alert.messageText = L("ai.recipe.schedule.title")
+        alert.informativeText = L("ai.recipe.schedule.message")
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+        let existing = scheduleStore.schedule(for: recipe.id)
+        for minutes in AIRecipeScheduleStore.allowedIntervals {
+            popup.addItem(withTitle: String(format: L("ai.recipe.schedule.interval"), minutes))
+            popup.lastItem?.tag = minutes
+        }
+        if let existing { popup.selectItem(withTag: existing.intervalMinutes) }
+        alert.accessoryView = popup
+        alert.addButton(withTitle: L("ai.recipe.schedule.enable"))
+        alert.addButton(withTitle: L("ai.recipe.schedule.disable"))
+        alert.addButton(withTitle: L("ai.recipe.cancel"))
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let minutes = popup.selectedTag()
+            do {
+                try scheduleStore.setSchedule(recipeID: recipe.id, intervalMinutes: minutes, enabled: true)
+                statusLabel.stringValue = L("ai.recipe.schedule.enabled")
+            } catch {
+                statusLabel.stringValue = error.localizedDescription
+            }
+        } else if response == .alertSecondButtonReturn {
+            try? scheduleStore.disable(recipeID: recipe.id)
+            statusLabel.stringValue = L("ai.recipe.schedule.disabled")
+        }
     }
 
     @objc private func showCheckpoints() {

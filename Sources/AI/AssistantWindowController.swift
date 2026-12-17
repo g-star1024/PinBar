@@ -125,6 +125,7 @@ final class AIAssistantWindowController: NSWindowController,
     let agentWorkdirTitleLabel = NSTextField(labelWithString: LT("Assistant", "assistant.agent.workdir.label"))
     let agentWorkdirPathLabel = NSTextField(labelWithString: LT("Assistant", "assistant.agent.workdir.none"))
     let agentChooseDirButton = NSButton(title: LT("Assistant", "assistant.agent.workdir.choose"), target: nil, action: nil)
+    let agentSandboxButton = NSButton(checkboxWithTitle: LT("Assistant", "assistant.agent.sandbox.enabled"), target: nil, action: nil)
     let agentTimelineScroll = NSScrollView()
     let agentTimelineView = NSTextView(frame: .zero)
     let agentTimelineStack = NSStackView()
@@ -135,6 +136,7 @@ final class AIAssistantWindowController: NSWindowController,
     var agentRoundCount = 0
     var agentUserTaskText = ""
     var pendingRecipe: AIRecipe?
+    var pendingResume: AgentTaskRecord?
     var agentRequestedTools = Set<String>()
     let agentApprovalContainer = NSView()
     lazy var agentInputCard = AIComposerCard(style: .agent)
@@ -146,6 +148,8 @@ final class AIAssistantWindowController: NSWindowController,
     let agentSnapshotButton = NSButton(title: L("ai.screenshot.attach"), target: nil, action: nil)
     let agentSaveRecipeButton = NSButton(title: L("ai.recipe.save_current"), target: nil, action: nil)
     let agentSavePageButton = NSButton(title: L("ai.knowledge.save_page"), target: nil, action: nil)
+    let agentResumeButton = NSButton(title: L("ai.task.resume"), target: nil, action: nil)
+    let agentTaskHistoryButton = NSButton(title: L("ai.task.history"), target: nil, action: nil)
     var pendingSnapshot: AIPageSnapshot?
 
     // MARK: - 生命周期

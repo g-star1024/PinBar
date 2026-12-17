@@ -797,6 +797,48 @@ final class AgentCoreTests: XCTestCase {
         XCTAssertTrue(events.contains(.cancelled))
         XCTAssertLessThan(Date().timeIntervalSince(started), 4) // sleep 5 被提前终止
     }
+
+    func testOrchestratorRecordsRecoveryMetadataAndCompletedTerminal() throws {
+        try "FILE_CONTENT_NEVER_STORE_7f3a".write(to: root.appendingPathComponent("a.txt"),
+                                                  atomically: true, encoding: .utf8)
+        let recoveryURL = root.appendingPathComponent("recovery.json")
+        let recovery = AgentTaskRecoveryStore(fileURL: recoveryURL)
+        AgentMockURLProtocol.requestHandler = { [weak self] _ in
+            let count = Self.requestCount.increment()
+            if count == 1 {
+                let sse = try self!.toolCallSSE(callID: "call_recovery",
+                                                toolName: "read_file",
+                                                argumentsJSON: #"{"path":"a.txt"}"#)
+                    + self!.stopSSE("tool_calls") + "data: [DONE]\n\n"
+                return try self!.sseResponse(sse)
+            }
+            let sse = try self!.textSSE("done", finishReason: "stop") + "data: [DONE]\n\n"
+            return try self!.sseResponse(sse)
+        }
+        let done = expectation(description: "finished")
+        let orchestrator = AgentOrchestrator(client: makeMockClient(),
+                                             profile: makeProfile(),
+                                             apiKey: nil,
+                                             workingDirectory: root,
+                                             registry: try AgentToolRegistry.withBuiltins(policy: policy),
+                                             approvalHandler: nil,
+                                             recoveryStore: recovery) { event in
+            if case .finished = event { done.fulfill() }
+        }
+        orchestrator.start(userText: "Read public file")
+        wait(for: [done], timeout: 10)
+
+        let records = recovery.all()
+        let task = try XCTUnwrap(records.first)
+        XCTAssertEqual(task.goal, "Read public file")
+        XCTAssertEqual(task.status, .completed)
+        XCTAssertEqual(task.tools.first?.toolName, "read_file")
+        XCTAssertEqual(task.tools.first?.outcome, "success")
+        let json = try XCTUnwrap(String(data: Data(contentsOf: recoveryURL), encoding: .utf8))
+        XCTAssertFalse(json.contains("FILE_CONTENT_NEVER_STORE_7f3a"))
+        XCTAssertFalse(json.contains("a.txt"))
+        XCTAssertFalse(json.contains("argumentsJSON"))
+    }
 }
 
 // MARK: - 辅助

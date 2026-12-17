@@ -466,11 +466,19 @@ final class AgentRunCommandTool: AgentBuiltinTool, AgentToolExecuting {
     static let maxPipeBytes = 256 * 1024
 
     let timeout: TimeInterval
+    private let sandbox: AgentCommandSandbox
 
-    init(policy: AgentPathPolicy, timeout: TimeInterval = AgentRunCommandTool.defaultTimeout) {
+    init(policy: AgentPathPolicy,
+         timeout: TimeInterval = AgentRunCommandTool.defaultTimeout,
+         executionMode: AgentCommandExecutionMode = .compatible,
+         sandboxExecutablePath: String = AgentCommandSandbox.defaultExecutablePath) {
         self.timeout = timeout
+        self.sandbox = AgentCommandSandbox(mode: executionMode,
+                                           executablePath: sandboxExecutablePath)
         super.init(name: AgentBuiltinToolName.runCommand.rawValue,
-                   description: LT("Agent", "tool.run_command.desc"),
+                   description: LT("Agent", sandbox.mode == .workspaceIsolated
+                                    ? "tool.run_command.desc_isolated"
+                                    : "tool.run_command.desc"),
                    parameters: [
                        "type": "object",
                        "properties": [
@@ -488,11 +496,14 @@ final class AgentRunCommandTool: AgentBuiltinTool, AgentToolExecuting {
         do {
             let arguments = try parseArguments(argumentsJSON)
             let command = try stringArgument("command", in: arguments)
+            let launchPlan = try sandbox.makeLaunchPlan(command: command, rootURL: policy.rootURL)
 
             let request = AgentApprovalRequest(
                 toolName: definition.name,
                 kind: .runCommand(command: command, workingDirectory: policy.rootPath),
-                warnings: [LT("Agent", "approval.warn.command_env")]
+                warnings: [LT("Agent", launchPlan.isIsolated
+                                ? "approval.warn.command_sandboxed"
+                                : "approval.warn.command_env")]
             )
 
             var launchedHandle: AgentToolCancellable?
@@ -507,7 +518,7 @@ final class AgentRunCommandTool: AgentBuiltinTool, AgentToolExecuting {
                 case .approved:
                     // 同步审批（如测试/自动批准）时句柄可直接返回；
                     // 异步审批时由 context.registerActiveCancellable 兜底供取消。
-                    launchedHandle = self.launch(command: command, context: context, completion: completion)
+                    launchedHandle = self.launch(plan: launchPlan, context: context, completion: completion)
                 }
             }
             return launchedHandle
@@ -526,22 +537,28 @@ final class AgentRunCommandTool: AgentBuiltinTool, AgentToolExecuting {
         var hasCompleted = false
     }
 
-    private func launch(command: String,
+    private func launch(plan: AgentCommandLaunchPlan,
                         context: AgentToolContext,
                         completion: @escaping (Result<String, AgentToolError>) -> Void) -> AgentToolCancellable? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-c", command]
-        process.currentDirectoryURL = policy.rootURL
+        process.executableURL = plan.executableURL
+        process.arguments = plan.arguments
+        process.currentDirectoryURL = plan.workingDirectoryURL
 
         // 环境只保留 PATH/HOME/LANG/TMPDIR，不继承其余变量。
         let environment = ProcessInfo.processInfo.environment
-        process.environment = [
+        var commandEnvironment = [
             "PATH": environment["PATH"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/bin:/bin:/usr/sbin:/sbin",
-            "HOME": environment["HOME"] ?? policy.rootPath,
-            "LANG": "en_US.UTF-8",
-            "TMPDIR": environment["TMPDIR"] ?? NSTemporaryDirectory()
+            "LANG": "en_US.UTF-8"
         ]
+        if plan.isIsolated {
+            commandEnvironment["HOME"] = plan.workingDirectoryURL.path
+            commandEnvironment["TMPDIR"] = plan.workingDirectoryURL.path
+        } else {
+            commandEnvironment["HOME"] = environment["HOME"] ?? policy.rootPath
+            commandEnvironment["TMPDIR"] = environment["TMPDIR"] ?? NSTemporaryDirectory()
+        }
+        process.environment = commandEnvironment
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
@@ -557,7 +574,10 @@ final class AgentRunCommandTool: AgentBuiltinTool, AgentToolExecuting {
         do {
             try process.run()
         } catch {
-            completion(.failure(.commandLaunchFailed(String(describing: error))))
+            let message = plan.isIsolated
+                ? "sandbox-exec failed to start: \(String(describing: error))"
+                : String(describing: error)
+            completion(.failure(.commandLaunchFailed(message)))
             return nil
         }
 

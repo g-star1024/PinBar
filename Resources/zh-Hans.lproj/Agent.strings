@@ -3,6 +3,7 @@
 "tool.read_file.desc" = "读取工作目录内的文本文件（最多 256KB）。";
 "tool.write_file.desc" = "在工作目录内创建或替换文件。必须提供当前内容的 base_sha256；每次写入都需要用户批准。";
 "tool.run_command.desc" = "在工作目录内用 /bin/zsh -c 执行 shell 命令（60 秒超时，环境受限）。每次调用都需要用户批准。";
+"tool.run_command.desc_isolated" = "在 Seatbelt 强隔离工作区内用 /bin/zsh -c 执行 shell 命令（60 秒超时）。仅工作区可写，默认拒绝网络和区外文件读取；不要尝试联网或访问工作区外的项目缓存。每次调用都需要用户批准。";
 
 /* Agent — 工具结果 */
 "tool.list_directory.result" = "%2$@ 下共 %1$d 项：";
@@ -49,6 +50,7 @@
 "approval.tool" = "工具：%1$@";
 "approval.path" = "路径";
 "approval.command" = "命令";
+"approval.request" = "请求详情";
 "approval.diff" = "变更内容";
 "approval.warnings" = "警告";
 "approval.new_file_badge" = "新建文件";
@@ -59,6 +61,7 @@
 "approval.summary.command" = "执行命令：%1$@";
 "approval.warn.binary" = "目标文件看起来不是 UTF-8 文本，diff 可能无法阅读。";
 "approval.warn.command_env" = "命令将以你的用户权限在工作目录中运行，仅传入 PATH/HOME/LANG/TMPDIR 四个环境变量。工作目录限制只是路径策略，并非沙箱。";
+"approval.warn.command_sandboxed" = "命令由 Seatbelt 强隔离包装：仅工作区可写，默认拒绝网络和区外文件读取。它只覆盖本次 run_command 子进程，不代表整个 App、其他工具或 MCP 子进程已沙箱化。";
 
 /* Agent — 编排器 */
 "orchestrator.busy" = "已有一个 Agent 任务正在运行。";

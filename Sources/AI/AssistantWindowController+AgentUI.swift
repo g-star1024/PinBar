@@ -75,6 +75,14 @@ extension AIAssistantWindowController {
         agentChooseDirButton.translatesAutoresizingMaskIntoConstraints = false
         agentChooseDirButton.heightAnchor.constraint(equalToConstant: 29).isActive = true
 
+        agentSandboxButton.controlSize = .small
+        agentSandboxButton.font = .systemFont(ofSize: Typography.caption)
+        agentSandboxButton.state = AgentCommandSandboxSetting.isEnabled() ? .on : .off
+        agentSandboxButton.toolTip = LT("Assistant", "assistant.agent.sandbox.tooltip")
+        agentSandboxButton.target = self
+        agentSandboxButton.action = #selector(agentSandboxToggled(_:))
+        agentSandboxButton.translatesAutoresizingMaskIntoConstraints = false
+
         agentWorkdirTitleLabel.font = .systemFont(ofSize: Typography.body, weight: .medium)
         agentWorkdirTitleLabel.textColor = AIAssistantTheme.text3(for: agentWorkdirTitleLabel.effectiveAppearance)
         agentWorkdirCard.translatesAutoresizingMaskIntoConstraints = false
@@ -82,6 +90,7 @@ extension AIAssistantWindowController {
         agentWorkdirCard.addSubview(agentWorkdirTitleLabel)
         agentWorkdirCard.addSubview(agentWorkdirPathLabel)
         agentWorkdirCard.addSubview(agentChooseDirButton)
+        agentWorkdirCard.addSubview(agentSandboxButton)
         agentWorkdirTitleLabel.translatesAutoresizingMaskIntoConstraints = false
         agentWorkdirPathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -196,8 +205,10 @@ extension AIAssistantWindowController {
             agentWorkdirTitleLabel.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
             agentChooseDirButton.trailingAnchor.constraint(equalTo: agentWorkdirCard.trailingAnchor, constant: -10),
             agentChooseDirButton.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
+            agentSandboxButton.trailingAnchor.constraint(equalTo: agentChooseDirButton.leadingAnchor, constant: -8),
+            agentSandboxButton.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
             agentWorkdirPathLabel.leadingAnchor.constraint(equalTo: agentWorkdirTitleLabel.trailingAnchor, constant: 10),
-            agentWorkdirPathLabel.trailingAnchor.constraint(lessThanOrEqualTo: agentChooseDirButton.leadingAnchor, constant: -10),
+            agentWorkdirPathLabel.trailingAnchor.constraint(lessThanOrEqualTo: agentSandboxButton.leadingAnchor, constant: -8),
             agentWorkdirPathLabel.centerYAnchor.constraint(equalTo: agentWorkdirCard.centerYAnchor),
 
             agentTimelineScroll.topAnchor.constraint(equalTo: agentWorkdirCard.bottomAnchor, constant: 4),
@@ -236,9 +247,20 @@ extension AIAssistantWindowController {
         agentSavePageButton.controlSize = .small
         agentSavePageButton.target = self
         agentSavePageButton.action = #selector(saveCurrentPageToKnowledge)
+        agentResumeButton.bezelStyle = .inline
+        agentResumeButton.isBordered = false
+        agentResumeButton.controlSize = .small
+        agentResumeButton.target = self
+        agentResumeButton.action = #selector(recoverInterruptedTask)
+        agentTaskHistoryButton.bezelStyle = .inline
+        agentTaskHistoryButton.isBordered = false
+        agentTaskHistoryButton.controlSize = .small
+        agentTaskHistoryButton.target = self
+        agentTaskHistoryButton.action = #selector(showTaskRecoveryHistory)
         let toolbar = NSStackView(views: [agentSkillButton, agentModelButton,
                                           agentSnapshotButton, agentSavePageButton,
-                                          agentSaveRecipeButton])
+                                          agentSaveRecipeButton, agentResumeButton,
+                                          agentTaskHistoryButton])
         toolbar.orientation = .horizontal
         toolbar.alignment = .centerY
         toolbar.spacing = 6

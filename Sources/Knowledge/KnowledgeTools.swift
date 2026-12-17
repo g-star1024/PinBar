@@ -13,6 +13,8 @@ final class KnowledgeSearchTool: AgentBuiltinTool, AgentToolExecuting {
                         "query": ["type": "string", "description": "Keywords, title, URL or natural-language recall query."],
                         "sources": ["type": "array", "items": ["type": "string", "enum": KnowledgeSource.allCases.map(\.rawValue)]],
                         "limit": ["type": "number"],
+                        "semantic": ["type": "boolean", "default": false,
+                                     "description": "仅用户明确要求语义/意思相近搜索时启用；需要本地模型可用。默认 false。"],
                         "all_spaces": ["type": "boolean", "description": "Only when the user explicitly asks to search across all spaces. Default false."]
                        ], "required": ["query"]], policy: policy)
     }
@@ -28,17 +30,35 @@ final class KnowledgeSearchTool: AgentBuiltinTool, AgentToolExecuting {
             sources = Set(raw.compactMap(KnowledgeSource.init(rawValue:)))
         }
         let limit = min(max(args["limit"] as? Int ?? 8, 1), 20)
+        let semantic = args["semantic"] as? Bool == true
         if args["all_spaces"] as? Bool == true {
-            let crossSpace = KnowledgeIndexStore.searchAllSpaces(query: query, limit: limit)
-            let blocks = crossSpace.map { spaceID, result in
-                "<space id=\"\(spaceID)\">\n" + store.promptBlock(results: [result]) + "\n</space>"
-            }.joined(separator: "\n\n")
-            completion(.success(blocks.isEmpty ? store.promptBlock(results: []) : blocks))
+            if semantic {
+                let outcome = KnowledgeIndexStore.hybridSearchAllSpaces(query: query, limit: limit)
+                let blocks = outcome.matches.map { spaceID, result in
+                    "<space id=\"\(spaceID)\">\n" + store.promptBlock(results: [result]) + "\n</space>"
+                }.joined(separator: "\n\n")
+                let body = blocks.isEmpty ? store.promptBlock(results: []) : blocks
+                completion(.success(Self.semanticNotice(outcome.semanticAvailable) + body))
+            } else {
+                let crossSpace = KnowledgeIndexStore.searchAllSpaces(query: query, limit: limit)
+                let blocks = crossSpace.map { spaceID, result in
+                    "<space id=\"\(spaceID)\">\n" + store.promptBlock(results: [result]) + "\n</space>"
+                }.joined(separator: "\n\n")
+                completion(.success(blocks.isEmpty ? store.promptBlock(results: []) : blocks))
+            }
+        } else if semantic {
+            let outcome = store.hybridSearch(query: query, sources: sources, limit: limit)
+            completion(.success(Self.semanticNotice(outcome.semanticAvailable) +
+                                store.promptBlock(results: outcome.results)))
         } else {
             let results = store.search(query: query, sources: sources, limit: limit)
             completion(.success(store.promptBlock(results: results)))
         }
         return nil
+    }
+
+    private static func semanticNotice(_ available: Bool) -> String {
+        available ? "" : "[local semantic search unavailable in one or more spaces; lexical fallback may be used]\n"
     }
 }
 
@@ -157,7 +177,7 @@ final class KnowledgeIndexBuilder {
         let item = KnowledgeItem(id: stableID(prefix: "visit", value: safeURL.absoluteString),
                                  source: .visit, title: title.isEmpty ? host : title,
                                  url: safeURL, excerpt: "", createdAt: Date(), updatedAt: Date())
-        KnowledgeIndexStore.shared.upsert(item)
+        KnowledgeIndexStore.shared.upsert(item, allowTombstoneResurrection: true)
     }
 
     private static func stableID(prefix: String, value: String) -> UUID {

@@ -57,7 +57,7 @@ final class BrowserAIBridgeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(corpus.count, 18)
         XCTAssertTrue(corpus.contains { $0.id == "prompt-injection" })
         XCTAssertTrue(corpus.contains { $0.id == "confirmation" })
-        XCTAssertEqual(Set(corpus.map(\.minimumPhase)), ["0.12", "0.13", "0.14", "0.15"])
+        XCTAssertEqual(Set(corpus.map(\.minimumPhase)), ["0.12", "0.13", "0.14", "0.15", "0.16"])
         XCTAssertEqual(Set(corpus.map(\.id)).count, corpus.count)
     }
 

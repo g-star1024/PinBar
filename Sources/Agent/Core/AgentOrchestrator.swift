@@ -46,6 +46,8 @@ final class AgentOrchestrator {
     private let budget: AITaskBudget
     private let pricing: AIModelPricing?
     private let recipeScope: AIRecipeScope?
+    private let recoveryStore: AgentTaskRecoveryStore?
+    private var recoveryTaskID: UUID?
     private var usage = AITaskUsage()
     private var roundUsage: AIUsage?
 
@@ -70,6 +72,7 @@ final class AgentOrchestrator {
          budget: AITaskBudget = .default,
          pricing: AIModelPricing? = nil,
          recipeScope: AIRecipeScope? = nil,
+         recoveryStore: AgentTaskRecoveryStore? = nil,
          onEvent: @escaping (AgentTimelineEvent) -> Void) {
         self.client = client
         self.profile = profile
@@ -85,11 +88,13 @@ final class AgentOrchestrator {
         self.budget = effectiveBudget
         self.pricing = pricing
         self.recipeScope = recipeScope
+        self.recoveryStore = recoveryStore
     }
 
     // MARK: - 生命周期
 
-    func start(userText: String, imageData: Data? = nil, imageMediaType: String? = nil) {
+    func start(userText: String, imageData: Data? = nil, imageMediaType: String? = nil,
+               recipeID: UUID? = nil, resumeOf: UUID? = nil, recoveryGoal: String? = nil) {
         stateLock.lock()
         guard !running else {
             stateLock.unlock()
@@ -107,6 +112,13 @@ final class AgentOrchestrator {
             AIMessage(role: .user, content: userText,
                       imageData: imageData, imageMediaType: imageMediaType)
         ]
+        if let recoveryStore {
+            let task = recoveryStore.start(goal: recoveryGoal ?? userText,
+                                           recipeID: recipeID, resumeOf: resumeOf,
+                                           workingDirectory: policy.rootPath)
+            recoveryTaskID = task.id
+            if let resumeOf { recoveryStore.markResumed(taskID: resumeOf) }
+        }
         stateLock.unlock()
         runNextRound()
     }
@@ -166,11 +178,15 @@ final class AgentOrchestrator {
             guard self.isActive() else { return }
 
             if let reason = AIBudgetGuard(budget: self.budget).exceeded(round: self.round, usage: self.usage) {
-                self.finishTimeline(.finished(text: LT("Agent", "orchestrator.budget_stopped", reason.localized)))
+                self.finishTimeline(.finished(text: LT("Agent", "orchestrator.budget_stopped", reason.localized)),
+                                    recoveryStatus: .budgetStopped)
                 return
             }
             self.round += 1
             self.roundUsage = nil
+            if let taskID = self.recoveryTaskID {
+                self.recoveryStore?.updateRound(self.round, taskID: taskID)
+            }
             self.emit(.roundStarted(self.round))
 
             let definitions = self.registry.definitions.filter { definition in
@@ -209,10 +225,11 @@ final class AgentOrchestrator {
                     case .failed(let error):
                         self.streamTask = nil
                         self.finishTimeline(.failed(message: error.errorDescription
-                            ?? LT("Agent", "orchestrator.request_failed")))
+                            ?? LT("Agent", "orchestrator.request_failed")),
+                                            recoveryStatus: .failed)
                     case .cancelled:
                         self.streamTask = nil
-                        self.finishTimeline(.cancelled)
+                        self.finishTimeline(.cancelled, recoveryStatus: .cancelled)
                     }
                 }
             } catch let aiError as AIError {
@@ -334,6 +351,10 @@ final class AgentOrchestrator {
                                       toolName: call.name, outcome: outcome,
                                       evidence: ["round": String(round)])
         try? AICheckpointStore.shared.record(checkpoint)
+        if let taskID = recoveryTaskID {
+            recoveryStore?.recordTool(taskID: taskID, round: round,
+                                      toolName: call.name, outcome: outcome)
+        }
     }
 
     private func appendToolResult(call: AIToolCall,
@@ -351,7 +372,8 @@ final class AgentOrchestrator {
         return !finished && !cancelled
     }
 
-    private func finishTimeline(_ event: AgentTimelineEvent) {
+    private func finishTimeline(_ event: AgentTimelineEvent,
+                                recoveryStatus: AgentTaskStatus? = nil) {
         stateLock.lock()
         guard !finished else {
             stateLock.unlock()
@@ -361,7 +383,19 @@ final class AgentOrchestrator {
         running = false
         streamTask = nil
         runningToolCancellable = nil
+        let taskID = recoveryTaskID
         stateLock.unlock()
+        if let taskID {
+            let status = recoveryStatus ?? {
+                switch event {
+                case .finished: return AgentTaskStatus.completed
+                case .failed: return AgentTaskStatus.failed
+                case .cancelled: return AgentTaskStatus.cancelled
+                default: return AgentTaskStatus.failed
+                }
+            }()
+            recoveryStore?.finish(taskID: taskID, status: status)
+        }
         DispatchQueue.main.async { [onEvent] in
             onEvent(event)
         }

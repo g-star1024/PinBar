@@ -3,6 +3,7 @@
 "tool.read_file.desc" = "Read a text file (up to 256 KB) inside the working directory.";
 "tool.write_file.desc" = "Create or replace a file inside the working directory. Requires base_sha256 of the current content; every write needs user approval.";
 "tool.run_command.desc" = "Run a shell command with /bin/zsh -c inside the working directory (60s timeout, limited environment). Every call needs user approval.";
+"tool.run_command.desc_isolated" = "Run a shell command with /bin/zsh -c in a Seatbelt-isolated workspace (60s timeout). Only the workspace is writable; network and reads outside it are denied by default. Do not attempt network access or external project caches. Every call needs user approval.";
 
 /* Agent — 工具结果 */
 "tool.list_directory.result" = "%1$d entries in %2$@:";
@@ -49,6 +50,7 @@
 "approval.tool" = "Tool: %1$@";
 "approval.path" = "Path";
 "approval.command" = "Command";
+"approval.request" = "Request Details";
 "approval.diff" = "Changes";
 "approval.warnings" = "Warnings";
 "approval.new_file_badge" = "New file";
@@ -59,6 +61,7 @@
 "approval.summary.command" = "Run command: %1$@";
 "approval.warn.binary" = "Target file does not look like UTF-8 text; the diff may be unreadable.";
 "approval.warn.command_env" = "The command runs with your user privileges in the working directory. Only PATH/HOME/LANG/TMPDIR are passed to it. The working-directory limit is a path policy, not a sandbox.";
+"approval.warn.command_sandboxed" = "The command is wrapped by Seatbelt isolation: only the workspace is writable, and network and outside file reads are denied by default. This covers only this run_command subprocess, not the whole app, other tools, or MCP subprocesses.";
 
 /* Agent — 编排器 */
 "orchestrator.busy" = "An agent run is already in progress.";

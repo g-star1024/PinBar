@@ -60,6 +60,11 @@
 "assistant.agent.workdir.choose" = "选择目录…";
 "assistant.agent.workdir.panel_message" = "选择 Agent 的工作目录；Agent 的文件与命令操作都限制在该目录内。";
 "assistant.agent.workdir_required" = "请先选择工作目录。";
+"assistant.agent.sandbox.enabled" = "强隔离";
+"assistant.agent.sandbox.tooltip" = "仅允许 run_command 写入工作区，默认拒绝网络和区外文件读取；不代表整个 App 已沙箱化。";
+"assistant.agent.sandbox.disable_title" = "关闭命令强隔离？";
+"assistant.agent.sandbox.disable_message" = "关闭后，run_command 将以你的用户权限访问文件和网络。每条命令仍需你批准；此设置不限制其他 Agent 工具。";
+"assistant.agent.sandbox.disable_confirm" = "关闭隔离";
 "assistant.agent.registry_failed" = "无法初始化 Agent 工具：%1$@";
 "assistant.agent.input_placeholder" = "向 Agent 下达任务（Enter 发送，Shift+Enter 换行）";
 "assistant.agent.send" = "发送";

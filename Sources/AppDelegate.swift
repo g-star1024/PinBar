@@ -11,7 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ProxySettings.startMonitoring()
         SpaceBootstrap.prepareAtLaunch()
         AICloudEvaluationMain.runIfRequested()
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+            && !CommandLine.arguments.contains("--cloud-evaluation") {
+            AgentTaskRecoveryStore.shared.markRunningAsInterrupted()
+            AIRecipeScheduleCoordinator.shared.start()
             BackupScheduleCoordinator.shared.start()
         }
         PanelManager.shared.installAll()

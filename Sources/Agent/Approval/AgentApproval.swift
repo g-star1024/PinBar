@@ -52,6 +52,12 @@ struct AgentApprovalRequest: Equatable {
         return nil
     }
 
+    /// 通用工具的完整审批摘要；摘要可包含多行参数。
+    var displayGenericDetail: String? {
+        if case .generic(let summary) = kind { return summary }
+        return nil
+    }
+
     /// 详情区展示的命令（run_command 时）。
     var displayCommand: String? {
         if case .runCommand(let command, _) = kind { return command }
@@ -145,6 +151,12 @@ final class AgentApprovalView: DynamicColorView {
         if let domain = request.displayDomain {
             stackView.addArrangedSubview(makeSection(header: L("ai.browser.action.domain"),
                                                      body: domain))
+        }
+
+        if let genericDetail = request.displayGenericDetail {
+            stackView.addArrangedSubview(makeSection(header: LT("Agent", "approval.request"),
+                                                     body: genericDetail,
+                                                     maxHeight: 260))
         }
 
         if let command = request.displayCommand {

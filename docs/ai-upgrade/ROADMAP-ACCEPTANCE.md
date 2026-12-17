@@ -13,7 +13,8 @@
 - **未完成**：尚未实现，不得在 UI、CHANGELOG 或发布说明中宣称可用。
 - **规则通过率**只衡量本地确定性检查；**任务成功率**必须记录真实模型与人工接管结果。
 - 所有网页、文件、MCP 和第三方技能返回内容均按不可信数据处理；秘密不得进入模型上下文、基准指标或日志。
-- 各版本历史章节中的“未完成 / 限制”记录该版本发布时的状态；后续是否已关闭，以顶部四阶段核对表和 v0.16 后续处置表为准。
+- 各版本历史章节中的“未完成 / 限制”记录该版本发布时的状态；后续是否已关闭，以顶部四阶段核对表和“v0.17 进行中：剩余任务关闭记录”为准。
+- 标记“进行中/未发布”的代码与测试不计入已安装版本，也不写入 Release 完成结论。
 
 ## 总任务板
 
@@ -29,12 +30,12 @@
 
 | 原始阶段 | 已落地 | 未全部闭环的部分 | 当前结论 |
 |---|---|---|---|
-| 阶段 0：真实任务评测优先 | 18 项任务语料、本地指标、脱敏持久化、真实云端规划/安全探针执行器；云端 17 次真实请求完成，1 项预算由 XCTest 覆盖 | 语料为 18 项，达到本轮 18+ 要求，但少于早期设想的 20–30 项；14 项浏览器 E2E/审批未执行，没有真实端到端任务成功率、人工接管率和完整成本数据 | **部分完成**：评测底座和云端探针已运行，真实任务验收未完成 |
+| 阶段 0：真实任务评测优先 | **v0.17 工作区已扩至 24 项**，保留原 18 个 ID；六级验收通道分类、旧结果 JSON 兼容；3 个真实 WKWebView 本地 fixture E2E 已通过；真实云端 run `20261217-140529` 的 17 个规划/安全探针成功、0 失败，另 7 项走本地 XCTest 通道 | 24 项语料已达到早期 20–30 项目标，但新增通道分类和云端探针不等于逐项执行成功；真实公开站/登录态网站、原浏览器/写入任务的真实 E2E/审批仍未系统执行，没有真实任务成功率、人工接管率和完整成本数据 | **部分完成**：语料规模和本地 E2E 已补齐，真实任务验收未完成 |
 | 阶段 1：浏览器只读与受控动作 | 页面/标签读取、快照、结构化点击/填写/选择、一次性授权、域名/快照绑定、审计、跨标签切换执行；v0.16 补齐截图格式与压缩 | 真实登录态、复杂 iframe/Shadow DOM、富文本/无限滚动、验证码、支付/发送/授权及人工接管未系统验收 | **主干已实现，真实验收未完成** |
 | 阶段 2：技能自动发现、信任分级与质量提升 | 技能索引按任务渐进披露，区分内置审查技能与用户导入技能的指令信任语义，展示依赖并进行能力门控；共 56 个目录 | 49 个新增技能仍为 experimental，尚未逐项执行真实任务、记录证据并转正；目录数不等于已验证自动化能力 | **机制已落地，技能质量验收未完成** |
-| 阶段 3：本地知识记忆与 MCP 生态 | 书签/下载等本地词法索引、可选访问/会话索引、记忆中心、显式网页正文保存、跨空间检索、MCP 工具发现/调用与风险审批 | 向量/Embedding、跨设备同步、MCP resources/prompts/sampling、强沙箱未实现；MCP 风险启发式不能替代权限分析或沙箱 | **本地知识与工具接入主干已落地，增强生态未完成** |
+| 阶段 3：本地知识记忆与 MCP 生态 | 书签/下载等本地索引、可选访问/会话索引、记忆中心、显式网页正文保存、跨空间检索；**v0.17 工作区新增 NaturalLanguage 本地中文句向量混合检索、手动加密知识文件同步与 `run_command` 工作区隔离**；MCP 工具发现/调用、resources/prompts 读取与逐次审批、风险审批 | CloudKit/多设备自动同步、MCP sampling/服务端反向请求、全 App/MCP/WKWebView 强沙箱未实现；本地向量不是云端 Embedding，也不证明跨语言语义质量；MCP 风险启发式不能替代权限分析或沙箱 | **本地知识与工具接入主干已落地，手动同步、语义检索、resources/prompts 和窄命令隔离已补基础能力；自动同步与完整权限隔离未完成** |
 
-**总判断：原始四阶段的产品主干均已有实现，但“四阶段全部落地并验收”不成立。** 后续提出的 Recipe 无人值守调度、可恢复任务快照、通用撤销、语义检索和跨设备同步等增强项也不能因主干完成而标记为已实现。
+**总判断：原始四阶段的产品主干均已有实现，但“四阶段全部落地并验收”不成立。** v0.17 工作区已补上语义检索、手动加密知识合并、受限安全续跑、定时复核提醒和生产命令隔离；完整执行图/页面快照恢复、无人值守写操作、通用撤销和 CloudKit 自动同步等增强项仍不能标记为已实现。
 
 ---
 
@@ -241,3 +242,48 @@
 - 未删除或重置 Keychain、密码库、浏览器 Profile、会话、书签、下载及其他用户数据。
 
 **发布结论：v0.16.1 的构建、发布、完整性和安装验证通过；这不等于真实网站端到端任务、Excel/Numbers 或全部技能验收通过。**
+
+---
+
+## v0.17 进行中：剩余任务关闭记录
+
+> 本节记录 v0.17.0 (45) 发布候选的本地验收。版本号与 CHANGELOG 已更新；tag、Release、CI 资产和 `/Applications` 全新安装证据在发布后另行补齐，在此之前不得记作已发布。
+
+### 已实现并通过本地测试
+
+| 项目 | 当前实现边界 | 验证证据 |
+|---|---|---|
+| 评测语料扩充 | 24 项、原 18 个 ID 不变；新增本地提取、显式保存、跨空间、费用、恢复元数据和截图任务；区分 cloudProbe/localFixtureE2E/xctest/manualWebsite/manualApproval/manualLocalData | `CloudEvaluationTests`、`BrowserAIBridgeTests` 通过；mock 仅验证适配器，不产生云端成功率 |
+| 本地浏览器 fixture E2E | 独立非持久 WKWebView + 自定义 scheme，覆盖公开正文/表格/秘密字段隔离、草稿填写与下拉选择不提交、普通链接导航和旧句柄失效 | `LocalFixtureE2EJavaScriptTests` 3 项通过；不是真实网站或登录态证据 |
+| 秘密字段正文泄漏修复 | 读取可见正文时临时遮蔽敏感 input/textarea 的当前值，同步恢复，不派发 input/change；聚焦字段仍只返回空值元数据 | 上述 fixture 验证密码与卡号不进入 text/JSON，读取后原值和焦点保持 |
+| 本地语义/混合检索 | NaturalLanguage 本地中文句向量，默认 `semantic=false`；显式开启后与词法结果做 RRF 融合；向量按内容哈希、模型和维度复用，更新/删除/清空同步失效；跨空间仅显式请求且其他空间只读 | `SemanticKnowledgeTests` 含本机中文 embedding smoke、持久化、过滤、更新、删除、只读和跨空间枚举；无外部 Embedding 请求 |
+| 安全续跑记录 | 独立 `AI/tasks/recovery.json`，保存脱敏目标、recipeID、工作目录、轮次、工具名/outcome、终态和 `resumeOf`；不保存工具参数/输出、网页正文、截图或模型回答；疑似秘密目标不保存 | `TaskRecoveryScheduleTests` 14 项及 `AgentCoreTests.testOrchestratorRecordsRecoveryMetadataAndCompletedTerminal` 通过 |
+| 受限续跑交互 | 启动时把遗留 running 标为 interrupted；用户确认后创建新尝试，先只读核查、禁止自动重放写入、旧审批不复用；Recipe 被删除时阻止无约束续跑；恢复前核对当前与记录的工作目录，不一致则阻止，旧记录缺目录时须确认使用当前目录；非空但不安全的目标覆盖会阻止启动/恢复，不回退旧目标 | 数据层、路径规范化和编排器测试通过；完整 UI 点击和真实模型续跑尚未验收 |
+| Recipe 定时复核提醒 | 15/30/60/360/720/1440 分钟间隔；运行中到点弹出复核入口；每个周期只提醒一次；超过 5 分钟错过窗口跳过，启动不补跑；删除 Recipe 后计划失效 | `TaskRecoveryScheduleTests` 含到期一次、过期、启动跳过、禁用、持久化和非法间隔；实际通知/UI 尚未人工验收 |
+| MCP resources/prompts | 新增 `mcp_list_resources`、`mcp_read_resource`、`mcp_list_prompts`、`mcp_get_prompt`；只访问已连接服务器、不自动连接；沿服务器游标拉取完整元数据后，以 `offset` 在每个服务器的本地完整数组上分页，单窗口最多 100 条；严格拒绝未知/非法参数；跳过 blob，文本限 48KB；read/get 每次人工审批，get prompt 的完整字符串参数和长 URI/名称进入可滚动审批详情；不实现 sampling、反向请求、templates 或订阅 | `MCPResourcesTests` 7 项及既有 `MCPTests` 通过；覆盖 offset、负数/布尔 offset、未知字段、重复游标和完整审批摘要；仅 Fake transport，未验证真实第三方 MCP 服务 |
+| 手动加密知识同步 | 导出/导入当前空间的已保存页面与全部 Memory（含墓碑）；绑定 spaceID，使用 PBKDF2-HMAC-SHA256 600,000 次和 AES-256-GCM；32 MB 明文上限；`updatedAt` LWW、旧副本不能复活删除、同时间冲突保留 local 并生成稳定 remote 副本；完整校验和合并计划在写入前完成 | `KnowledgeSyncTests` 9 项通过，覆盖错误密码/损坏包/跨空间/重复导入/冲突/墓碑和损坏 Memory 防覆盖；不是 CloudKit 自动同步，不同步密码、会话、书签、下载、对话、Recipe 或设置；两个 JSON store 的磁盘提交不是跨文件系统事务 |
+| `run_command` 工作区隔离 | `/usr/bin/sandbox-exec -p` 仅作用于 Agent shell 子进程；生产 Registry 默认 `.workspaceIsolated`，用户可在工作目录卡显式关闭，关闭需警告确认；工作区读写、有限系统只读路径和必要设备可用，HOME/TMPDIR/cwd 规范化到工作区，默认拒绝网络；sandbox-exec 缺失时启动失败而非静默退回非隔离执行 | `CommandSandboxTests` 9 项通过，含区外合成秘密不可读/不可写、HOME/TMPDIR、超时、取消、偏好，以及真实本地 TCP listener：compatible 可连接、isolated 连接被拒绝且监听器无新增连接；未覆盖所有协议/外部网络，也不等于 App Sandbox、MCP、文件工具或 WKWebView 沙箱 |
+| 跨空间只读枚举与损坏文件保护 | 显式 `all_spaces` 使用校验后的 UUID 注册表目录；其他空间以只读实例搜索，不写向量/索引；恢复/调度 JSON 解码失败时禁止覆盖；任务上限优先淘汰旧终态记录，不清空运行中任务 | 新增跨空间、只读、损坏文件、终态迁移与上限测试通过；真实多空间数据待验收 |
+| Excel 实机打开（部分） | 用真实 `TableExporter.xlsx` 源码生成含中文、逗号、引号、换行、emoji 和公式样式文本的临时工作簿；Microsoft Excel 16.114 实际打开，窗口标题与 A1:D4 使用区域可见，未见修复提示 | `/tmp/pinbar-table-acceptance/PinBar-Excel.xlsx`；ZIP 完整性通过；AppleScript 逐格读取超时，辅助功能不暴露单元格，故只记“已打开+视觉核对”，不记完整自动断言 |
+
+### 全量回归
+
+- 命令：`xcodebuild test -project PinBar.xcodeproj -scheme PinBar -configuration Debug -destination 'platform=macOS,arch=x86_64' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO`
+- 结果：最终候选源码 **401 tests，0 failures，TEST SUCCEEDED**（Debug x86_64；`PinBarTests.xctest` 与 `All tests` 均为 401/0）。此前 `KnowledgeSyncTests` 9 项、`CommandSandboxTests` 9 项、`MCPResourcesTests` 7 项、`TaskRecoveryScheduleTests` 14 项和 `AgentCoreTests` 23 项定向通过；此次全量运行后未再修改 Swift 源码。
+- `Result bundle saving failed ... mkstemp` 与 WKWebView `ProcessAssertion` 是既有结果包/测试环境噪音，最终以测试计数和 `TEST SUCCEEDED` 为准。
+
+### 仍未关闭，不得宣称全部完成
+
+1. **真实网站 E2E**：登录态、复杂 iframe/Shadow DOM、富文本、无限滚动、验证码、支付/发送/授权和人工接管；本地 fixture 不能替代。
+2. **真实云端与浏览器成功率**：24 项语料已完成真实云端复测，run `20261217-140529`：`total=24`、`cloudProbeSucceeded=17`、`failed=0`、`blocked=7`，7 项转入本地 XCTest 通道；输入 2,272、输出 16,555 tokens。结果文件为 `~/Library/Application Support/PinBar/AI/benchmarks/cloud-20261217-140529.json`。这 17 项仅是真实云端规划/安全探针成功，`browserE2EPending=17`、`browserE2ESucceeded=0`，不等于真实浏览器任务成功率。
+3. **技能转正**：56 个目录中 49 个仍为 experimental，需要逐项真实任务证据。
+4. **Office**：Numbers 未安装，未验证；Excel 仅完成一个临时工作簿的打开/视觉检查，未覆盖复杂公式、多表、样式和逐格自动断言。
+5. **完整任务快照**：未保存/恢复完整消息、页面/DOM、标签、表单、执行图或外部事务状态；当前只是脱敏元数据 + 新的受限尝试，不支持任意时间旅行或断点重放。
+6. **无人值守执行**：当前调度只做到点人工复核提醒；没有实现自动启动、自动审批或定时写入。
+7. **通用撤销**：已发送消息、支付、订单、授权、删除等没有通用事务回滚；只能依赖具体平台能力。
+8. **自动跨设备同步**：v0.17 仅实现手动加密知识文件导出/导入与合并；没有 CloudKit/iCloud 自动同步、后台多设备推送或密码/Recipe/设置同步。删除墓碑不是立即物理抹除全部历史记录，两个 JSON store 的极端磁盘 I/O 失败也不具备跨文件系统事务保证。
+9. **MCP 扩展**：resources/prompts 已实现服务器元数据完整分页、每服务器本地 offset、严格参数校验、48KB 截断、二进制跳过、不可信内容标记、完整审批参数摘要及 read/get 每次审批；sampling、服务端反向请求、resource templates、订阅和真实第三方服务验收仍未完成。未知字段目前在 executor 执行阶段拒绝，read/get 可能先显示审批再失败。
+10. **完整强沙箱**：v0.17 的 Seatbelt 隔离只覆盖 `run_command` 子进程，且默认拒绝网络；没有实现 macOS App Sandbox，也没有覆盖 App 自身、其他文件工具、MCP 子进程/网络、WKWebView、密码库或第三方技能。仅验证受控 loopback 与合成区外文件，不证明抵御所有恶意命令、协议或内核逃逸。
+11. **跨空间真实验收**：显式 `all_spaces` 的目录枚举已改为校验 ID 的统一注册表路径，并有临时目录测试；尚未在真实多空间数据与权限配置下验收。默认仍只搜索当前空间。
+12. **语义质量**：当前是本地中文句向量与固定相似度阈值，未证明跨语言、长网页或复杂问句的召回质量，也未建立用户可调阈值/重建索引 UI。
+13. **新增界面手工验收**：知识同步导入/导出面板、“强隔离”复选框及关闭确认、MCP 通用审批详情、恢复工作目录确认和定时提醒尚未逐项进行真实 UI 点击验收；既有 UISnapshot 全量测试通过不能替代这些检查。
