@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased（main）— 2026-12-17
+
+### 修复 / Fixed
+- **AI 工具窗口关闭路径**：Recipe 管理、知识库与记忆、模型路由页增加固定可见的关闭/取消按钮和 Escape；统一 sheet 与独立窗口的关闭行为，Recipe 编辑器补齐 Escape。
+- **技能选择器高度**：独立 AI 聊天与 Agent 的全量技能 `NSMenu` 改为限高、可滚动的表格 popover，并适配屏幕剩余高度。
+- **网页 AI 悬浮窗选择能力**：输入区新增技能和模型选择；技能会在后续请求中激活并注入 prompt，模型沿用 App 的默认 profile 配置。
+
+### 验证 / Verification
+- 最终全量 **404 项 XCTest、0 failures，TEST SUCCEEDED**；新增选择器高度、窄屏按钮、输入卡回调和工具窗口 Escape 出口测试。
+- 代码 commit 为 `e31aaee04864809e2a880525ba3de82432c667b7`。本节是 main 未发布记录，未创建新 tag 或公开 Release；真实窗口关闭、popover 滚动、窄屏布局、技能实际注入和模型请求切换仍待人工 UI 验收。
+- 已从该 commit 构建通用 Release 并全新安装到 `/Applications/PinBar.app`；签名、AI 资源和启动路径核验通过。Info.plist 仍为 `0.17.1 (46)`，用于区分公开 v0.17.1 DMG 的依据是本次 main 构建的可执行文件 SHA-256：`170b4cf6deb8adfcd33be3daed4e4e1842b4815cdb6b2cfd9974f947e2871ba6`。
+
 ## v0.17.1 — 2026-12-17
 
 ### 修复 / Fixed

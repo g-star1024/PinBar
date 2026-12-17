@@ -325,6 +325,16 @@
 - **安装版真实公开表格导出复验未完成**：自动化未能稳定区分 main panel、固定站点 panel 与临时 panel，AI 覆盖层和保存面板也未形成可复核的新导出文件。因此没有取得“每张 sheet 为 1 行表头 + 4 行数据”的安装版证据，不能把该复验记为通过；现有现象也不足以单独定性为产品缺陷。
 - 后续停止会激活窗口、抢占用户操作的前台 UI 自动化。安装版导出、独立 Agent、真实表单/审批及其他可见界面的验收继续保持“待真实 UI 验收”；后台 WKWebView 或本地 fixture 结果会单独标注，不冒充安装版 Agent E2E。
 
+### main 未发布 UI 修复与本地安装记录（2026-12-17）
+
+- 代码 commit：`e31aaee04864809e2a880525ba3de82432c667b7`，已推送 `origin/main`；本次未创建新 tag、GitHub Release 或 CI DMG。
+- Recipe 管理、知识库与记忆、模型路由页增加固定可见的关闭/取消按钮及 Escape，并通过 `AIToolWindowPresenter` 统一 `endSheet`/普通关闭；Recipe 编辑器补齐 Escape。其他自定义模态窗口经只读静态盘点，未发现新的高置信同类阻塞。
+- 技能与模型列表改为限高滚动 `NSPopover + NSTableView`；网页 AI 悬浮窗接入技能和模型按钮。技能选择作用于当前悬浮窗后续请求并注入技能 prompt，模型选择修改现有全局默认 profile，不是每个悬浮窗独立模型。
+- 最终全量 Debug x86_64 测试：`Executed 404 tests, with 0 failures (0 unexpected)`，结果 `** TEST SUCCEEDED **`。`git diff --check` 与中英文 `Assistant.strings` 语法校验通过；这些自动化结果不替代真实 UI 和真实模型请求验收。
+- 本地安装：已从 `e31aaee` 的通用 Release 构建全新安装到 `/Applications/PinBar.app`，未采用覆盖式 ditto；`codesign --verify --deep --strict` 与 `Tools/verify_ai_resources.py` 均通过，启动后确认可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。安装可执行文件 SHA-256 为 `170b4cf6deb8adfcd33be3daed4e4e1842b4815cdb6b2cfd9974f947e2871ba6`；旧 App 备份在 `/tmp/PinBar-old-pre-ui-e31aaee.app`。
+- 版本说明：本次未做新版本号 bump，也未移动或新增 tag，因此 Info.plist 仍为 `0.17.1 (46)`；该安装是 main 源码构建，不等同于 v0.17.1 tag 的公开 DMG。
+- 仍待真实 UI 验收：sheet 收起和标题栏关闭、Escape、嵌套 Recipe 编辑器、长列表滚动与屏幕边界、悬浮窗窄屏布局、模型切换及技能实际注入。未进行会抢占用户操作的前台 UI 自动化。
+
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
 - 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。
