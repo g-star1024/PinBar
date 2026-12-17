@@ -55,17 +55,25 @@ final class RecipeSettingsViewController: NSViewController, NSTableViewDataSourc
         scroll.heightAnchor.constraint(equalToConstant: 330).isActive = true
         stack.addArrangedSubview(scroll)
 
+        let close = button(L("ai.recipe.close"), action: #selector(closeToolWindow))
+        close.keyEquivalent = "\u{1b}"
+        close.setAccessibilityIdentifier("ai.recipe.close")
         stack.addArrangedSubview(row(
             button(L("ai.recipe.new"), action: #selector(newRecipe)),
             button(L("ai.recipe.replay"), action: #selector(replaySelected)),
             button(L("ai.recipe.schedule"), action: #selector(scheduleSelected)),
             button(L("ai.recipe.checkpoints"), action: #selector(showCheckpoints)),
-            button(L("ai.recipe.delete"), action: #selector(deleteSelected))
+            button(L("ai.recipe.delete"), action: #selector(deleteSelected)),
+            close
         ))
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
         stack.addArrangedSubview(statusLabel)
         reload()
+    }
+
+    @objc private func closeToolWindow() {
+        AIToolWindowPresenter.dismiss(self)
     }
 
     private func reload() {
@@ -149,7 +157,7 @@ final class RecipeSettingsViewController: NSViewController, NSTableViewDataSourc
         alert.beginSheetModal(for: view.window!) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             self?.onReplay?(recipe)
-            self?.view.window?.close()
+            self?.closeToolWindow()
         }
     }
 
@@ -259,12 +267,21 @@ final class ModelRoutingViewController: NSViewController {
         scroll.hasVerticalScroller = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scroll)
+
+        let footer = NSStackView()
+        footer.orientation = .horizontal
+        footer.spacing = 8
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(footer)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.topAnchor, constant: 12),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12),
-            stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor, constant: -20)
+            scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
+            stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor, constant: -20),
+            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+            footer.heightAnchor.constraint(equalToConstant: 24)
         ])
         let hint = NSTextField(wrappingLabelWithString: L("ai.routing.hint"))
         hint.font = .systemFont(ofSize: 11)
@@ -319,8 +336,13 @@ final class ModelRoutingViewController: NSViewController {
         stack.addArrangedSubview(row(L("ai.budget.pricing.output"), outputPrice))
         stack.addArrangedSubview(row(L("ai.budget.pricing.cap"), costCap))
 
+        let cancel = NSButton(title: L("ai.recipe.cancel"), target: self,
+                              action: #selector(cancelEditing))
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.setAccessibilityIdentifier("ai.routing.cancel")
         let save = NSButton(title: L("ai.routing.save"), target: self, action: #selector(save))
-        stack.addArrangedSubview(save)
+        footer.addArrangedSubview(cancel)
+        footer.addArrangedSubview(save)
     }
 
     private func configure(_ button: NSPopUpButton, selected: UUID?) {
@@ -371,7 +393,11 @@ final class ModelRoutingViewController: NSViewController {
             }
             AIModelPricingStore.save(prices)
         }
-        view.window?.close()
+        AIToolWindowPresenter.dismiss(self)
+    }
+
+    @objc private func cancelEditing() {
+        AIToolWindowPresenter.dismiss(self)
     }
 
     private func row(_ title: String, _ button: NSView) -> NSStackView {
@@ -448,6 +474,8 @@ private final class RecipeEditorViewController: NSViewController {
         stack.addArrangedSubview(errorLabel)
         let save = NSButton(title: L("ai.recipe.save"), target: self, action: #selector(save))
         let cancel = NSButton(title: L("ai.recipe.cancel"), target: self, action: #selector(cancel))
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.setAccessibilityIdentifier("ai.recipe.editor.cancel")
         stack.addArrangedSubview(NSStackView(views: [save, cancel]))
     }
 

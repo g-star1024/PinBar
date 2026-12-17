@@ -1927,6 +1927,59 @@ final class UISnapshotTests: XCTestCase {
         card.updateControls(hasProvider: true, streaming: true)
         XCTAssertFalse(card.sendButton.isEnabled, "流式中发送按钮应禁用")
         XCTAssertTrue(card.stopButton.isEnabled, "流式中停止按钮应可用")
+
+        var skillAnchor: NSButton?
+        var modelAnchor: NSButton?
+        card.onSkillPickerRequested = { skillAnchor = $0 }
+        card.onModelPickerRequested = { modelAnchor = $0 }
+        card.skillButton.performClick(nil)
+        card.modelButton.performClick(nil)
+        XCTAssertTrue(skillAnchor === card.skillButton)
+        XCTAssertTrue(modelAnchor === card.modelButton)
+
+        card.updateSkill(title: "网页总结")
+        card.updateModel(title: "test-model")
+        XCTAssertEqual(card.skillButton.title, "网页总结")
+        XCTAssertEqual(card.modelButton.title, "test-model")
+    }
+
+    func testAIInputPickerHeightIsBounded() {
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 2, availableScreenHeight: 900), 60)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 10, availableScreenHeight: 900), 300)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 900), 340)
+        XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 56, availableScreenHeight: 200), 120)
+    }
+
+    func testBrowserChatPickerButtonsFitNarrowCard() {
+        for width in [CGFloat(320), CGFloat(540)] {
+            let card = BrowserChatInputCard()
+            let widthConstraint = card.widthAnchor.constraint(equalToConstant: width)
+            let heightConstraint = card.heightAnchor.constraint(equalToConstant: 89)
+            NSLayoutConstraint.activate([widthConstraint, heightConstraint])
+            card.layoutSubtreeIfNeeded()
+
+            XCTAssertFalse(card.hasAmbiguousLayout, "宽度 \(width) 的悬浮输入卡存在歧义布局")
+            XCTAssertGreaterThan(card.skillButton.bounds.width, 0)
+            XCTAssertGreaterThan(card.modelButton.bounds.width, 0)
+            let modelFrame = card.convert(card.modelButton.bounds, from: card.modelButton)
+            XCTAssertLessThanOrEqual(modelFrame.maxX, card.bounds.width)
+        }
+    }
+
+    func testToolWindowsHaveVisibleEscapeActions() {
+        let cases: [(NSViewController, String)] = [
+            (RecipeSettingsViewController(), "ai.recipe.close"),
+            (KnowledgeSettingsViewController(), "ai.knowledge.close"),
+            (ModelRoutingViewController(profiles: []), "ai.routing.cancel")
+        ]
+        for (controller, identifier) in cases {
+            _ = controller.view
+            let button = controller.view.descendants().compactMap { $0 as? NSButton }.first {
+                $0.accessibilityIdentifier() == identifier
+            }
+            XCTAssertNotNil(button, "\(identifier) 缺少可见关闭/取消按钮")
+            XCTAssertEqual(button?.keyEquivalent, "\u{1b}", "\(identifier) 未接通 Escape")
+        }
     }
 
     func testChatMessageStreamRendersBubbles() {

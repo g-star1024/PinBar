@@ -361,40 +361,17 @@ extension AIAssistantWindowController {
     }
 
     private func showSkillMenu(anchor: NSButton) {
-        let menu = NSMenu()
-        let clearItem = NSMenuItem(
-            title: LT("Assistant", "assistant.chat.skill.none"),
-            action: #selector(skillMenuItemClicked(_:)), keyEquivalent: "")
-        clearItem.target = self
-        clearItem.representedObject = nil
-        clearItem.state = selectedSkillIdentifier == nil ? .on : .off
-        menu.addItem(clearItem)
-        menu.addItem(.separator())
-
-        let skills = SkillCoordinator.shared.enabledSkills()
-        if skills.isEmpty {
-            let empty = NSMenuItem(
-                title: LT("Assistant", "assistant.chat.skill.empty"),
-                action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            menu.addItem(empty)
-        } else {
-            for skill in skills {
-                let item = NSMenuItem(title: skill.name,
-                                      action: #selector(skillMenuItemClicked(_:)),
-                                      keyEquivalent: "")
-                item.target = self
-                item.representedObject = skill.id
-                item.state = selectedSkillIdentifier == skill.id ? .on : .off
-                menu.addItem(item)
-            }
+        AIInputPickerPresenter.shared.present(
+            items: AIInputPickerItem.skillItems(selectedIdentifier: selectedSkillIdentifier),
+            selectedIdentifier: selectedSkillIdentifier,
+            anchor: anchor,
+            accessibilityLabel: LT("Assistant", "assistant.chat.skill.none")
+        ) { [weak self] identifier in
+            self?.selectSkill(identifier: identifier)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4),
-                   in: anchor)
     }
 
-    @objc func skillMenuItemClicked(_ sender: NSMenuItem) {
-        let identifier = sender.representedObject as? String
+    private func selectSkill(identifier: String?) {
         selectedSkillIdentifier = identifier
         selectedSkillName = nil
         if let identifier,
@@ -406,7 +383,7 @@ extension AIAssistantWindowController {
         agentSkillButton.title = title
     }
 
-    /// 模型菜单：列出全部 provider 配置，选中即切换默认模型（与设置中心一致，全局生效）。
+    /// 模型列表：列出全部 provider 配置，选中即切换默认模型（与设置中心一致，全局生效）。
     @objc func modelButtonClicked() {
         showModelMenu(anchor: modelButton)
     }
@@ -417,25 +394,19 @@ extension AIAssistantWindowController {
 
     private func showModelMenu(anchor: NSButton) {
         try? configStore.load()
-        let menu = NSMenu()
         let currentID = configStore.defaultProfile?.id
-        for profile in configStore.profiles {
-            let item = NSMenuItem(
-                title: "\(profile.model) · \(profile.name)",
-                action: #selector(modelMenuItemClicked(_:)), keyEquivalent: "")
-            item.target = self
-            // UUID 不是 plist 对象，representedObject 存 uuidString。
-            item.representedObject = profile.id.uuidString
-            item.state = profile.id == currentID ? .on : .off
-            menu.addItem(item)
+        AIInputPickerPresenter.shared.present(
+            items: AIInputPickerItem.modelItems(profiles: configStore.profiles, selectedIdentifier: currentID),
+            selectedIdentifier: currentID?.uuidString,
+            anchor: anchor,
+            accessibilityLabel: LT("Assistant", "assistant.chat.model.none")
+        ) { [weak self] rawIdentifier in
+            guard let rawIdentifier, let id = UUID(uuidString: rawIdentifier) else { return }
+            self?.selectModel(id: id)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 4),
-                   in: anchor)
     }
 
-    @objc func modelMenuItemClicked(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let id = UUID(uuidString: raw) else { return }
+    private func selectModel(id: UUID) {
         do {
             try configStore.setDefault(id: id)
             refreshProviderState()

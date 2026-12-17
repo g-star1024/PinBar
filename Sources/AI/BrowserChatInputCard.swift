@@ -18,11 +18,15 @@ final class BrowserChatInputCard: AIComposerCard, NSTextViewDelegate {
 
     let sendButton = AIComposerIconButton()
     let stopButton = NSButton()
+    let skillButton = NSButton()
+    let modelButton = NSButton()
     let inputTextView = OverlayInputTextView()
 
     var onSend: (() -> Void)?
     var onStop: (() -> Void)?
     var onTextChange: (() -> Void)?
+    var onSkillPickerRequested: ((NSButton) -> Void)?
+    var onModelPickerRequested: ((NSButton) -> Void)?
 
     private let inputScroll = NSScrollView()
     private let placeholderLabel = NSTextField(labelWithString: "")
@@ -50,6 +54,18 @@ final class BrowserChatInputCard: AIComposerCard, NSTextViewDelegate {
         let inputIsEmpty = inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         sendButton.isEnabled = hasProvider && !streaming && !inputIsEmpty
         stopButton.isEnabled = streaming
+    }
+
+    func updateSkill(title: String?) {
+        let resolved = title ?? LT("Assistant", "assistant.chat.skill.none")
+        skillButton.title = resolved
+        skillButton.setAccessibilityLabel(resolved)
+    }
+
+    func updateModel(title: String?) {
+        let resolved = title ?? LT("Assistant", "assistant.chat.model.none")
+        modelButton.title = resolved
+        modelButton.setAccessibilityLabel(resolved)
     }
 
     private func buildInterface() {
@@ -86,10 +102,53 @@ final class BrowserChatInputCard: AIComposerCard, NSTextViewDelegate {
         stopButton.target = self
         stopButton.action = #selector(stopClicked)
 
+        configurePickerButton(
+            skillButton,
+            title: LT("Assistant", "assistant.chat.skill.none"),
+            symbol: "sparkles",
+            identifier: "pinbar.overlay.skill",
+            action: #selector(skillClicked)
+        )
+        configurePickerButton(
+            modelButton,
+            title: LT("Assistant", "assistant.chat.model.none"),
+            symbol: "cpu",
+            identifier: "pinbar.overlay.model",
+            action: #selector(modelClicked)
+        )
+        skillButton.widthAnchor.constraint(lessThanOrEqualToConstant: 126).isActive = true
+        modelButton.widthAnchor.constraint(lessThanOrEqualToConstant: 150).isActive = true
+
+        let toolbar = NSStackView(views: [skillButton, modelButton])
+        toolbar.orientation = .horizontal
+        toolbar.alignment = .centerY
+        toolbar.spacing = 6
+        toolbar.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         install(inputScroll: inputScroll,
                 placeholder: placeholderLabel,
                 send: sendButton,
-                stop: stopButton)
+                stop: stopButton,
+                toolbar: toolbar)
+    }
+
+    private func configurePickerButton(_ button: NSButton,
+                                        title: String,
+                                        symbol: String,
+                                        identifier: String,
+                                        action: Selector) {
+        button.title = title
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        button.imagePosition = .imageLeading
+        button.target = self
+        button.action = action
+        button.cell?.lineBreakMode = .byTruncatingTail
+        button.setAccessibilityIdentifier(identifier)
+        button.setAccessibilityLabel(title)
+        button.applyAssistantStyle(.ghost,
+                                   font: .systemFont(ofSize: 10.5, weight: .medium))
+        button.setAssistantControlHeight(22)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
     }
 
     private func refreshPlaceholder() {
@@ -103,4 +162,6 @@ final class BrowserChatInputCard: AIComposerCard, NSTextViewDelegate {
 
     @objc private func sendClicked() { onSend?() }
     @objc private func stopClicked() { onStop?() }
+    @objc private func skillClicked() { onSkillPickerRequested?(skillButton) }
+    @objc private func modelClicked() { onModelPickerRequested?(modelButton) }
 }

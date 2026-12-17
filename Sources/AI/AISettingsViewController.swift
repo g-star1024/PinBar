@@ -1,5 +1,56 @@
 import AppKit
 
+final class AIToolWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) {
+        AIToolWindowPresenter.dismiss(self)
+    }
+
+    override func performClose(_ sender: Any?) {
+        if sheetParent != nil {
+            AIToolWindowPresenter.dismiss(self)
+        } else {
+            super.performClose(sender)
+        }
+    }
+}
+
+enum AIToolWindowPresenter {
+    @discardableResult
+    static func present(_ controller: NSViewController,
+                        title: String,
+                        parent: NSWindow?) -> NSWindow {
+        let window = AIToolWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .resizable]
+        window.isReleasedWhenClosed = false
+        window.title = title
+        window.center()
+        if let parent {
+            parent.beginSheet(window) { _ in
+                window.orderOut(nil)
+            }
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
+        return window
+    }
+
+    static func dismiss(_ window: NSWindow) {
+        if let parent = window.sheetParent {
+            parent.endSheet(window)
+        } else {
+            window.performClose(nil)
+        }
+    }
+
+    static func dismiss(_ controller: NSViewController) {
+        if let window = controller.view.window {
+            dismiss(window)
+        } else {
+            controller.dismiss(nil)
+        }
+    }
+}
+
 final class AISettingsViewController: NSViewController,
                                       NSTableViewDataSource,
                                       NSTableViewDelegate,
@@ -660,17 +711,9 @@ final class AISettingsViewController: NSViewController,
 
     @objc private func openKnowledgeSettings() {
         let controller = KnowledgeSettingsViewController()
-        let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable, .resizable]
-        window.isReleasedWhenClosed = false
-        window.center()
-        if let parent = view.window {
-            parent.beginSheet(window) { _ in
-                window.orderOut(nil)
-            }
-        } else {
-            window.makeKeyAndOrderFront(nil)
-        }
+        AIToolWindowPresenter.present(controller,
+                                      title: L("ai.knowledge.settings.title"),
+                                      parent: view.window)
     }
 
     @objc private func openRecipes() {
@@ -678,25 +721,16 @@ final class AISettingsViewController: NSViewController,
         controller.onReplay = { recipe in
             AIAssistantWindowController.shared.showAgentRecipe(recipe)
         }
-        presentToolWindow(controller, title: L("ai.recipe.settings.title"))
+        AIToolWindowPresenter.present(controller,
+                                      title: L("ai.recipe.settings.title"),
+                                      parent: view.window)
     }
 
     @objc private func openRouting() {
         let controller = ModelRoutingViewController(profiles: configStore.profiles)
-        presentToolWindow(controller, title: L("ai.routing.settings.title"))
-    }
-
-    private func presentToolWindow(_ controller: NSViewController, title: String) {
-        let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable, .resizable]
-        window.isReleasedWhenClosed = false
-        window.title = title
-        window.center()
-        if let parent = view.window {
-            parent.beginSheet(window) { _ in window.orderOut(nil) }
-        } else {
-            window.makeKeyAndOrderFront(nil)
-        }
+        AIToolWindowPresenter.present(controller,
+                                      title: L("ai.routing.settings.title"),
+                                      parent: view.window)
     }
 
     @objc private func clearBrowserAudit() {

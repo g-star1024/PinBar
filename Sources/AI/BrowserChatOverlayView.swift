@@ -12,6 +12,8 @@ final class BrowserChatOverlayView: DynamicColorView {
     var onNewConversation: (() -> Void)?
     var onSend: (() -> Void)?
     var onStop: (() -> Void)?
+    var onSkillPickerRequested: ((NSButton) -> Void)?
+    var onModelPickerRequested: ((NSButton) -> Void)?
     var onOpenSettings: (() -> Void)?
     var onRetry: (() -> Void)?
     var onSuggestion: ((String) -> Void)?
@@ -135,6 +137,14 @@ final class BrowserChatOverlayView: DynamicColorView {
 
     func updateControls() {
         inputCard.updateControls(hasProvider: hasProvider, streaming: isStreaming)
+    }
+
+    func updateSkillSelection(name: String?) {
+        inputCard.updateSkill(title: name)
+    }
+
+    func updateModelSelection(name: String?) {
+        inputCard.updateModel(title: name)
     }
 
     // MARK: 界面构建
@@ -314,6 +324,12 @@ final class BrowserChatOverlayView: DynamicColorView {
         inputCard.onSend = { [weak self] in self?.onSend?() }
         inputCard.onStop = { [weak self] in self?.onStop?() }
         inputCard.onTextChange = { [weak self] in self?.updateControls() }
+        inputCard.onSkillPickerRequested = { [weak self] anchor in
+            self?.onSkillPickerRequested?(anchor)
+        }
+        inputCard.onModelPickerRequested = { [weak self] anchor in
+            self?.onModelPickerRequested?(anchor)
+        }
 
         NSLayoutConstraint.activate([
             suggestionsStack.topAnchor.constraint(equalTo: messageStream.bottomAnchor, constant: 4),

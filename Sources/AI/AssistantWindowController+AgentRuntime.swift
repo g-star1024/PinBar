@@ -255,18 +255,14 @@ extension AIAssistantWindowController {
 
     private func openRecipeEditor(goal: String, tools: Set<String>, domain: String?) {
         let controller = RecipeSettingsViewController()
-        let toolWindow = NSWindow(contentViewController: controller)
-        toolWindow.styleMask = [.titled, .closable, .resizable]
-        toolWindow.isReleasedWhenClosed = false
-        toolWindow.center()
-        toolWindow.title = L("ai.recipe.settings.title")
-        controller.beginNewRecipe(goal: goal,
-                                   domains: Set([domain].compactMap { $0 }),
-                                   tools: tools)
-        if let parent = window {
-            parent.beginSheet(toolWindow) { _ in toolWindow.orderOut(nil) }
-        } else {
-            toolWindow.makeKeyAndOrderFront(nil)
+        AIToolWindowPresenter.present(controller,
+                                      title: L("ai.recipe.settings.title"),
+                                      parent: window)
+        DispatchQueue.main.async {
+            guard controller.view.window != nil else { return }
+            controller.beginNewRecipe(goal: goal,
+                                      domains: Set([domain].compactMap { $0 }),
+                                      tools: tools)
         }
     }
 

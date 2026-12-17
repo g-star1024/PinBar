@@ -29,6 +29,8 @@ final class BrowserChatOverlayController: NSObject {
     private var conversationID: UUID?
     private var activeRequestID: UUID?
     private var hasProvider = false
+    private var selectedSkillIdentifier: String?
+    private var selectedSkillName: String?
     private var lastFailedInput: String?
     private var failedRequestAccepted = false
     private var isRetryableFailure = false
@@ -173,6 +175,12 @@ final class BrowserChatOverlayController: NSObject {
         overlay.onNewConversation = { [weak self] in self?.startNewConversation() }
         overlay.onSend = { [weak self] in self?.sendCurrentMessage() }
         overlay.onStop = { [weak self] in self?.stopStreaming() }
+        overlay.onSkillPickerRequested = { [weak self] anchor in
+            self?.showSkillPicker(anchor: anchor)
+        }
+        overlay.onModelPickerRequested = { [weak self] anchor in
+            self?.showModelPicker(anchor: anchor)
+        }
         overlay.onOpenSettings = {
             SettingsWindowController.shared.showSettings(pane: "ai")
         }
@@ -322,6 +330,12 @@ final class BrowserChatOverlayController: NSObject {
             prompt += "\n" + LT("Assistant", "assistant.overlay.page_unavailable")
         }
         do {
+            if let identifier = selectedSkillIdentifier {
+                let body = try SkillCoordinator.shared.activate(identifier)
+                let skillPrompt = LT("Assistant", "assistant.chat.skill_prompt_format",
+                                     selectedSkillName ?? identifier) + "\n\n" + body
+                prompt = [skillPrompt, prompt].joined(separator: "\n\n")
+            }
             _ = try chatService.sendMessage(text,
                                             conversationID: conversationID,
                                             systemPrompt: prompt,
@@ -439,10 +453,55 @@ final class BrowserChatOverlayController: NSObject {
     private func refreshProviderState() {
         try? configStore.load()
         hasProvider = configStore.defaultProfile != nil
+        overlay.updateModelSelection(name: configStore.defaultProfile?.model)
         overlay.updateState(hasProvider: hasProvider,
                             streaming: activeRequestID != nil || chatService.isStreaming)
         if hasProvider, activeRequestID == nil {
             overlay.statusText = LT("Assistant", "assistant.chat.status.ready")
+        }
+    }
+
+    private func showSkillPicker(anchor: NSButton) {
+        AIInputPickerPresenter.shared.present(
+            items: AIInputPickerItem.skillItems(selectedIdentifier: selectedSkillIdentifier),
+            selectedIdentifier: selectedSkillIdentifier,
+            anchor: anchor,
+            accessibilityLabel: LT("Assistant", "assistant.chat.skill.none")
+        ) { [weak self] identifier in
+            self?.selectSkill(identifier: identifier)
+        }
+    }
+
+    private func selectSkill(identifier: String?) {
+        selectedSkillIdentifier = identifier
+        selectedSkillName = nil
+        if let identifier,
+           let skill = SkillCoordinator.shared.enabledSkills().first(where: { $0.id == identifier }) {
+            selectedSkillName = skill.name
+        }
+        overlay.updateSkillSelection(name: selectedSkillName)
+    }
+
+    private func showModelPicker(anchor: NSButton) {
+        try? configStore.load()
+        let currentID = configStore.defaultProfile?.id
+        AIInputPickerPresenter.shared.present(
+            items: AIInputPickerItem.modelItems(profiles: configStore.profiles, selectedIdentifier: currentID),
+            selectedIdentifier: currentID?.uuidString,
+            anchor: anchor,
+            accessibilityLabel: LT("Assistant", "assistant.chat.model.none")
+        ) { [weak self] rawIdentifier in
+            guard let rawIdentifier, let id = UUID(uuidString: rawIdentifier) else { return }
+            self?.selectModel(id: id)
+        }
+    }
+
+    private func selectModel(id: UUID) {
+        do {
+            try configStore.setDefault(id: id)
+            refreshProviderState()
+        } catch {
+            overlay.statusText = error.localizedDescription
         }
     }
 }

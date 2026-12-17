@@ -22,11 +22,33 @@ final class KnowledgeSettingsViewController: NSViewController, NSTableViewDataSo
         stack.alignment = .leading
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        let contentScroll = NSScrollView()
+        contentScroll.documentView = stack
+        contentScroll.hasVerticalScroller = true
+        contentScroll.drawsBackground = false
+        contentScroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(contentScroll)
+
+        let footer = NSStackView()
+        footer.orientation = .horizontal
+        footer.spacing = 8
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        let close = NSButton(title: L("ai.recipe.close"), target: self,
+                             action: #selector(closeToolWindow))
+        close.keyEquivalent = "\u{1b}"
+        close.setAccessibilityIdentifier("ai.knowledge.close")
+        footer.addArrangedSubview(close)
+        view.addSubview(footer)
+
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
+            contentScroll.topAnchor.constraint(equalTo: view.topAnchor, constant: 20),
+            contentScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            contentScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            contentScroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
+            stack.widthAnchor.constraint(equalTo: contentScroll.contentView.widthAnchor),
+            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+            footer.heightAnchor.constraint(equalToConstant: 24)
         ])
 
         stack.addArrangedSubview(label(L("ai.knowledge.settings.hint"), secondary: true))
@@ -89,6 +111,10 @@ final class KnowledgeSettingsViewController: NSViewController, NSTableViewDataSo
         statusLabel.textColor = .secondaryLabelColor
         stack.addArrangedSubview(statusLabel)
         reloadMemories()
+    }
+
+    @objc private func closeToolWindow() {
+        AIToolWindowPresenter.dismiss(self)
     }
 
     private func reloadMemories() {

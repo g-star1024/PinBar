@@ -125,3 +125,222 @@ class AIComposerCard: DynamicColorView {
         button.applyAssistantStyle(.secondary, font: .systemFont(ofSize: Typography.caption, weight: .medium))
     }
 }
+
+struct AIInputPickerItem {
+    let identifier: String?
+    let title: String
+    let isEnabled: Bool
+
+    init(identifier: String?, title: String, isEnabled: Bool = true) {
+        self.identifier = identifier
+        self.title = title
+        self.isEnabled = isEnabled
+    }
+
+    static func skillItems(selectedIdentifier: String?) -> [AIInputPickerItem] {
+        var items = [AIInputPickerItem(
+            identifier: nil,
+            title: LT("Assistant", "assistant.chat.skill.clear")
+        )]
+        let skills = SkillCoordinator.shared.enabledSkills()
+        if skills.isEmpty {
+            items.append(AIInputPickerItem(
+                identifier: "empty-skills",
+                title: LT("Assistant", "assistant.chat.skill.empty"),
+                isEnabled: false
+            ))
+        } else {
+            items.append(contentsOf: skills.map {
+                AIInputPickerItem(identifier: $0.id, title: $0.name)
+            })
+        }
+        return items
+    }
+
+    static func modelItems(profiles: [AIProviderProfile],
+                           selectedIdentifier: UUID?) -> [AIInputPickerItem] {
+        guard !profiles.isEmpty else {
+            return [AIInputPickerItem(
+                identifier: "empty-models",
+                title: LT("Assistant", "assistant.chat.model.empty"),
+                isEnabled: false
+            )]
+        }
+        return profiles.map { profile in
+            AIInputPickerItem(identifier: profile.id.uuidString,
+                              title: "\(profile.model) · \(profile.name)")
+        }
+    }
+}
+
+enum AIInputPickerMetrics {
+    static let width: CGFloat = 280
+    static let rowHeight: CGFloat = 30
+    static let maxHeight: CGFloat = 340
+
+    static func height(itemCount: Int, availableScreenHeight: CGFloat) -> CGFloat {
+        let contentHeight = CGFloat(max(itemCount, 1)) * rowHeight
+        let screenCap = max(rowHeight, availableScreenHeight - 80)
+        return min(contentHeight, min(maxHeight, screenCap))
+    }
+}
+
+/// 限高、可滚动的技能/模型选择器。复用同一个 popover，避免旧菜单超出屏幕。
+final class AIInputPickerPresenter: NSObject, NSPopoverDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    static let shared = AIInputPickerPresenter()
+
+    private var popover: NSPopover?
+    private var tableView: NSTableView?
+    private var items: [AIInputPickerItem] = []
+    private var selectedIdentifier: String?
+    private var onSelect: ((String?) -> Void)?
+
+    func present(items: [AIInputPickerItem],
+                 selectedIdentifier: String?,
+                 anchor: NSButton,
+                 accessibilityLabel: String,
+                 onSelect: @escaping (String?) -> Void) {
+        popover?.close()
+        self.items = items
+        self.selectedIdentifier = selectedIdentifier
+        self.onSelect = onSelect
+
+        let screenHeight = anchor.window?.screen?.visibleFrame.height
+            ?? NSScreen.main?.visibleFrame.height
+            ?? 900
+        let height = AIInputPickerMetrics.height(itemCount: items.count,
+                                                  availableScreenHeight: screenHeight)
+        let contentSize = NSSize(width: AIInputPickerMetrics.width, height: height)
+        let contentView = NSView(frame: NSRect(origin: .zero, size: contentSize))
+
+        let scrollView = NSScrollView(frame: contentView.bounds)
+        scrollView.autoresizingMask = [.width, .height]
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
+
+        let tableView = AIInputPickerTableView()
+        tableView.rowHeight = AIInputPickerMetrics.rowHeight
+        tableView.headerView = nil
+        tableView.intercellSpacing = .zero
+        tableView.selectionHighlightStyle = .regular
+        tableView.allowsEmptySelection = true
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.target = self
+        tableView.action = #selector(rowClicked)
+        tableView.setAccessibilityLabel(accessibilityLabel)
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("AIInputPickerRow"))
+        column.width = AIInputPickerMetrics.width
+        column.resizingMask = .autoresizingMask
+        tableView.addTableColumn(column)
+        scrollView.documentView = tableView
+        contentView.addSubview(scrollView)
+        self.tableView = tableView
+
+        let controller = NSViewController()
+        controller.view = contentView
+        let popover = NSPopover()
+        popover.contentViewController = controller
+        popover.contentSize = contentSize
+        popover.behavior = .transient
+        popover.animates = false
+        popover.delegate = self
+        self.popover = popover
+        tableView.reloadData()
+
+        if let selectedRow = items.firstIndex(where: { $0.identifier == selectedIdentifier }) {
+            tableView.selectRowIndexes(IndexSet(integer: selectedRow), byExtendingSelection: false)
+        }
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        items.count
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let identifier = NSUserInterfaceItemIdentifier("AIInputPickerCell")
+        let cell: AIInputPickerCellView
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? AIInputPickerCellView {
+            cell = reused
+        } else {
+            cell = AIInputPickerCellView()
+            cell.identifier = identifier
+        }
+        let item = items[row]
+        cell.textField?.stringValue = item.title
+        cell.textField?.textColor = item.isEnabled ? .labelColor : .tertiaryLabelColor
+        cell.checkmark.isHidden = item.identifier != selectedIdentifier || !item.isEnabled
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        guard items.indices.contains(row) else { return false }
+        return items[row].isEnabled
+    }
+
+    @objc private func rowClicked() {
+        let row = tableView?.clickedRow ?? -1
+        let selectedRow = tableView?.selectedRow ?? -1
+        let index = row >= 0 ? row : selectedRow
+        guard items.indices.contains(index), items[index].isEnabled else { return }
+        let identifier = items[index].identifier
+        let handler = onSelect
+        popover?.close()
+        onSelect = nil
+        handler?(identifier)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        guard (notification.object as? NSPopover) === popover else { return }
+        popover = nil
+        tableView = nil
+        onSelect = nil
+    }
+}
+
+private final class AIInputPickerTableView: NSTableView {
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if let target, let action {
+                NSApp.sendAction(action, to: target, from: self)
+            }
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
+
+private final class AIInputPickerCellView: NSTableCellView {
+    let checkmark = NSImageView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+
+        let label = NSTextField(labelWithString: "")
+        label.font = .systemFont(ofSize: 12.5, weight: .medium)
+        label.lineBreakMode = .byTruncatingTail
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        textField = label
+
+        checkmark.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
+        checkmark.contentTintColor = ThemeManager.accent
+        checkmark.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(checkmark)
+
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: checkmark.leadingAnchor, constant: -8),
+            checkmark.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            checkmark.centerYAnchor.constraint(equalTo: centerYAnchor),
+            checkmark.widthAnchor.constraint(equalToConstant: 12),
+            checkmark.heightAnchor.constraint(equalToConstant: 12)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
