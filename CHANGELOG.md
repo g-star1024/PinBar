@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.15.1 — 2026-12-17
+
+### 修复 / Fixes
+- 修复 Recipe 回放按钮因遍历 `windowController` 而找不到共享助手窗口的问题，改用 `AIAssistantWindowController.shared`。
+- 回放域名限制扩展到任务期间新建的 WebView；`window.open` 在受限任务中强制面板内打开，不移交外部浏览器。
+- 下载导航先经过域名白名单；保存 Recipe 前校验必填步骤、过滤空白域名/工具项，并在编辑器内显示错误。
+- 已删除的路由 Profile 自动回退默认模型，避免任务无法启动；调整路由窗口高度。
+- v0.15.0 tag 保持不动，以 v0.15.1 作为完整修正发布。
+
 ## v0.15.0 — 2026-12-17
 
 ### 新增 / Added

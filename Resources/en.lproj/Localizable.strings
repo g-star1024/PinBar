@@ -917,6 +917,7 @@ v0.1.0
 "ai.recipe.editor.steps_placeholder" = "Open the allowed site\nRead the requested table\nPrepare a draft and ask before submission";
 "ai.recipe.save" = "Save Recipe";
 "ai.recipe.step_number" = "Step %d";
+"ai.recipe.editor.required" = "Title, goal and at least one non-empty step are required.";
 
 /* Model routing */
 "ai.routing.settings.open" = "Model Routing";

@@ -917,6 +917,7 @@ v0.1.0
 "ai.recipe.editor.steps_placeholder" = "打开允许的网站\n读取需要的表格\n准备草稿，提交前询问用户";
 "ai.recipe.save" = "保存 Recipe";
 "ai.recipe.step_number" = "第 %d 步";
+"ai.recipe.editor.required" = "请填写标题、目标和至少一个非空步骤。";
 
 /* Model routing */
 "ai.routing.settings.open" = "模型路由";

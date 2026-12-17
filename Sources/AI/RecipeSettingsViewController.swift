@@ -122,14 +122,14 @@ final class RecipeSettingsViewController: NSViewController, NSTableViewDataSourc
     }
 
     func beginNewRecipe(goal: String = "", domains: Set<String> = [], tools: Set<String> = []) {
-        let editor = RecipeEditorViewController(goal: goal, domains: domains, tools: tools) { [weak self] draft in
+        let editor = RecipeEditorViewController(goal: goal, domains: domains, tools: tools) { [weak self] draft, editor in
             guard let self else { return }
             do {
                 try self.store.save(draft)
-                self.dismiss(nil)
+                editor.dismiss(nil)
                 self.reload()
             } catch {
-                self.statusLabel.stringValue = error.localizedDescription
+                editor.showSaveError(error.localizedDescription)
             }
         }
         presentAsSheet(editor)
@@ -204,7 +204,7 @@ final class ModelRoutingViewController: NSViewController {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 390)) }
+    override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 470)) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -296,10 +296,11 @@ private final class RecipeEditorViewController: NSViewController {
     private let toolsField = NSTextField()
     private let goalView = NSTextView()
     private let stepsView = NSTextView()
-    private let completion: (AIRecipe) -> Void
+    private let errorLabel = NSTextField(wrappingLabelWithString: "")
+    private let completion: (AIRecipe, RecipeEditorViewController) -> Void
 
     init(goal: String = "", domains: Set<String> = [], tools: Set<String> = [],
-         completion: @escaping (AIRecipe) -> Void) {
+         completion: @escaping (AIRecipe, RecipeEditorViewController) -> Void) {
         initialGoal = goal
         initialDomains = domains
         initialTools = tools
@@ -346,6 +347,11 @@ private final class RecipeEditorViewController: NSViewController {
             text.font = .systemFont(ofSize: 12)
             stack.addArrangedSubview(scroll)
         }
+        errorLabel.textColor = .systemRed
+        errorLabel.font = .systemFont(ofSize: 11)
+        errorLabel.preferredMaxLayoutWidth = 570
+        errorLabel.isHidden = true
+        stack.addArrangedSubview(errorLabel)
         let save = NSButton(title: L("ai.recipe.save"), target: self, action: #selector(save))
         let cancel = NSButton(title: L("ai.recipe.cancel"), target: self, action: #selector(cancel))
         stack.addArrangedSubview(NSStackView(views: [save, cancel]))
@@ -358,11 +364,32 @@ private final class RecipeEditorViewController: NSViewController {
                          toolName: nil, instruction: String(line), requiresApproval: true,
                          verification: nil)
         }
-        let tools = Set(toolsField.stringValue.split { $0 == "," || $0 == " " }.map(String.init))
+        let tools = Set(toolsField.stringValue.split { $0 == "," || $0 == " " }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+        let domains = Set(domainsField.stringValue.split { $0 == "," || $0 == " " }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty })
         let recipe = AIRecipe(id: UUID(), title: titleField.stringValue, goal: goalView.string,
-                              allowedDomains: Set(domainsField.stringValue.split { $0 == "," || $0 == " " }.map(String.init)),
+                              allowedDomains: domains,
                               allowedTools: tools, steps: steps, createdAt: now, updatedAt: now, version: 1)
-        completion(recipe)
+        guard !titleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !goalView.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !steps.isEmpty else {
+            errorLabel.stringValue = L("ai.recipe.editor.required")
+            errorLabel.isHidden = false
+            return
+        }
+        if AIMemoryStore.looksSecret([titleField.stringValue, goalView.string, stepsView.string].joined(separator: "\n")) {
+            errorLabel.stringValue = AIRecipeError.secretLikeContent.localizedDescription
+            errorLabel.isHidden = false
+            return
+        }
+        completion(recipe, self)
+    }
+
+    func showSaveError(_ message: String) {
+        errorLabel.stringValue = message
+        errorLabel.isHidden = false
     }
 
     @objc private func cancel() { dismiss(nil) }

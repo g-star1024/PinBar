@@ -6,6 +6,7 @@ extension AIAssistantWindowController {
 
     func handleAgentEvent(_ event: AgentTimelineEvent) {
         if event.isTerminal {
+            AIRecipeScope.activeNavigationScope = nil
             for provider in BrowserAIHub.shared.allProviders() {
                 (provider as? BrowserViewController)?.activeAIRecipeScope = nil
             }

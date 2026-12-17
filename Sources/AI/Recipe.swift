@@ -112,6 +112,10 @@ final class AIRecipeStore {
 }
 
 struct AIRecipeScope: Equatable {
+    /// Temporary process-wide navigation guard for tabs created during a run.
+    /// This is not persisted and is cleared on every terminal agent event.
+    static var activeNavigationScope: AIRecipeScope?
+
     var allowedDomains: Set<String>
     var allowedTools: Set<String>
 

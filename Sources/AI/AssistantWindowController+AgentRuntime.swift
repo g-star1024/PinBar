@@ -168,7 +168,7 @@ extension AIAssistantWindowController {
         guard let fallbackProfile = configStore.defaultProfile else { return }
         let taskKind = pendingSnapshot == nil ? AITaskKind.inferred(from: text) : .screenshot
         let routedID = AIModelRoutingStore.load().profileID(for: taskKind, fallback: fallbackProfile.id)
-        guard let profile = configStore.profile(id: routedID) else { return }
+        let profile = configStore.profile(id: routedID) ?? fallbackProfile
         if pendingSnapshot != nil, profile.kind != .openAICompatible {
             let alert = NSAlert()
             alert.messageText = L("ai.screenshot.unsupported_title")
@@ -247,6 +247,7 @@ extension AIAssistantWindowController {
         let recipePrompt = recipe.map { AIRecipeStore.shared.replayPrompt($0) } ?? ""
         let scope = recipe.map { AIRecipeScope(allowedDomains: $0.allowedDomains,
                                                allowedTools: $0.allowedTools) }
+        AIRecipeScope.activeNavigationScope = scope
         for provider in BrowserAIHub.shared.allProviders() {
             (provider as? BrowserViewController)?.activeAIRecipeScope = scope
         }

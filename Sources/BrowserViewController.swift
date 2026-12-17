@@ -2433,16 +2433,17 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             decisionHandler(.cancel)
             return
         }
-        if #available(macOS 11.3, *), navigationAction.shouldPerformDownload {
-            decisionHandler(.download)
-            return
-        }
-        if let scope = activeAIRecipeScope,
+        let recipeScope = activeAIRecipeScope ?? AIRecipeScope.activeNavigationScope
+        if let scope = recipeScope,
            navigationAction.targetFrame?.isMainFrame != false,
            let url = navigationAction.request.url,
            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
            !scope.allows(domain: url.host) {
             decisionHandler(.cancel)
+            return
+        }
+        if #available(macOS 11.3, *), navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
             return
         }
         if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() {
@@ -2472,6 +2473,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             }
         }
         if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
+            // Recipe navigation cannot be enforced in an external browser.
+            if recipeScope != nil {
+                newInternalTab(url: url.absoluteString)
+                decisionHandler(.cancel)
+                return
+            }
             // 默认独立面板；⌥ 强制当前面板的内部标签。设置关闭时交给默认浏览器。
             let flags = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
             if flags.contains(.option) {

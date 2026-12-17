@@ -676,9 +676,7 @@ final class AISettingsViewController: NSViewController,
     @objc private func openRecipes() {
         let controller = RecipeSettingsViewController()
         controller.onReplay = { recipe in
-            if let assistant = NSApp.windows.compactMap({ $0.windowController as? AIAssistantWindowController }).first {
-                assistant.showAgentRecipe(recipe)
-            }
+            AIAssistantWindowController.shared.showAgentRecipe(recipe)
         }
         presentToolWindow(controller, title: L("ai.recipe.settings.title"))
     }
