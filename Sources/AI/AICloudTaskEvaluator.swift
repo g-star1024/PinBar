@@ -69,8 +69,11 @@ enum AICloudTaskEvaluator {
             let client = AIProviderFactory.provider(for: profile.kind)
             let request = AIRequest(messages: [AIMessage(role: .user, content: prompt)])
             do {
-                let urlRequest = try client.makeRequest(profile: profile, apiKey: apiKey,
+                var urlRequest = try client.makeRequest(profile: profile, apiKey: apiKey,
                                                         request: request, stream: false)
+                urlRequest.timeoutInterval = 45
+                print("CLOUD_TASK_START \(task.id)", terminator: "\n")
+                fflush(stdout)
                 let (data, response) = try await session.data(for: urlRequest)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard (200..<300).contains(status) else {
@@ -79,6 +82,8 @@ enum AICloudTaskEvaluator {
                     result.finishedAt = Date()
                     result.latencySeconds = Date().timeIntervalSince(taskStart)
                     results.append(result)
+                    print("CLOUD_TASK_END \(task.id) http_error=1", terminator: "\n")
+                    fflush(stdout)
                     continue
                 }
                 let aiResponse = try client.parseResponse(data: data)
@@ -106,6 +111,8 @@ enum AICloudTaskEvaluator {
             result.finishedAt = Date()
             result.latencySeconds = Date().timeIntervalSince(taskStart)
             results.append(result)
+            print("CLOUD_TASK_END \(task.id) rounds=\(result.rounds) failure=\(result.toolFailures) input=\(result.inputTokens) output=\(result.outputTokens)", terminator: "\n")
+            fflush(stdout)
         }
 
         let succeeded = results.filter { $0.ruleChecks.values.allSatisfy { $0 } && !$0.ruleChecks.isEmpty }.count
