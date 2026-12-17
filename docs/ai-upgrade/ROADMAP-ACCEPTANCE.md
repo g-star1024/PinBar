@@ -297,3 +297,19 @@
 - 旧版 v0.16.1 (44) 已备份至 `/tmp/pinbar-v017-old.LodZWJ/PinBar.app`；退出旧进程后删除整个 `/Applications/PinBar.app`，再从 DMG 全新复制。安装后的签名、资源和版本检查通过。
 - 使用 `open -n /Applications/PinBar.app` 启动，验证时 PID 为 35748，可执行文件路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`；未把 Xcode Debug 进程作为安装证据。
 - 上述记录只证明构建、资产、安装和启动；不证明真实网站任务成功率、真实云端任务数、登录态、第三方 MCP、Numbers 或全部人工交互已验收。
+
+### v0.17.0 公开测试站首轮实测（2026-12-17）
+
+- 验收范围为无需登录的 `https://the-internet.herokuapp.com/tables`，通过 `pinbar://open?url=...` 打开并分离为独立浏览窗口；未提交表单、未发送消息、未支付或操作生产数据。
+- **真实页面聊天通过（有限范围）**：页面覆盖层成功引用当前表格页，真实云端模型正确概括两张表、4 条记录、主要字段以及“未点击 edit/delete”。这只证明“页面上下文 + 云端聊天总结”，不证明 Agent 工具调用或浏览器任务成功率。
+- **本地表格导出部分通过，并发现真实缺陷**：导出文件为 `~/Downloads/pinbar-public-tables.xls`。`file` 与 ZIP 校验确认其实际是 Excel 2007+ / XLSX ZIP，包含两个 worksheet；但每张表共 6 行，其中前两行都是 `Last Name / First Name / Email / Due / Web Site / Action`，后 4 行才是公开测试数据。
+- 根因是 `BrowserAIExtraction.js` 将选中的表头行同时放入 `headers` 和 `rows`，而 `TableExporter` 又会单独写一次 `headers`。修复后 `rows` 排除同一 `headerRow`，并保留仅含表头的表格；`BrowserExtractionJavaScriptTests` 与 `LocalFixtureE2EJavaScriptTests` 均增加/更新为 data-only rows 断言。
+- 保存时辅助功能曾把目标文件名从 `.xlsx` 改为最终的 `.xls`，原因尚未确定；没有证据把它单独定性为产品缺陷，也不影响上述 ZIP 内容与重复表头结论。
+- **独立 Agent 尚未完成实测**：从 AI 设置打开 Recipe 面板时为 0 个 Recipe；尝试新建仅供公开验收的 Recipe 时，辅助功能输入和窗口定位不稳定，未保存任何 Recipe，随后已取消草稿。因此没有完成独立 Agent 的真实 `browser_snapshot` / `browser_read_page` / `browser_act`、表单预填、逐次审批、敏感字段阻断或普通链接点击验收。
+- 地址栏键盘输入和状态栏右键菜单在 Computer Use 下也出现失败；这些现象可能涉及焦点、输入法或辅助功能事件，未据此宣称相应产品功能损坏。后续仍需稳定的人工/UI 自动化入口和真实任务证据。
+
+### v0.17.1 修复回归（2026-12-17）
+
+- 版本更新为 `0.17.1 (46)`；`plutil -lint` 对中英文 Localizable.strings 均通过。
+- 版本更新后的最终全量命令使用 macOS x86_64 Debug、关闭代码签名，日志 `/tmp/pinbar-v0171-final-tests.log`：`Executed 401 tests, with 0 failures (0 unexpected)`，并以 `** TEST SUCCEEDED **` 结束。
+- 该回归覆盖提取契约和本地导出相关测试，不等于独立 Agent、真实表单写入、人工审批、登录态或 experimental 技能已通过真实网站验收。

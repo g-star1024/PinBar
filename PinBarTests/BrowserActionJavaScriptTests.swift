@@ -180,8 +180,7 @@ final class LocalFixtureE2EJavaScriptTests: XCTestCase {
 
         let tables = try XCTUnwrap(dictionary["tables"] as? [[String: Any]])
         XCTAssertEqual(tables.first?["headers"] as? [String], ["Item", "Owner"])
-        XCTAssertEqual(tables.first?["rows"] as? [[String]],
-                       [["Item", "Owner"], ["Research", "Lin"]])
+        XCTAssertEqual(tables.first?["rows"] as? [[String]], [["Research", "Lin"]])
         let fields = try XCTUnwrap(dictionary["fields"] as? [[String: Any]])
         let password = try XCTUnwrap(fields.first { $0["kind"] as? String == "password" })
         XCTAssertEqual(password["sensitive"] as? Bool, true)

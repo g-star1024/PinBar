@@ -38,6 +38,7 @@ final class BrowserExtractionJavaScriptTests: XCTestCase {
         XCTAssertFalse(text.contains("4111111111111111"))
         let tables = try XCTUnwrap(dictionary["tables"] as? [[String: Any]])
         XCTAssertEqual(tables.first?["headers"] as? [String], ["Item", "Owner"])
+        XCTAssertEqual(tables.first?["rows"] as? [[String]], [["Research", "Lin"]])
         let fields = dictionary["fields"] as? [[String: Any]] ?? []
         XCTAssertTrue(fields.allSatisfy { ($0["value"] as? String)?.isEmpty == true })
     }

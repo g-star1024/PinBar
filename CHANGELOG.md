@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.17.1 — 2026-12-17
+
+### 修复 / Fixed
+- **表格导出重复表头**：网页提取结果的 `rows` 现在排除已单独保存为 `headers` 的表头行，CSV/XLSX 不再出现两行相同表头；仅有表头的表格仍会保留。真实 WKWebView fixture 已补充 data-only rows 断言。
+
 ## v0.17.0 — 2026-12-17
 
 ### 新增 / Added

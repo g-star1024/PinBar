@@ -60,11 +60,13 @@
   }
 
   function tableData(table) {
-    const rows = Array.from(table.querySelectorAll('tr')).slice(0, MAX_ROWS).map(row =>
-      Array.from(row.querySelectorAll('th, td')).map(cell => clean(cell.innerText)));
     const headerRow = table.querySelector('thead tr') || table.querySelector('tr');
     const headers = headerRow ? Array.from(headerRow.querySelectorAll('th, td'))
       .map(cell => clean(cell.innerText)) : [];
+    const rows = Array.from(table.querySelectorAll('tr'))
+      .filter(row => row !== headerRow)
+      .slice(0, MAX_ROWS)
+      .map(row => Array.from(row.querySelectorAll('th, td')).map(cell => clean(cell.innerText)));
     return { headers, rows };
   }
 
@@ -78,7 +80,8 @@
         url: anchor.href
       })).filter(link => link.text && /^https?:/i.test(link.url));
     const tables = Array.from(document.querySelectorAll('table')).filter(visible)
-      .slice(0, MAX_TABLES).map(tableData).filter(table => table.rows.length);
+      .slice(0, MAX_TABLES).map(tableData)
+      .filter(table => table.headers.length > 0 || table.rows.length > 0);
     const active = document.activeElement;
     const fields = active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) ? [{
       label: active.getAttribute('aria-label') || active.name || active.id || '',
