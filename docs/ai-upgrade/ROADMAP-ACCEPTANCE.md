@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复 | v0.17.2 已发布并全新安装；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过；安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和人工 UI 验收未闭环 | v0.17.2 (47) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正 | v0.17.3 已发布并全新安装；真实浏览器导出文件、人工导入面板及安装版 UI 复核未闭环；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过，但安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.3 (48) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -350,7 +350,7 @@
 - 已从该 DMG 全新替换 `/Applications/PinBar.app` 并启动，进程路径确认来自 `/Applications`；安装后签名和 56 个技能资源再次校验通过。旧版备份于 `/tmp/PinBar-old-pre-v0.17.2-20261217-224850.app`，未删除任何用户数据目录。
 - 本条及顶部版本板的发布后更新作为独立文档提交推送到 `main`，不移动 v0.17.2 tag；发布 tag 仍指向上述 release commit。
 
-### v0.17.3 发布候选：收藏状态、弹层反馈与浏览器 CSV 密码导入（2026-12-18）
+### v0.17.3 发布与安装：收藏状态、弹层反馈与浏览器 CSV 密码导入（2026-12-18）
 
 - 版本更新为 `0.17.3 (48)`；本次提交范围仅包含五项界面修正、浏览器 CSV 导入、测试、中英文资源、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
 - 收藏按钮位于 JS 脚本按钮前；已保存状态使用实心星形和强调色，并在 URL 变化、标签切换、书签变更及工具栏刷新时更新。`HomeSiteCatalog` 合并现有书签与首页内置站点，只按 host 匹配展示状态，忽略协议、路径、query、fragment 和 `www.`，不改变实际书签数据。
@@ -359,6 +359,10 @@
 - 导入仅接受有效 HTTP(S) origin 和非空密码；以 scheme、host、显式端口和 username 作为身份，CSV 内及密码库已有重复项均跳过，不覆盖现有密码。新条目统一分配 UUID 和当前时间；无新增时不写盘，持久化失败时恢复导入前快照。
 - 最终候选源码全量 **415 项 XCTest、0 failures，TEST SUCCEEDED**；`plutil -lint`、`git diff --check` 通过，工具栏按钮顺序/状态与密码设置快照已检查。测试只使用合成 CSV 和临时密码库。
 - **尚未完成真实外部验收**：未使用真实 Chrome、Edge、Firefox 导出文件，未操作真实密码库或人工 `NSOpenPanel` 完成导入；未读取浏览器 Profile、浏览器数据库、Keychain 或真实密码。弹出方向、悬浮按钮手感和收藏高亮仍可在安装版进行人工 UI 复核；真实云端模型、真实网站及此前未闭环项目不因此次发布自动通过。
+- Release commit 为 `b3b4c855c44f0b94d0626f4baf94a6df560f8751`，annotated tag `v0.17.3` 指向该提交。Release workflow run [`50099881846`](https://github.com/g-star1024/PinBar/actions/runs/50099881846) 于 2026-12-18 成功；[GitHub Release v0.17.3](https://github.com/g-star1024/PinBar/releases/tag/v0.17.3) 已发布。
+- 实际下载并校验 `PinBar-0.17.3.dmg`：12,418,275 bytes，SHA-256 `fb141a244ce5a59a8892010fa9c8de2059fae8283d7167e15733d0e83fdc381e`，与 GitHub asset digest 及随附 `.sha256` 一致；`hdiutil verify`、`codesign --verify --deep --strict` 通过，AI 资源复查为 skills=56、experimental=49，binary architectures 为 `x86_64 arm64`，Info.plist 为 `0.17.3 (48)`。
+- 已退出旧版，将旧 App 保留到 `/tmp/PinBar-old-pre-v0.17.3-20261218-003010.app`，再从同一已验证 DMG 全新复制到 `/Applications/PinBar.app`。安装后签名、AI 资源和版本复查通过；`open -n` 启动后确认 PID `23499` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除或重置 Keychain、密码库、浏览器 Profile、会话、书签、下载等用户数据。
+- 本条及顶部版本板的发布后更新作为独立文档提交推送到 `main`，不移动 v0.17.3 tag；发布 tag 仍指向上述 release commit。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
