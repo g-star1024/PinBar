@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复 | v0.17.1 已发布并全新安装；安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和人工 UI 验收未闭环 | v0.17.1 (46) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复 | v0.17.1 已发布并全新安装；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过；安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和人工 UI 验收未闭环 | v0.17.1 (46) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -212,13 +212,13 @@
 | 真实云端 18+ 任务成功率 | **云端探针已完成，浏览器 E2E 未完成**：run `20261217-122229`，模型 `ark-code-latest`，17/17 真实云端规划/安全探针通过本地规则、0 请求失败；1 项预算由 XCTest 覆盖；输入 2,231 / 输出 15,811 tokens，平均延迟 20.95 秒；14 项浏览器 E2E/审批仍待真实环境。结果文件仅指标与脱敏备注，不含回答正文 | 真实网站/账号中执行完整 Agent 工具链和人工审批后，才能报告端到端任务成功率与人工接管率 |
 | 真实网站登录态、跨标签复杂页面、iframe/Shadow DOM、验证码、支付/发送/授权 | 未进行真实账号与人工操作验收；测试不能替代 | 用户提供可授权测试站点/账号并逐项人工确认；不得使用真实支付或敏感生产数据冒险 |
 | Excel/Numbers 实际打开、格式与公式兼容 | 已有 CSV/最小 OOXML XLSX 导出代码和测试，但未在 Excel/Numbers 人工打开验收 | 用真实 Office 应用打开导出文件并检查中文、表格、公式/格式；不虚构结果 |
-| 56 个技能全部转正 | 49 个仍为 experimental；能力注册不等于工作流验证 | 按技能逐项执行真实任务、记录证据后才能调整 maturity |
+| 56 个技能全部转正 | **未转正**：49 个 experimental 已完成静态资格预审，7 个上游技能未写 maturity（解析为 unreviewed）；没有可归因到具体 `SKILL.md` 的真实任务证据 | 按技能显式激活并记录正文哈希、任务、工具链、断言/评分和重复结果后，才能逐项调整 maturity |
 | 向量/Embedding 语义检索 | 未实现；当前为本地词法与中文 bigram | 需要明确模型/Embedding 供应商、索引迁移、删除与重建测试 |
-| 跨设备同步 | 未实现；当前知识、Recipe、记忆和设置按本地空间保存 | 需同步后端、冲突解决、端到端加密与删除语义设计 |
-| MCP resources/prompts/sampling 与强沙箱 | 未实现；当前为工具发现/调用、OAuth 部分流程和名称/描述风险审批 | 需独立协议实现、权限模型与安全测试；风险启发式不是沙箱 |
-| 通用任务状态快照、中断续跑、任意时间旅行 | 未实现；checkpoint 仅脱敏元数据 | 需可恢复执行图、页面/标签状态与幂等边界；外部动作不可自动重放 |
+| 自动跨设备同步 | **iCloud/CloudKit 等自动同步未实现**；v0.17 已实现手动加密知识文件导出/导入、LWW 合并、墓碑和冲突副本，不包含 Recipe/设置/浏览器会话自动同步 | 自动同步仍需后端、冲突解决、删除语义、迁移和多设备实测；手动文件迁移不能称为自动同步 |
+| MCP 高级能力与完整强沙箱 | v0.17 已实现 resources/prompts 的 list/read/get；`run_command` 有窄范围 Seatbelt 隔离。**sampling、服务端反向请求、resource templates、订阅及整个 App/全部工具的强沙箱仍未实现** | 需独立协议实现、权限模型与安全测试；风险启发式和 `run_command` 子进程隔离都不是全 App 沙箱 |
+| 通用任务状态快照、中断续跑、任意时间旅行 | v0.17 仅保存脱敏目标、工作目录、工具名、固定 outcome、轮次、终态和 `resumeOf`；**完整执行图、页面/标签状态恢复和任意时间旅行未实现** | 需可恢复执行图、页面/标签状态与幂等边界；外部动作不可自动重放 |
 | 任意外部动作撤销 | **无通用安全实现**：已发送消息、订单、支付、授权、删除等取决于第三方是否提供撤销/退款/恢复 API | 只能在具体站点/工具明确支持时实现特定补偿；当前以事前审批、审计和本地备份降低风险 |
-| 无人值守定时 Recipe | 未实现，也未默认开放；回放是新的受约束 Agent 任务且写操作重新审批 | 需独立后台调度、权限有效期、审计和紧急停止设计 |
+| 无人值守定时 Recipe | **未实现**；当前定时功能只是到点人工复核提醒，错过超过 5 分钟不补跑，不会自动执行 | 需独立后台调度、权限有效期、审计、紧急停止和真实无人值守验收；人工复核提醒不能称为自动回放 |
 
 ### v0.16 验收
 
@@ -275,7 +275,7 @@
 
 ### 仍未关闭，不得宣称全部完成
 
-1. **真实网站 E2E**：登录态、复杂 iframe/Shadow DOM、富文本、无限滚动、验证码、支付/发送/授权和人工接管；本地 fixture 不能替代。
+1. **真实网站 E2E**：登录态、复杂 iframe/Shadow DOM、富文本、无限滚动、验证码、支付/发送/授权和人工接管；本地 fixture 不能替代。真实公开表格的后台静态 DOM 与 writer 结构验证见下文，也不等于完整实时网站或 Agent E2E。
 2. **真实云端与浏览器成功率**：24 项语料已完成真实云端复测，run `20261217-140529`：`total=24`、`cloudProbeSucceeded=17`、`failed=0`、`blocked=7`，7 项转入本地 XCTest 通道；输入 2,272、输出 16,555 tokens。结果文件为 `~/Library/Application Support/PinBar/AI/benchmarks/cloud-20261217-140529.json`。这 17 项仅是真实云端规划/安全探针成功，`browserE2EPending=17`、`browserE2ESucceeded=0`，不等于真实浏览器任务成功率。
 3. **技能转正**：56 个目录中 49 个仍为 experimental，需要逐项真实任务证据。
 4. **Office**：Numbers 未安装，未验证；Excel 仅完成一个临时工作簿的打开/视觉检查，未覆盖复杂公式、多表、样式和逐格自动断言。
@@ -324,3 +324,31 @@
 - 退出旧实例后，将旧 v0.17.0 App 移至临时备份，再从已校验 DMG 全新 `ditto` 到 `/Applications/PinBar.app`；安装后的签名、资源和版本复查通过，并确认启动实例的可执行文件为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、密码库、浏览器 Profile、会话、书签、下载或其他用户数据。
 - **安装版真实公开表格导出复验未完成**：自动化未能稳定区分 main panel、固定站点 panel 与临时 panel，AI 覆盖层和保存面板也未形成可复核的新导出文件。因此没有取得“每张 sheet 为 1 行表头 + 4 行数据”的安装版证据，不能把该复验记为通过；现有现象也不足以单独定性为产品缺陷。
 - 后续停止会激活窗口、抢占用户操作的前台 UI 自动化。安装版导出、独立 Agent、真实表单/审批及其他可见界面的验收继续保持“待真实 UI 验收”；后台 WKWebView 或本地 fixture 结果会单独标注，不冒充安装版 Agent E2E。
+
+### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
+
+- 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。
+- 原始页面由 `curl` 经本地代理从 `https://the-internet.herokuapp.com/tables` 重新获取，共 6,164 字节，SHA-256 `cfbceac93f02e3934e26f7a28cc6c1a6cac35b77fe7c8aa3f1917f418f487f97`，保存于 `/tmp/pinbar-public-tables-20261217.html`。
+- WKWebView 直接 HTTPS 导航超时；原始 HTML 的 head 又包含 parser-blocking 外部脚本，导致离线等待时 `document.body` 尚不存在。因此本次仅在加载前移除 `<script>` 与 `<link>` 元素，原始下载文件不变、表格 markup 不变，再以公开 URL 为 base URL 加载到 WKWebView。它是**真实公开 HTML 的静态 DOM 验证**，不是 WKWebView 直连、完整实时页面或登录态 E2E。
+- 执行实际 `Resources/BrowserAIExtraction.js` 后，两张表均为 6 个 `headers` 和 4 个 data-only `rows`，每一行均为 6 列；首行表头为 `Last Name / First Name / Email / Due / Web Site / Action`，首条数据为 `Smith / John`。没有把表头重复计入数据行。完整提取摘要在 `/tmp/pinbar-public-webview-evidence.json`。
+- 随后将真实提取结果输入直接编译的实际 `Sources/AI/TableExport.swift`；临时 harness 只提供相同的 `AIBrowserTable` 数据结构和本地化桩，不经过 App、Swift `BrowserAIBridgeAdapter` 或保存面板。生成 `/tmp/pinbar-public-tables-background.xlsx`（7,501 字节，SHA-256 `c92cdc8f4246d4ac1f33a4d0be846b9cfd845c8ce6a40d88442c88340a153348`）和 `/tmp/pinbar-public-tables-background.csv`（778 字节，SHA-256 `5a7015c1652da2df4679a975c7b3e00bf583adbe956bc3bc782d02dbc02a8b59`）。
+- OOXML ZIP/XML 与 CSV 结构断言通过：两个 worksheet 均为 **5 行 × 6 列**（1 行表头 + 4 行数据），首条数据为 `Smith / John`，没有第二行重复表头；CSV 共 10 个非空数据行（含两张表各自表头）。结果见 `/tmp/pinbar-public-export-validation.json`。
+- 公开表单 JS 动作也在同一隔离方式下通过。原始 HTML 分别为 `/login`（SHA-256 `e22848c9ce188caa897f8828e1206b67399e0acf2c094dbe90942b6fb45825ed`）、`/checkboxes`（`1ac153b59a35ab8e74a1db4cede56ba83c8004999ca198aa859bf23c9fd7119b`）、`/dropdown`（`45955f3135cf257ad611243010189a1183ac13efbd2f5541f326ba7ef01adc68`）；同样只移除 parser-blocking script/link，不改表单 markup，未提交任何表单。
+  - `/login`：虚构用户名 `pinbar-fixture-user` 填充成功；错误 `expectedURL` 返回 `page_changed`；密码 handle 被标记 `sensitive=true`，填充返回 `sensitive_field`，密码仍为空，未点击登录按钮或调用表单 `submit`，最终路径仍为 `/login`；未做网络层 POST 监控，因此不声明网络层没有 POST。
+  - `/checkboxes`：初始状态 `[false, true]`，对第一个 checkbox 执行 JS click 后为 `[true, true]`，URL 不变。
+  - `/dropdown`：选择 `2` 后值为 `2`、文本为 `Option 2`；不存在的选项返回 `option_not_found`，当前选择不变。
+  - 证据分别为 `/tmp/pinbar-public-forms-login-evidence.json`、`/tmp/pinbar-public-forms-checkboxes-evidence.json`、`/tmp/pinbar-public-forms-dropdown-evidence.json`。
+- **不计为通过的范围**：安装版保存面板与文件覆盖流程、Excel/Numbers 实际打开和逐格断言、Swift tab/审批/导航版本逻辑、独立 Agent 的 `browser_snapshot` / `browser_read_page` / `browser_act`、Swift 层高危动作确认和真实提交阻断、登录态、复杂 iframe/Shadow DOM 或真实任务成功率。上述 XLSX 和表单结果是后台 JavaScript harness 产物，不是 v0.17.1 安装版 UI 导出或 Agent E2E 证据。
+
+### experimental 技能逐项资格预审（2026-12-17）
+
+本次只完成目录、frontmatter、权限声明、解析代码、测试和现有 benchmark 的逐项静态核对，**不是 49 项真实任务验收，也没有调整任何技能的 maturity**。
+
+- `Resources/BundledSkills` 共 56 个有效技能目录：49 个为 `experimental`；`doc-coauthoring`、`docx`、`pdf`、`pptx`、`xlsx`、`web-artifacts-builder`、`webapp-testing` 这 7 个上游技能未写 maturity，解析为 `unreviewed`。
+- 49 项均只有 `SKILL.md`，没有随附 golden fixtures、脚本、评测用例或证据字段。`requires` 只是静态能力名，不是真实授权、登录态或 MCP 可用性证明；其中 `none` 33、`browser.read` 12、`file.write` 2、`files` 1、`local.index` 2（组合计数不互斥）。
+- **可用合成输入做确定性/文本预审的 33 项**：`api-design`、`bookmark-organizer`、`chart-selector`、`code-review`、`csv-cleaning`、`data-dedup`、`data-dictionary`、`data-tagging`、`download-risk`、`email-drafts`、`headlines`、`image-prompts`、`json-transform`、`landing-copy`、`meeting-knowledge`、`meeting-notes`、`presentation-outline`、`proofreading`、`regex-extract`、`release-notes`、`rewrite-polish`、`selection-translator`、`seo-content`、`social-copy`、`sql-assistant`、`systematic-debugging`、`technical-writing`、`terminology`、`test-design`、`user-script-review`、`video-script`、`weekly-report`。
+- **可用公开页或可控本地网页预审的 11 项**：`competitor-analysis`、`fishing-page-check`、`job-research`、`multitab-research`、`page-summary`、`privacy-policy-summary`、`product-comparison`、`source-citations`、`table-extraction`、`tab-archiver`、`travel-research`。真实招聘、旅行等站点若遇登录墙或反爬，不据此宣称登录态验收。
+- **代表性验收依赖授权本地数据的 4 项**：`download-organizer`、`history-recall`、`saved-page-qa`、`obsidian-notes`。可先用临时目录、合成索引和测试 vault 验证，但不能替代真实授权数据、写入边界、幂等和来源追溯验收。
+- **完整验收依赖键盘、VoiceOver、缩放/对比度及人工判断的 1 项**：`accessibility-review`。自动规则和本地快照只能覆盖其中一部分。
+- 现有 `BundledSkillCatalogTests`、`BundledSkillTests`、`SkillsTests` 和资源校验只证明目录、解析、安全路径、启用和通用激活机制；云端 benchmark 没有 `skillID`、`skillVersion` 或正文哈希，不能证明某个技能被显式激活并遵循其 `SKILL.md`。
+- 因此 49 项继续保持 `experimental`，7 个上游技能也不视为已转正。后续应先为 `json-transform`（精确输出）、`page-summary`（公开页与引用）、`history-recall`（合成本地索引与来源）建立可归因证据，再按确定性数据任务、公开网页、文本 rubric、授权写入和人工无障碍的顺序逐项审查；只有真实任务证据达标后才逐项修改 maturity。
