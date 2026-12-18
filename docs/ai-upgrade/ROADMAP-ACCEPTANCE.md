@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正 | v0.17.3 已发布并全新安装；真实浏览器导出文件、人工导入面板及安装版 UI 复核未闭环；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过，但安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.3 (48) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点 | v0.17.5 已发布并全新安装；真实浏览器导出文件、人工导入面板及安装版 UI 复核未闭环；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过，但安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.5 (50) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -373,14 +373,16 @@
 - 真实浏览器导出文件、人工 `NSOpenPanel`、真实账号/网站/云端模型、第三方 MCP、Excel/Numbers、多 Space 及其他既有待验收项仍未执行，不能计为通过。Release commit、CI、DMG 摘要和安装证据在发布后补记，发布后文档提交不移动 v0.17.4 tag。
 - v0.17.4 Release commit 为 `8de4088541a9d1b0bd0f7091c92b4cecdd68bd92`，annotated tag 指向同一提交；Release workflow run [`50207350199`](https://github.com/g-star1024/PinBar/actions/runs/50207350199) 成功，[GitHub Release v0.17.4](https://github.com/g-star1024/PinBar/releases/tag/v0.17.4) 已生成。Release API 记录 `PinBar-0.17.4.dmg` 为 13,084,035 bytes、SHA-256 `096cc08b151a7c105310c12f91c97f559f417cfe7007a5d5d22e143fa0e16ac3`；未继续下载安装旧包，最终本机安装目标改为包含后续修复的 v0.17.5。
 
-### v0.17.5 发布候选：设备切换脚本与 popover 锚点修复（2026-12-18）
+### v0.17.5 发布与验收：设备切换脚本与 popover 锚点修复（2026-12-18）
 
 - 版本更新为 `0.17.5 (50)`；发布范围仅包含设备/本站 UA 切换、面板程序化缩放、两项回归测试、版本号、CHANGELOG、中英文版本摘要和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
 - 根因一是 `WKUserContentController` 中的 document-start 脚本不会因修改 `customUserAgent` 并 reload 而移除；移动模式注册的 `deviceEmulation`、`mobileTouch` 会继续作用于桌面页面。全局设备切换及本站 UA 实际变化时改为重建 WebView，并按新设备/站点配置重新注册脚本。
 - 根因二是程序化缩放沿用了边缘拖拽的累计窗口左边，且未重新同步 `NSPopover.positioningRect`。现在仅拖拽及鼠标抬起后的最终同步保留旧左边和累计偏移；设备预设、设置面板等非拖拽缩放清除旧偏移，并将 `positioningRect` 重置为状态栏按钮 bounds。
 - 最终候选源码全量 **417 项 XCTest、0 failures，TEST SUCCEEDED**。新增测试先确认移动 WebView 含 `__pinbarDeviceEmulation`，再断言切换桌面后 WebView 身份改变、脚本消失且 UA 更新；定位测试断言程序化缩放后的窗口宽度、x、y 与关闭重开一致（accuracy 1）。该窗口 frame 测试不直接识别箭头像素。
 - 真实 X 已登录页面完成一次 iPhone 14 Pro Max → Chrome macOS → iPhone 14 Pro Max 切换：等待重载后桌面三栏布局恢复；切回移动模式后实测窗口均为 `x=499, y=23, width=456, height=958`，与关闭重开完全一致，窗口截图中箭头与状态栏 X 图标居中。该结果只覆盖本次实际操作，不代表所有网站、所有屏幕位置或人工拖拽均已验收。
-- 已知边界：未逐一验证其他实时网站；跨主机导航遇到不同站点 UA 覆盖时，尚无统一的“UA 变化即重建”机制；人工边缘拖拽手感、屏幕边缘钳制及其他既有真实账号/云端模型/第三方 MCP/Office/多 Space 待验收项继续保留。Release commit、CI、DMG 和安装证据在发布后补记，发布后文档提交不移动 v0.17.5 tag。
+- 已知边界：未逐一验证其他实时网站；跨主机导航遇到不同站点 UA 覆盖时，尚无统一的“UA 变化即重建”机制；人工边缘拖拽手感、屏幕边缘钳制及其他既有真实账号/云端模型/第三方 MCP/Office/多 Space 待验收项继续保留。
+- 发布结果：release commit `af47c48951ac9206856b1fa122d9360a8ef18864`，annotated tag `v0.17.5` 指向同一提交；Release workflow run [`50214871817`](https://github.com/g-star1024/PinBar/actions/runs/50214871817) 成功，[GitHub Release v0.17.5](https://github.com/g-star1024/PinBar/releases/tag/v0.17.5) 已生成。`PinBar-0.17.5.dmg` 为 **12,422,240 bytes**，本地下载 SHA-256 与 API/`.sha256` 文件一致：`c0cfad12166462feee942f2b47dd15e54976f6675c828602df7abd1f120c451a`。
+- 安装结果：旧 `/Applications/PinBar.app` 为 0.17.3，已备份至 `/tmp/PinBar-old-pre-v0.17.5.app`；退出旧进程后删除旧 bundle，并从已挂载核验的 DMG 使用 `ditto` 全新复制到 `/Applications/PinBar.app`。安装版复核为 **0.17.5 (50)**、`x86_64 arm64`、`codesign --verify --deep --strict` 通过，AI 资源检查通过（skills=56、experimental=49、extraction=True）；`open -n` 后确认运行进程为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、书签、下载或其他用户数据。发布记录文档单独提交并推送 `main`，不移动 v0.17.5 tag。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
