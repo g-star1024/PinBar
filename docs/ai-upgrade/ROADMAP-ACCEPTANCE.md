@@ -384,6 +384,13 @@
 - 发布结果：release commit `af47c48951ac9206856b1fa122d9360a8ef18864`，annotated tag `v0.17.5` 指向同一提交；Release workflow run [`50214871817`](https://github.com/g-star1024/PinBar/actions/runs/50214871817) 成功，[GitHub Release v0.17.5](https://github.com/g-star1024/PinBar/releases/tag/v0.17.5) 已生成。`PinBar-0.17.5.dmg` 为 **12,422,240 bytes**，本地下载 SHA-256 与 API/`.sha256` 文件一致：`c0cfad12166462feee942f2b47dd15e54976f6675c828602df7abd1f120c451a`。
 - 安装结果：旧 `/Applications/PinBar.app` 为 0.17.3，已备份至 `/tmp/PinBar-old-pre-v0.17.5.app`；退出旧进程后删除旧 bundle，并从已挂载核验的 DMG 使用 `ditto` 全新复制到 `/Applications/PinBar.app`。安装版复核为 **0.17.5 (50)**、`x86_64 arm64`、`codesign --verify --deep --strict` 通过，AI 资源检查通过（skills=56、experimental=49、extraction=True）；`open -n` 后确认运行进程为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、书签、下载或其他用户数据。发布记录文档单独提交并推送 `main`，不移动 v0.17.5 tag。
 
+### v0.17.6 发布候选：AI 悬浮按钮鼠标事件修复（2026-12-18）
+
+- 版本更新为 `0.17.6 (51)`；发布范围仅包含 AI 悬浮按钮命中测试修复、一项鼠标事件回归测试、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- 根因是填满父视图的 `NSImageView` 成为点击命中视图，拦截了父视图的 `mouseDown` 按压缩放反馈及点击手势链路。现在图标 image view 的 `hitTest` 返回 `nil`，鼠标事件统一交给 `DraggableAIFloatingButton`；拖动、位置保存/恢复和键盘事件逻辑未改。
+- 最终候选源码全量 **418 项 XCTest、0 failures，TEST SUCCEEDED**。新增测试通过真实 `NSWindow` 命中测试及 `window.sendEvent` 派发鼠标按下/抬起，断言命中父视图且 `onOpen` 恰好执行一次；修复前同一测试的打开次数为 0。
+- 本次未进行物理鼠标的人工按压手感、屏幕边缘拖动或安装版前台 UI 操作验收；测试中的合成事件不等同于真实硬件和人工体验。真实云端模型、真实账号/网站、第三方 MCP、Excel/Numbers、多 Space 及其他既有待验收项继续保留。Release commit、CI、DMG 和安装证据在发布后补记，发布后文档提交不移动 v0.17.6 tag。
+
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
 - 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。

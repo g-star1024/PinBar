@@ -56,10 +56,15 @@ enum FloatingButtonPlacement {
     }
 }
 
+/// 图标只负责绘制，鼠标事件统一交给悬浮按钮父视图和手势识别器。
+private final class FloatingButtonImageView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// 悬浮 AI 入口：单击打开，拖动改变位置。
 /// click 必须等待 pan 失败，因此拖动结束不会误触发打开。
 final class DraggableAIFloatingButton: NSView {
-    private let button = NSImageView()
+    private let button = FloatingButtonImageView()
     let panRecognizer = NSPanGestureRecognizer()
     private let clickRecognizer = NSClickGestureRecognizer()
 

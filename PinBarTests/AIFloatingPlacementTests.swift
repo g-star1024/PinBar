@@ -96,6 +96,43 @@ final class AIFloatingPlacementTests: XCTestCase {
         XCTAssertEqual(button.accessibilityRole(), .button)
     }
 
+    func testMousePressReachesButtonAndClickOpensOnce() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 160, height: 160),
+                              styleMask: [.titled],
+                              backing: .buffered,
+                              defer: false)
+        defer { window.orderOut(nil) }
+        let button = DraggableAIFloatingButton(frame: NSRect(x: 20, y: 20, width: 36, height: 36))
+        window.contentView?.addSubview(button)
+        window.makeKeyAndOrderFront(nil)
+        window.layoutIfNeeded()
+
+        var opened = 0
+        button.onOpen = { opened += 1 }
+        let pointInSuperview = NSPoint(x: button.frame.midX, y: button.frame.midY)
+        let hit = try XCTUnwrap(button.hitTest(pointInSuperview))
+        XCTAssertTrue(hit === button,
+                      "NSImageView 不应拦截鼠标按下，否则父视图的按压反馈不会执行")
+
+        let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        func mouseEvent(_ type: NSEvent.EventType, number: Int, pressure: Float) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type,
+                                             location: point,
+                                             modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber,
+                                             context: nil,
+                                             eventNumber: number,
+                                             clickCount: 1,
+                                             pressure: pressure))
+        }
+
+        window.sendEvent(try mouseEvent(.leftMouseDown, number: 1, pressure: 1))
+        window.sendEvent(try mouseEvent(.leftMouseUp, number: 2, pressure: 0))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(opened, 1)
+    }
+
     func testOverlayControllerDragPersistsAndRestoresPosition() throws {
         let defaults = UserDefaults.standard
         let xKey = Preferences.Key.aiFloatingPositionX.rawValue
