@@ -85,7 +85,9 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
     private var sidebarGroupLabels = [SidebarGroup: NSView]()
     private var sidebarSearchField: NSSearchField?
     private var sidebarWidthConstraint: NSLayoutConstraint?
-    private var sidebarAppIconLeading: NSLayoutConstraint?
+    private var sidebarToggleTrailingConstraint: NSLayoutConstraint?
+    private var sidebarBrandTrailingConstraints = [NSLayoutConstraint]()
+    private weak var sidebarAppIcon: NSImageView?
     private weak var sidebarStack: NSStackView?
     private weak var sidebarVersionLabel: NSTextField?
     private weak var aboutStatusLabel: NSTextField?
@@ -284,21 +286,6 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         windowTitle.textColor = .secondaryLabelColor
         windowTitle.translatesAutoresizingMaskIntoConstraints = false
         titlebar.addSubview(windowTitle)
-        let sidebarToggle = NSButton(frame: .zero)
-        sidebarToggle.isBordered = false
-        sidebarToggle.bezelStyle = .inline
-        sidebarToggle.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
-        sidebarToggle.contentTintColor = PBPreviewAppearance.text3(for: .current)
-        sidebarToggle.target = self
-        sidebarToggle.action = #selector(toggleSidebar)
-        sidebarToggle.keyEquivalent = "b"
-        sidebarToggle.keyEquivalentModifierMask = .command
-        sidebarToggle.toolTip = L("settings.sidebar.toggle")
-        sidebarToggle.setAccessibilityLabel(L("settings.sidebar.toggle"))
-        sidebarToggle.setAccessibilityIdentifier("pinbar.settings.sidebar.toggle")
-        sidebarToggle.translatesAutoresizingMaskIntoConstraints = false
-        titlebar.addSubview(sidebarToggle)
-
         let saveDot = NSView()
         saveDot.wantsLayer = true
         saveDot.layer?.backgroundColor = NSColor.systemGreen.cgColor
@@ -428,6 +415,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         appIcon.image = NSApp.applicationIconImage
         appIcon.translatesAutoresizingMaskIntoConstraints = false
         sidebarFooter.addSubview(appIcon)
+        sidebarAppIcon = appIcon
         let appName = NSTextField(labelWithString: "PinBar")
         appName.font = Typography.caption(.semibold)
         appName.translatesAutoresizingMaskIntoConstraints = false
@@ -441,6 +429,21 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         versionLabel.translatesAutoresizingMaskIntoConstraints = false
         sidebarFooter.addSubview(versionLabel)
         sidebarTextViews.append(contentsOf: [appName, versionLabel])
+
+        let sidebarToggle = NSButton(frame: .zero)
+        sidebarToggle.isBordered = false
+        sidebarToggle.bezelStyle = .inline
+        sidebarToggle.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
+        sidebarToggle.contentTintColor = PBPreviewAppearance.text3(for: sidebar.effectiveAppearance)
+        sidebarToggle.target = self
+        sidebarToggle.action = #selector(toggleSidebar)
+        sidebarToggle.keyEquivalent = "b"
+        sidebarToggle.keyEquivalentModifierMask = .command
+        sidebarToggle.toolTip = L("settings.sidebar.toggle")
+        sidebarToggle.setAccessibilityLabel(L("settings.sidebar.toggle"))
+        sidebarToggle.setAccessibilityIdentifier("pinbar.settings.sidebar.toggle")
+        sidebarToggle.translatesAutoresizingMaskIntoConstraints = false
+        sidebarFooter.addSubview(sidebarToggle)
 
         let separator = DynamicColorView()
         separator.dynamicBackgroundColor = NSColor.separatorColor.withDynamicAlphaComponent(0.28)
@@ -474,15 +477,19 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         contentHost.translatesAutoresizingMaskIntoConstraints = false
         contentScroll.documentView = contentHost
 
+        let sidebarToggleTrailing = sidebarToggle.trailingAnchor.constraint(
+            equalTo: sidebarFooter.trailingAnchor, constant: -12)
+        sidebarToggleTrailingConstraint = sidebarToggleTrailing
+        sidebarBrandTrailingConstraints = [
+            appName.trailingAnchor.constraint(lessThanOrEqualTo: sidebarToggle.leadingAnchor, constant: -6),
+            versionLabel.trailingAnchor.constraint(lessThanOrEqualTo: sidebarToggle.leadingAnchor, constant: -6)
+        ]
+
         NSLayoutConstraint.activate([
             titlebar.topAnchor.constraint(equalTo: container.topAnchor),
             titlebar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             titlebar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             titlebar.heightAnchor.constraint(equalToConstant: SettingsMetrics.titlebarHeight),
-            sidebarToggle.leadingAnchor.constraint(equalTo: titlebar.leadingAnchor, constant: 78),
-            sidebarToggle.centerYAnchor.constraint(equalTo: titlebar.centerYAnchor),
-            sidebarToggle.widthAnchor.constraint(equalToConstant: 28),
-            sidebarToggle.heightAnchor.constraint(equalToConstant: 28),
             windowTitle.centerXAnchor.constraint(equalTo: titlebar.centerXAnchor),
             windowTitle.centerYAnchor.constraint(equalTo: titlebar.centerYAnchor),
             saveLabel.trailingAnchor.constraint(equalTo: titlebar.trailingAnchor, constant: -16),
@@ -531,7 +538,10 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
             appName.topAnchor.constraint(equalTo: sidebarFooter.topAnchor, constant: 9),
             versionLabel.leadingAnchor.constraint(equalTo: appName.leadingAnchor),
             versionLabel.centerYAnchor.constraint(equalTo: appName.centerYAnchor, constant: 11),
-            versionLabel.trailingAnchor.constraint(lessThanOrEqualTo: sidebarFooter.trailingAnchor, constant: -8),
+            sidebarToggle.centerYAnchor.constraint(equalTo: sidebarFooter.centerYAnchor, constant: 4),
+            sidebarToggle.widthAnchor.constraint(equalToConstant: 28),
+            sidebarToggle.heightAnchor.constraint(equalToConstant: 28),
+            sidebarToggleTrailing,
 
             sidebarList.topAnchor.constraint(equalTo: sidebarScroll.contentView.topAnchor),
             sidebarList.leadingAnchor.constraint(equalTo: sidebarScroll.contentView.leadingAnchor),
@@ -561,6 +571,7 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
             contentHost.widthAnchor.constraint(
                 greaterThanOrEqualTo: contentScroll.contentView.widthAnchor)
         ])
+        NSLayoutConstraint.activate(sidebarBrandTrailingConstraints)
         let contentWidth = contentHost.widthAnchor.constraint(
             equalTo: contentScroll.contentView.widthAnchor)
         contentWidth.priority = .defaultHigh
@@ -573,10 +584,6 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
         sidebarWidthConstraint = sidebar.constraints.first {
             $0.firstItem === sidebar && $0.firstAttribute == .width && $0.secondItem == nil
         }
-        sidebarAppIconLeading = sidebarFooter.constraints.first {
-            $0.firstItem === appIcon && $0.firstAttribute == .leading
-        }
-
         guard let window else { return }
         // 固定设计画布 + 外层双向滚动。pane 不参与窗口 fittingSize，
         // 因而不会在切换分栏时把 960pt 窗口反向压成内容的最小宽度。
@@ -617,15 +624,23 @@ final class SettingsWindowController: NSWindowController, NSSearchFieldDelegate,
     private func setSidebarCollapsed(_ collapsed: Bool, animated: Bool) {
         sidebarCollapsed = collapsed
         UserDefaults.standard.set(collapsed, forKey: "pinbar.settings.sidebarCollapsed")
+        if collapsed {
+            sidebarBrandTrailingConstraints.forEach { $0.isActive = false }
+            sidebarToggleTrailingConstraint?.constant = -18
+        }
         sidebarWidthConstraint?.constant = collapsed
             ? SettingsMetrics.sidebarCollapsedWidth
             : SettingsMetrics.sidebarWidth
+        if !collapsed {
+            sidebarToggleTrailingConstraint?.constant = -12
+            sidebarBrandTrailingConstraints.forEach { $0.isActive = true }
+        }
         sidebarSearchField?.isHidden = collapsed
         sidebarSearchButton?.isHidden = !collapsed
         sidebarGroupLabels.values.forEach { $0.isHidden = collapsed }
         sidebarTextViews.forEach { $0.isHidden = collapsed }
         sidebarButtons.forEach { $0.view.setCollapsed(collapsed) }
-        sidebarAppIconLeading?.constant = collapsed ? 22 : 18
+        sidebarAppIcon?.isHidden = collapsed
         window?.contentView?.layoutSubtreeIfNeeded()
         if animated {
             NSAnimationContext.runAnimationGroup { context in

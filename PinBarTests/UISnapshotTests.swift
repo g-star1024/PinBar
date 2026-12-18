@@ -1172,6 +1172,18 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertNotNil(search)
         XCTAssertEqual(sidebar?.frame.width ?? 0, 204, accuracy: 1)
         XCTAssertFalse(search?.isHidden ?? true)
+        XCTAssertEqual(toggle?.superview?.superview, sidebar,
+                       "折叠按钮应位于侧栏底部，而不是标题栏")
+        XCTAssertEqual(toggle?.frame.maxX ?? 0,
+                       (toggle?.superview?.bounds.width ?? 0) - 12, accuracy: 1,
+                       "展开时按钮应位于底部版本行右侧")
+        if let toggle {
+            let point = toggle.convert(NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY),
+                                       to: content.superview)
+            let hitView = content.hitTest(point)
+            XCTAssertTrue(hitView?.isDescendant(of: toggle) ?? false,
+                          "按钮中心不能被其他视图遮挡；hit=\(String(describing: hitView)), point=\(point), toggleFrame=\(toggle.frame), contentBounds=\(content.bounds)")
+        }
         for (groupID, navID) in [("common", "general"), ("automation", "scripts"),
                                  ("intelligence", "ai"), ("support", "about")] {
             guard let groupLabel = content.descendants().first(where: {
@@ -1191,11 +1203,20 @@ final class UISnapshotTests: XCTestCase {
         captureOnscreenWindow(settingsWindow, name: "settings-sidebar-group-insets")
         let originalWindowWidth = settingsWindow.frame.width
 
-        toggle?.sendAction(toggle?.action, to: toggle?.target)
+        toggle?.performClick(nil)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(sidebar?.frame.width ?? 0, 64, accuracy: 1,
                        "折叠后必须采用预览的 64pt 图标栏")
+        XCTAssertEqual(toggle?.frame.midX ?? 0, 32, accuracy: 1,
+                       "收起后展开按钮应在底部居中")
+        if let toggle {
+            let point = toggle.convert(NSPoint(x: toggle.bounds.midX, y: toggle.bounds.midY),
+                                       to: content.superview)
+            let hitView = content.hitTest(point)
+            XCTAssertTrue(hitView?.isDescendant(of: toggle) ?? false,
+                          "收起后的展开按钮不能被遮挡；hit=\(String(describing: hitView)), point=\(point)")
+        }
         XCTAssertTrue(search?.isHidden ?? false)
         XCTAssertEqual(settingsWindow.frame.width, originalWindowWidth, accuracy: 1,
                        "折叠侧栏不应缩小整个设置窗口")
@@ -1218,11 +1239,13 @@ final class UISnapshotTests: XCTestCase {
                        "侧栏收起后普通表单应跟随内容区扩展")
         captureOnscreenWindow(settingsWindow, name: "settings-sidebar-collapsed")
 
-        toggle?.sendAction(toggle?.action, to: toggle?.target)
+        toggle?.performClick(nil)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
         content.layoutSubtreeIfNeeded()
         XCTAssertEqual(sidebar?.frame.width ?? 0, 204, accuracy: 1)
         XCTAssertFalse(search?.isHidden ?? true)
+        XCTAssertEqual(toggle?.frame.maxX ?? 0,
+                       (toggle?.superview?.bounds.width ?? 0) - 12, accuracy: 1)
         XCTAssertFalse(content.hasAmbiguousLayout)
         let expandedRows = content.descendants().filter {
             $0.identifier?.rawValue == "PreviewRow"
