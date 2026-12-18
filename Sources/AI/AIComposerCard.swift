@@ -188,6 +188,8 @@ enum AIInputPickerMetrics {
     static let width: CGFloat = 340
     static let rowHeight: CGFloat = 48
     static let maxHeight: CGFloat = 380
+    /// NSPopover 向上箭头和阴影预留空间，避免首行紧贴屏幕顶部。
+    static let upwardAnchorPadding: CGFloat = 12
 
     static func height(itemCount: Int, availableScreenHeight: CGFloat) -> CGFloat {
         let contentHeight = CGFloat(max(itemCount, 1)) * rowHeight
@@ -195,22 +197,27 @@ enum AIInputPickerMetrics {
         return min(contentHeight, min(maxHeight, screenCap))
     }
 
-    /// NSPopover 的 preferredEdge 使用定位视图自身坐标系。
-    /// 普通 NSButton 是 flipped，视觉上方对应 .minY；非 flipped 视图对应 .maxY。
-    static func upwardEdge(for anchor: NSView) -> NSRectEdge {
-        anchor.isFlipped ? .minY : .maxY
-    }
+    /// 普通 NSButton 的坐标系里 `.minY` 始终对应视觉上方；
+    /// 统一返回 `.minY`，让技能与模型选择器都向上弹出。
+    static let upwardEdge: NSRectEdge = .minY
 
+    /// 返回「向上方向」可容纳的最大完整行数对应的高度，避免首尾行被裁切。
     static func height(itemCount: Int, above anchor: NSView, fallbackScreenHeight: CGFloat) -> CGFloat {
         let screenHeight = anchor.window?.screen?.visibleFrame.height ?? fallbackScreenHeight
         let baseHeight = height(itemCount: itemCount, availableScreenHeight: screenHeight)
-        guard let window = anchor.window else { return baseHeight }
+        guard let window = anchor.window else { return rowCountHeight(itemCount: itemCount, height: baseHeight) }
         let anchorRect = anchor.convert(anchor.bounds, to: nil)
         let anchorScreenRect = window.convertToScreen(anchorRect)
         let visibleTop = (window.screen ?? NSScreen.main)?.visibleFrame.maxY
             ?? anchorScreenRect.maxY + screenHeight
-        let above = max(rowHeight, visibleTop - anchorScreenRect.maxY - 12)
-        return min(baseHeight, above)
+        let availableAbove = visibleTop - anchorScreenRect.maxY - upwardAnchorPadding
+        let rowsThatFit = max(1, min(itemCount, Int(floor(availableAbove / rowHeight))))
+        return min(baseHeight, CGFloat(rowsThatFit) * rowHeight)
+    }
+
+    private static func rowCountHeight(itemCount: Int, height: CGFloat) -> CGFloat {
+        let rows = max(1, Int(floor(height / rowHeight)))
+        return CGFloat(min(rows, itemCount)) * rowHeight
     }
 }
 
@@ -284,7 +291,7 @@ final class AIInputPickerPresenter: NSObject, NSPopoverDelegate, NSTableViewData
             tableView.selectRowIndexes(IndexSet(integer: selectedRow), byExtendingSelection: false)
         }
         popover.show(relativeTo: anchor.bounds, of: anchor,
-                     preferredEdge: AIInputPickerMetrics.upwardEdge(for: anchor))
+                     preferredEdge: AIInputPickerMetrics.upwardEdge)
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {

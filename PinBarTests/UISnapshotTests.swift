@@ -2189,13 +2189,48 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertEqual(AIInputPickerMetrics.height(itemCount: 1, availableScreenHeight: 100), 48)
     }
 
-    func testAIInputPickerUpwardEdgeUsesAnchorCoordinateSystem() {
-        final class FlippedAnchorView: NSView {
-            override var isFlipped: Bool { true }
-        }
+    func testAIInputPickerAlwaysPicksUpwardEdge() {
+        XCTAssertEqual(AIInputPickerMetrics.upwardEdge, .minY)
+    }
 
-        XCTAssertEqual(AIInputPickerMetrics.upwardEdge(for: FlippedAnchorView()), .minY)
-        XCTAssertEqual(AIInputPickerMetrics.upwardEdge(for: NSView()), .maxY)
+    func testAIInputPickerWindowGeometry() throws {
+        window.setContentSize(NSSize(width: 780, height: 140))
+        let card = BrowserChatInputCard()
+        container.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            card.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: 12),
+            card.heightAnchor.constraint(equalToConstant: 89)
+        ])
+        window.makeKeyAndOrderFront(nil)
+        window.layoutIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        let anchor = card.modelButton
+
+        for spaceAbove in [CGFloat(40), 60, 80, 100, 160, 400] {
+            window.layoutIfNeeded()
+            let oldAnchorRect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+            window.setFrameOrigin(NSPoint(x: window.frame.origin.x,
+                                          y: window.frame.origin.y + oldAnchorRect.maxY - spaceAbove - oldAnchorRect.maxY))
+            window.layoutIfNeeded()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.03))
+            let items = [AIInputPickerItem(identifier: "one", title: "ark-code-latest", detail: "ark-code")]
+            AIInputPickerPresenter.shared.present(items: items,
+                                                   selectedIdentifier: "one",
+                                                   anchor: anchor,
+                                                   accessibilityLabel: "Model") { _ in }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+
+            let anchorScreen = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+            let popoverWindow = try XCTUnwrap(NSApp.windows.first { $0.className.contains("Popover") && $0.isVisible })
+            // popoverWindow.minY 应 ≥ anchorScreen.maxY - 2（允许箭头贴锚点）
+            XCTAssertGreaterThanOrEqual(popoverWindow.frame.minY,
+                                        anchorScreen.maxY - 2,
+                                        "spaceAbove=\(spaceAbove) 时模型弹窗必须向上弹出")
+            popoverWindow.close()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.08))
+        }
     }
 
     func testBrowserChatPickerButtonsFitNarrowCard() {

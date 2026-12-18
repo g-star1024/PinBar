@@ -67,6 +67,7 @@ final class DraggableAIFloatingButton: NSView {
     private let button = FloatingButtonImageView()
     let panRecognizer = NSPanGestureRecognizer()
     private let clickRecognizer = NSClickGestureRecognizer()
+    private var isPressed = false
 
     var onOpen: (() -> Void)?
     var onPan: ((NSPanGestureRecognizer) -> Void)?
@@ -134,17 +135,54 @@ final class DraggableAIFloatingButton: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        performPressScaleFeedback(scale: 0.97)
+        beginPressFeedback()
         super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let location = convert(event.locationInWindow, from: nil)
+        let insideBounds = bounds.contains(location)
+        if !insideBounds || panRecognizer.state == .began || panRecognizer.state == .changed {
+            endPressFeedback()
+        }
+        super.mouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        endPressFeedback()
+        super.mouseUp(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 49 || event.keyCode == 36 {
-            performPressScaleFeedback(scale: 0.97)
+            beginPressFeedback()
+            endPressFeedback()
             onOpen?()
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    private func beginPressFeedback() {
+        isPressed = true
+        let scale: CGFloat = Motion.reduceMotion ? 0.92 : 0.96
+        CATransaction.begin()
+        CATransaction.setDisableActions(false)
+        CATransaction.setAnimationDuration(Motion.reduceMotion ? 0 : 0.08)
+        CATransaction.setAnimationTimingFunction(Motion.easeOut)
+        layer?.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        CATransaction.commit()
+    }
+
+    private func endPressFeedback() {
+        guard isPressed else { return }
+        isPressed = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(false)
+        CATransaction.setAnimationDuration(Motion.reduceMotion ? 0 : Motion.fast)
+        CATransaction.setAnimationTimingFunction(Motion.easeOut)
+        layer?.setAffineTransform(.identity)
+        CATransaction.commit()
     }
 
     @objc private func handleClick(_ recognizer: NSClickGestureRecognizer) {
@@ -154,6 +192,14 @@ final class DraggableAIFloatingButton: NSView {
     }
 
     @objc private func handlePan(_ recognizer: NSPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed:
+            endPressFeedback()
+        case .ended, .cancelled, .failed:
+            endPressFeedback()
+        default:
+            break
+        }
         onPan?(recognizer)
     }
 }

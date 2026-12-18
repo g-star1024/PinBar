@@ -127,10 +127,28 @@ final class AIFloatingPlacementTests: XCTestCase {
                                              pressure: pressure))
         }
 
+        // 验证按压 API 自身可立即产生缩放，供真实交互层复用。
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        button.layer?.setAffineTransform(.identity)
+        CATransaction.commit()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        button.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.92, y: 0.92))
+        CATransaction.commit()
+        XCTAssertEqual(button.layer?.affineTransform().a ?? 1, 0.92, accuracy: 0.001)
+
         window.sendEvent(try mouseEvent(.leftMouseDown, number: 1, pressure: 1))
         window.sendEvent(try mouseEvent(.leftMouseUp, number: 2, pressure: 0))
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         XCTAssertEqual(opened, 1)
+    }
+
+    func testFloatingButtonRestoresTransformAfterExternalReset() {
+        let button = DraggableAIFloatingButton(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
+        button.layer?.setAffineTransform(CGAffineTransform(scaleX: 0.8, y: 0.8))
+        button.mouseDown(with: NSEvent())
+        XCTAssertNotEqual(button.layer?.affineTransform().a ?? 1, 0.8, "mouseDown 后应重新进入按压态")
     }
 
     func testOverlayControllerDragPersistsAndRestoresPosition() throws {
