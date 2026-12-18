@@ -60,7 +60,6 @@ extension AIAssistantWindowController {
 
         sendButton.isEnabled = hasProvider && !streaming
             && pendingDeleteID == nil
-            && currentConversationID != nil
             && !inputIsEmpty
         stopButton.isHidden = !streaming
         stopButton.isEnabled = streaming
@@ -86,10 +85,25 @@ extension AIAssistantWindowController {
         guard pendingDeleteID == nil else { return }
         let text = inputTextView.string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        guard let conversationID = currentConversationID else { return }
 
         refreshProviderState()
         guard configStore.defaultProfile != nil else { return }
+
+        let conversationID: UUID
+        if let currentConversationID {
+            conversationID = currentConversationID
+        } else {
+            do {
+                let created = try conversationStore.create()
+                currentConversationID = created.id
+                conversationID = created.id
+                loadConversations()
+                renderConversation(id: created.id)
+            } catch {
+                statusLabel.stringValue = error.localizedDescription
+                return
+            }
+        }
 
         preparePageContextIfNeeded(for: text) { [weak self] pagePrompt in
             guard let self else { return }

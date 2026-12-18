@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import PinBar
 
@@ -338,6 +339,69 @@ final class AICoreTests: XCTestCase {
             encoding: .utf8
         )
         XCTAssertFalse(rawConversation.contains("keychain-secret"))
+    }
+
+    @MainActor
+    func testAssistantSuggestionCanSendWithoutPrecreatedConversation() throws {
+        let configStore = AIConfigStore(
+            directoryURL: temporaryDirectory.appendingPathComponent("AI", isDirectory: true)
+        )
+        let profile = makeProfile(kind: .openAICompatible, baseURL: "https://example.com/v1")
+        try configStore.save([profile])
+        let conversationStore = ConversationStore(
+            directoryURL: temporaryDirectory.appendingPathComponent("conversations", isDirectory: true)
+        )
+        let keychain = MockKeychain()
+        keychain.values[profile.id] = "keychain-secret"
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        let service = ChatService(configStore: configStore,
+                                  conversationStore: conversationStore,
+                                  keychain: keychain,
+                                  client: AIClient(sessionConfiguration: configuration))
+        let controller = AIAssistantWindowController(configStore: configStore,
+                                                      conversationStore: conversationStore,
+                                                      keychain: keychain,
+                                                      chatService: service)
+        controller.showWindow(nil)
+        defer {
+            controller.stopClicked()
+            controller.window?.orderOut(nil)
+        }
+
+        controller.loadConversations()
+        controller.refreshProviderState()
+        XCTAssertNil(controller.currentConversationID)
+
+        let suggestion = NSButton()
+        suggestion.identifier = NSUserInterfaceItemIdentifier("你好")
+        controller.suggestChipClicked(suggestion)
+        XCTAssertEqual(controller.inputTextView.string, "你好")
+        XCTAssertTrue(controller.sendButton.isEnabled)
+
+        MockURLProtocol.requestHandler = { request in
+            let response = HTTPURLResponse(url: request.url!,
+                                           statusCode: 200,
+                                           httpVersion: "HTTP/1.1",
+                                           headerFields: ["Content-Type": "text/event-stream"])!
+            let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"回复\"}}]}\n\n"
+                + "data: {\"choices\":[{\"delta\":{\"content\":\"完成\"},\"finish_reason\":\"stop\"}]}\n\n"
+                + "data: [DONE]\n\n"
+            return (response, Data(sse.utf8))
+        }
+        controller.sendButton.performClick(nil)
+
+        let conversationID = try XCTUnwrap(controller.currentConversationID)
+        let deadline = Date().addingTimeInterval(3)
+        while service.isStreaming && Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        XCTAssertFalse(service.isStreaming)
+        let conversation = try conversationStore.load(id: conversationID)
+        XCTAssertEqual(conversation?.messages.count, 2)
+        XCTAssertEqual(conversation?.messages.first?.role, .user)
+        XCTAssertEqual(conversation?.messages.last?.content, "回复完成")
+        XCTAssertEqual(controller.inputTextView.string, "")
     }
 
     func testRetryLastMessageReplacesFailedAssistantWithoutDuplicatingUser() throws {

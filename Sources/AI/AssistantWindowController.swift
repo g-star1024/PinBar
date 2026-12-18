@@ -26,9 +26,9 @@ final class AIAssistantWindowController: NSWindowController,
 
     // MARK: 数据与依赖
 
-    let configStore = AIConfigStore()
-    let conversationStore = ConversationStore()
-    let keychain: KeychainStoring = KeychainStore()
+    let configStore: AIConfigStore
+    let conversationStore: ConversationStore
+    let keychain: KeychainStoring
     let chatService: ChatService
     let agentClient = AIClient()
 
@@ -154,7 +154,19 @@ final class AIAssistantWindowController: NSWindowController,
 
     // MARK: - 生命周期
 
-    init() {
+    init(configStore: AIConfigStore = AIConfigStore(),
+         conversationStore: ConversationStore = ConversationStore(),
+         keychain: KeychainStoring = KeychainStore(),
+         chatService: ChatService? = nil) {
+        self.configStore = configStore
+        self.conversationStore = conversationStore
+        self.keychain = keychain
+        self.chatService = chatService ?? ChatService(
+            configStore: configStore,
+            conversationStore: conversationStore,
+            keychain: keychain,
+            client: AIClient()
+        )
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
@@ -162,10 +174,6 @@ final class AIAssistantWindowController: NSWindowController,
         window.minSize = NSSize(width: 760, height: 500)
         window.title = LT("Assistant", "assistant.title")
         window.setFrameAutosaveName("AIAssistantWindow")
-        chatService = ChatService(configStore: configStore,
-                                  conversationStore: conversationStore,
-                                  keychain: keychain,
-                                  client: AIClient())
         super.init(window: window)
         window.delegate = self
         buildInterface()
