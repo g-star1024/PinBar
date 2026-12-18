@@ -337,7 +337,7 @@ enum TweakJS {
     /// 窄面板 / 移动 UA 下的纯 CSS 适配：禁止横向溢出、媒体不超宽、保留换行。
     /// v0.6.5 对齐 MenubarX：不再改写页面自带的 <meta name="viewport">，
     /// 也不再 hook history / MutationObserver 重放。MenubarX 的设备形态
-    /// 完全靠原生 UA + screen/outer 尺寸 + body zoom 表达（见 deviceEmulation），
+    /// 完全靠原生 UA + screen/outer 尺寸表达（见 deviceEmulation），
     /// 强制 viewport 反而会让 X 等站点误判布局形态（桌面导航栏错位到底部）。
     static let mobileFit = """
     (() => {
@@ -366,7 +366,8 @@ enum TweakJS {
 
     /// 设备环境模拟（v0.6.5 完整对齐 MenubarX userAgentJs）。
     /// 仅在移动 UA 下、仅主帧 document-start 注入。只改写「设备尺寸与可见性」
-    /// 这一层环境特征，让站点的响应式断点与真机 Safari 一致；
+    /// 这一层环境特征，让站点读取到所选真机的 screen/outer 尺寸；CSS 响应式
+    /// 断点仍由实际视口决定；
     /// 绝不触碰 navigator.userAgent（UA 由 WKWebView.customUserAgent 原生提供）、
     /// 绝不触碰 navigator.maxTouchPoints（见 mobileTouch 的说明）、不重写 viewport meta。
     /// - Parameters:
@@ -393,31 +394,9 @@ enum TweakJS {
           define(window, 'outerHeight', emulatedHeight);
           define(document, 'hidden', false);
           define(document, 'visibilityState', 'visible');
-          // MenubarX 用 document.body.style.zoom 让设备分辨率适配实际面板宽度。
-          // zoom 是纯 CSS 缩放，不影响上面读到的 screen/inner 尺寸：X 等站点据此
-          // 拿到真机尺寸并渲染移动布局，视觉上再整体缩放回当前面板宽度。
-          // 无固定设备档位（fixedWidth=0）时不缩放，保持 1:1。
-          const applyZoom = () => {
-            if (!document.body) return;
-            if (!fixedWidth) { document.body.style.zoom = '1'; return; }
-            const zoomValue = Math.min(
-              Math.max(window.innerWidth / emulatedWidth, 0.2), 2);
-            document.body.style.zoom = String(zoomValue);
-          };
-          let frameQueued = false;
-          const scheduleZoom = () => {
-            if (frameQueued) return;
-            frameQueued = true;
-            requestAnimationFrame(() => { frameQueued = false; applyZoom(); });
-          };
-          if (document.body) {
-            applyZoom();
-          } else {
-            document.addEventListener('DOMContentLoaded', applyZoom, { once: true });
-            window.addEventListener('load', applyZoom, { once: true });
-          }
-          // 面板拖拽改尺寸时实时重新适配
-          window.addEventListener('resize', scheduleZoom, true);
+          // 窗口拖拽只改变可用视口，由站点按自身响应式规则重排；不要随宽度
+          // 修改 body zoom。否则放大窗口会同步放大文字与媒体，并使媒体查询
+          // 视口与 body 布局宽度不一致（宽屏下右侧栏被挤出可视区域）。
         })();
         """
     }

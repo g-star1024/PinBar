@@ -302,6 +302,96 @@ final class LocalFixtureE2EJavaScriptTests: XCTestCase {
     }
 }
 
+@MainActor
+final class DeviceEmulationJavaScriptTests: XCTestCase {
+    func testWideningWindowDoesNotMagnifyPage() throws {
+        let screenWidth = 430
+        let configuration = WKWebViewConfiguration()
+        let userContentController = WKUserContentController()
+        userContentController.addUserScript(WKUserScript(
+            source: TweakJS.deviceEmulation(screenWidth: screenWidth, screenHeight: 932),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true))
+        configuration.userContentController = userContentController
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: screenWidth, height: 700),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let webView = WKWebView(frame: window.contentView?.bounds ?? .zero,
+                                configuration: configuration)
+        webView.autoresizingMask = [.width, .height]
+        window.contentView?.addSubview(webView)
+        window.orderBack(nil)
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+
+        webView.loadHTMLString("""
+        <!doctype html><html><head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>body { margin: 0; font: 16px -apple-system; }</style>
+        </head><body><main><p id="text">PinBar</p></main></body></html>
+        """, baseURL: nil)
+
+        try waitUntilReady(webView)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+
+        let initial = try metrics(webView)
+        XCTAssertEqual(try XCTUnwrap(initial["zoom"]), 1, accuracy: 0.01)
+
+        window.setContentSize(NSSize(width: 1200, height: 700))
+        webView.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.35))
+
+        let expanded = try metrics(webView)
+        let innerWidth = try XCTUnwrap(expanded["innerWidth"])
+        let bodyWidth = try XCTUnwrap(expanded["bodyWidth"])
+        let zoom = try XCTUnwrap(expanded["zoom"])
+
+        XCTAssertGreaterThan(innerWidth, 1100, "测试窗口应已实际变宽")
+        XCTAssertLessThanOrEqual(zoom, 1.001, "放大窗口不应放大网页")
+        XCTAssertEqual(bodyWidth, innerWidth, accuracy: 2,
+                       "body 布局宽度应跟随视口，而不是被 zoom 压缩到设备宽度")
+    }
+
+    private func metrics(_ webView: WKWebView) throws -> [String: Double] {
+        let value = try evaluate(webView, """
+        JSON.stringify({
+          innerWidth: window.innerWidth,
+          bodyWidth: document.body.clientWidth,
+          zoom: parseFloat(document.body.style.zoom || '1')
+        })
+        """)
+        let json = try XCTUnwrap(value as? String)
+        return try JSONDecoder().decode([String: Double].self, from: Data(json.utf8))
+    }
+
+    private func waitUntilReady(_ webView: WKWebView) throws {
+        for _ in 0..<80 {
+            if try evaluate(webView, "document.readyState") as? String == "complete" {
+                return
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        XCTFail("WKWebView fixture did not finish loading")
+    }
+
+    private func evaluate(_ webView: WKWebView, _ source: String) throws -> Any? {
+        let expectation = expectation(description: "device emulation JavaScript")
+        var result: Any?
+        var thrown: Error?
+        webView.evaluateJavaScript(source) { value, error in
+            result = value
+            thrown = error
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: 5)
+        if let thrown { throw thrown }
+        return result
+    }
+}
+
 private final class LocalFixtureSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "pinbar-local-fixture"
     private let pages: [String: String]

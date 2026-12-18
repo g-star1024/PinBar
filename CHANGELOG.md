@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.17.7 — 2026-12-18
+
+### 修复 / Fixed
+- 修复移动设备模拟下拖动窗口宽度时，页面文字和媒体随窗口同步放大的问题。移除随 `resize` 修改 `document.body.style.zoom` 的逻辑，保留所选设备的 `screen`/`outer` 尺寸模拟；窗口尺寸变化改由网站按实际 CSS 视口响应式重排，避免媒体查询视口与 body 布局宽度不一致。
+- 用户显式设置的页面缩放、站点级缩放以及移动 UA 行为保持不变。
+
+### 验证 / Verification
+- 最终候选源码全量 **419 项 XCTest、0 failures，TEST SUCCEEDED**。新增真实 WKWebView 回归测试，将窗口从 430pt 拉宽到 1200pt，断言 body zoom 不超过 1.001、body 布局宽度等于实际 `innerWidth`。
+- XCTest 不代表真实 X 网站、账号或物理鼠标手感验收；真实云端模型、第三方 MCP、Excel/Numbers、多 Space 和其他既有待验收范围不因本次修复自动关闭。
+
 ## v0.17.6 — 2026-12-18
 
 ### 修复 / Fixed

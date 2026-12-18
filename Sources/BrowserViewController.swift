@@ -784,8 +784,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         let effectiveUA = effectiveUserAgent(forHost: adHost) ?? ""
         if effectiveUA.range(of: "iPhone|iPad|Android|Mobile",
                              options: .regularExpression) != nil {
-            // v0.6.5：MenubarX 式 screen/outer/可见性 + body zoom 设备模拟（仅主帧）。
-            // 站点的响应式断点据此拿到真机尺寸，X 等站点才会渲染正确的移动布局。
+            // screen/outer/可见性设备模拟（仅主帧）；窗口 resize 仍由 CSS 视口
+            // 驱动响应式重排，不通过 body zoom 放大页面。
             let preset = DevicePresets.all.first { $0.userAgent == effectiveUA }
             let emulation = TweakJS.deviceEmulation(
                 screenWidth: preset.map { Int($0.size.width) } ?? 0,

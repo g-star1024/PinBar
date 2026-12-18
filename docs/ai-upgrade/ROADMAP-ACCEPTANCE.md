@@ -393,6 +393,13 @@
 - 发布结果：release commit `1808d1f097e39541791fdf211e34e3f07ecf2e34`，annotated tag `v0.17.6` 指向同一提交；Release workflow run [`50233849862`](https://github.com/g-star1024/PinBar/actions/runs/50233849862) 成功，[GitHub Release v0.17.6](https://github.com/g-star1024/PinBar/releases/tag/v0.17.6) 已生成。`PinBar-0.17.6.dmg` 为 **12,422,178 bytes**，本地下载 SHA-256 与 API/`.sha256` 文件一致：`a295ef671d5500961a1e09b4367e73f4d64544336a4700c0e39e1001010842f6`；`hdiutil verify`、深层签名、AI 资源和 Universal 架构检查通过，Info.plist 为 `0.17.6 (51)`。
 - 安装结果：旧 `/Applications/PinBar.app` 为 0.17.5 (50)，已备份至 `/tmp/PinBar-old-pre-v0.17.6.app`；退出旧进程后删除旧 bundle，再从已挂载核验的 DMG 使用 `ditto` 全新复制到 `/Applications/PinBar.app`。安装后签名、AI 资源和可执行文件 SHA-256 `b2763c7b526ffe7bb22765abd345d84bd4b5d3ff0a16379c76bd46330d0a7fda` 复核通过；`open -n` 后确认 PID `35712` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、会话、书签、下载或其他用户数据。发布记录文档单独提交并推送 `main`，不移动 v0.17.6 tag。
 
+### v0.17.7 发布候选：移动视口拖拽不再同步放大页面（2026-12-18）
+
+- v0.17.6 的 release commit 与 annotated tag 已发布且不可移动，本次补丁版本更新为 `0.17.7 (52)`；发布范围仅包含移动设备模拟 resize/body zoom 修复、对应注释、一项真实 WKWebView 回归测试、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- 根因是设备模拟脚本在每次窗口 resize 时按 `window.innerWidth / emulatedWidth` 设置 `document.body.style.zoom`，最高为 2。窗口拉宽会同步放大文字和媒体，同时缩小 body 的 CSS 布局宽度；媒体查询仍依据实际 `innerWidth`，导致断点视口与 body 宽度不一致。现移除该动态 body zoom，仅保留设备 screen/outer 尺寸和可见性模拟；显式 `WKWebView.pageZoom`、站点级缩放及 UA 逻辑未改。
+- 最终候选源码全量 **419 项 XCTest、0 failures，TEST SUCCEEDED**；中英文 Localizable strings 语法检查和 `git diff --check` 通过。新增测试在真实 WKWebView 中将窗口从 430×700 拉宽至 1200×700，断言 `innerWidth > 1100`、body zoom ≤ 1.001 且 `bodyWidth == innerWidth`（±2）。修复前同一测试观察到 zoom=2、bodyWidth=600，因而失败。
+- 安装版真实已登录 X 移动端的窗口拖拽适配和 AI 悬浮按钮点击将在发布后单独复核；自动化测试、合成窗口事件和本地 fixture 不能替代真实网站、账号、物理鼠标或云端模型验收。Release commit、tag、CI、DMG 摘要、安装路径与 UI 证据在完成后补记，发布后的文档更新不移动 v0.17.7 tag。
+
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
 - 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。
