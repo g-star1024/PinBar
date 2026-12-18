@@ -941,6 +941,11 @@ final class HomeGridView: NSVisualEffectView {
 
     private func addSectionHeader(id: String, title: String, symbol: String) {
         let header = ClosureControl()
+        // 标题最终由 layoutCategories 手动布局；先给非零初始尺寸，避免内部约束
+        // 与零 frame 自动尺寸约束在首次激活时冲突。
+        header.frame = NSRect(x: 0, y: 0,
+                              width: max(column.bounds.width, 320),
+                              height: categoryHeaderHeight)
         // 分类标题不画 hover 背景条，避免看起来像错位的分段控件。
         header.hoverBackground = false
         header.setAccessibilityRole(.button)
@@ -998,6 +1003,9 @@ final class HomeGridView: NSVisualEffectView {
         let width = scroll.contentView.bounds.width > 0
             ? scroll.contentView.bounds.width : column.bounds.width
         let contentWidth = max(0, width - Self.columnInsets.left - Self.columnInsets.right)
+        // 首帧尚未进入窗口时宽度为 0；不要用零宽度覆盖初始 frame 并触发
+        // 标题内部约束冲突，真正布局会在 scroll view 获得宽度后再次执行。
+        guard contentWidth > 0 else { return }
         var y = Self.columnInsets.top
         for id in categoryOrder {
             guard let header = categoryHeaders[id], let clip = categoryClipViews[id] else { continue }
@@ -1096,6 +1104,9 @@ final class HomeGridView: NSVisualEffectView {
     private func makeTile(title: String, url: String, menu: NSMenu?,
                           customIconData: Data? = nil, identifier: String) -> ClosureControl {
         let cell = ClosureControl()
+        // tile 的最终 frame 由网格手动计算；初始零尺寸会让标题宽度和高度约束
+        // 与自动生成的零尺寸约束冲突。
+        cell.frame = NSRect(x: 0, y: 0, width: 88, height: Self.tileRowHeight)
         cell.hoverBackground = false
         cell.layer?.cornerRadius = Radius.control
         let displayTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1177,6 +1188,7 @@ final class HomeGridView: NSVisualEffectView {
     /// 自定义区末尾的「+ 添加」tile（与站点 tile 同宽保证对齐）
     private func addCustomTile() -> NSControl {
         let cell = ClosureControl()
+        cell.frame = NSRect(x: 0, y: 0, width: 88, height: Self.tileRowHeight)
         cell.hoverBackground = false
         cell.toolTip = L("nav.add_hint")
         cell.setAccessibilityIdentifier("pinbar.home.add-custom")

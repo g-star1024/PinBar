@@ -537,8 +537,6 @@ final class UISnapshotTests: XCTestCase {
         button.onTap = { count += 1 }
         button.translatesAutoresizingMaskIntoConstraints = false
         window.contentView?.addSubview(button)
-        button.widthAnchor.constraint(equalToConstant: 32).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         button.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20).isActive = true
         button.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -40).isActive = true
         window.layoutIfNeeded()

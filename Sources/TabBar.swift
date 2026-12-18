@@ -41,6 +41,8 @@ final class TabBar: NSView {
         stack.orientation = .horizontal
         stack.spacing = 4
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 2)
+        // 空标签状态下 AppKit 会要求 stack 至少 10pt 宽，零 frame 会在启动时冲突。
+        stack.frame = NSRect(x: 0, y: 0, width: max(frame.width, 10), height: 22)
 
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false

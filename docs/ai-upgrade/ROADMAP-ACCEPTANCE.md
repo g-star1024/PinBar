@@ -364,6 +364,14 @@
 - 已退出旧版，将旧 App 保留到 `/tmp/PinBar-old-pre-v0.17.3-20261218-003010.app`，再从同一已验证 DMG 全新复制到 `/Applications/PinBar.app`。安装后签名、AI 资源和版本复查通过；`open -n` 启动后确认 PID `23499` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除或重置 Keychain、密码库、浏览器 Profile、会话、书签、下载等用户数据。
 - 本条及顶部版本板的发布后更新作为独立文档提交推送到 `main`，不移动 v0.17.3 tag；发布 tag 仍指向上述 release commit。
 
+### v0.17.4 发布候选：运行时布局修复与帮助中心更新（2026-12-18）
+
+- 版本更新为 `0.17.4 (49)`；发布范围仅包含首页 `SiteSwitcher`、空标签栏 `TabBar`、图标按钮键盘测试、中英文 HelpCenter、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- 首页分类标题和站点 tile 在零尺寸初始 frame 上激活内部约束，曾在单个分类展开测试中产生 211 组冲突。修复方式是为手动布局视图提供非零初始尺寸，并在分类内容宽度为 0 时跳过本轮布局；相同专项复现降至 0，相关首页布局/视觉测试 26 项通过。
+- 空标签栏启动时的 `NSStackView` 最小宽度冲突通过非零初始 frame 修复；`IconButton` 键盘测试移除了与按钮固有 16×16 尺寸冲突的额外 32×32 约束。最终全量 415 项测试、0 failures，日志中未再出现 Auto Layout 冲突；Xcode analyze 无新增报告。
+- 中英文帮助中心补充 v0.17.3 功能与密码 CSV 导入步骤、格式要求、去重规则、数量统计和明文文件风险提醒；v0.17.4 摘要同步加入版本页。
+- 真实浏览器导出文件、人工 `NSOpenPanel`、真实账号/网站/云端模型、第三方 MCP、Excel/Numbers、多 Space 及其他既有待验收项仍未执行，不能计为通过。Release commit、CI、DMG 摘要和安装证据在发布后补记，发布后文档提交不移动 v0.17.4 tag。
+
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
 - 为避免启动完整 PinBar 测试宿主或读取现有浏览器 Profile，使用独立临时命令行 runner：不启动 `PinBar.app`、不显示窗口、不激活 App，WKWebView 未加入窗口，并使用 `.nonPersistent()` WebsiteDataStore。
