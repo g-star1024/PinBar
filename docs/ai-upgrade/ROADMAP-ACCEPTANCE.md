@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中 | v0.17.6 已发布并全新安装；真实浏览器导出文件、人工导入面板及安装版 UI 复核未闭环；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过，但安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.6 (51) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中，v0.17.7 移除移动视口动态 body zoom | v0.17.7 已发布并全新安装；真实已登录 X 的 430↔1150pt 合成拖拽重排及 430pt AI 悬浮按钮打开/关闭已复核；物理鼠标手感、其他真实网站/账号、真实导出、独立 Agent、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.7 (52) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -393,12 +393,16 @@
 - 发布结果：release commit `1808d1f097e39541791fdf211e34e3f07ecf2e34`，annotated tag `v0.17.6` 指向同一提交；Release workflow run [`50233849862`](https://github.com/g-star1024/PinBar/actions/runs/50233849862) 成功，[GitHub Release v0.17.6](https://github.com/g-star1024/PinBar/releases/tag/v0.17.6) 已生成。`PinBar-0.17.6.dmg` 为 **12,422,178 bytes**，本地下载 SHA-256 与 API/`.sha256` 文件一致：`a295ef671d5500961a1e09b4367e73f4d64544336a4700c0e39e1001010842f6`；`hdiutil verify`、深层签名、AI 资源和 Universal 架构检查通过，Info.plist 为 `0.17.6 (51)`。
 - 安装结果：旧 `/Applications/PinBar.app` 为 0.17.5 (50)，已备份至 `/tmp/PinBar-old-pre-v0.17.6.app`；退出旧进程后删除旧 bundle，再从已挂载核验的 DMG 使用 `ditto` 全新复制到 `/Applications/PinBar.app`。安装后签名、AI 资源和可执行文件 SHA-256 `b2763c7b526ffe7bb22765abd345d84bd4b5d3ff0a16379c76bd46330d0a7fda` 复核通过；`open -n` 后确认 PID `35712` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、会话、书签、下载或其他用户数据。发布记录文档单独提交并推送 `main`，不移动 v0.17.6 tag。
 
-### v0.17.7 发布候选：移动视口拖拽不再同步放大页面（2026-12-18）
+### v0.17.7 发布与验收：移动视口拖拽不再同步放大页面（2026-12-18）
 
 - v0.17.6 的 release commit 与 annotated tag 已发布且不可移动，本次补丁版本更新为 `0.17.7 (52)`；发布范围仅包含移动设备模拟 resize/body zoom 修复、对应注释、一项真实 WKWebView 回归测试、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
 - 根因是设备模拟脚本在每次窗口 resize 时按 `window.innerWidth / emulatedWidth` 设置 `document.body.style.zoom`，最高为 2。窗口拉宽会同步放大文字和媒体，同时缩小 body 的 CSS 布局宽度；媒体查询仍依据实际 `innerWidth`，导致断点视口与 body 宽度不一致。现移除该动态 body zoom，仅保留设备 screen/outer 尺寸和可见性模拟；显式 `WKWebView.pageZoom`、站点级缩放及 UA 逻辑未改。
 - 最终候选源码全量 **419 项 XCTest、0 failures，TEST SUCCEEDED**；中英文 Localizable strings 语法检查和 `git diff --check` 通过。新增测试在真实 WKWebView 中将窗口从 430×700 拉宽至 1200×700，断言 `innerWidth > 1100`、body zoom ≤ 1.001 且 `bodyWidth == innerWidth`（±2）。修复前同一测试观察到 zoom=2、bodyWidth=600，因而失败。
-- 安装版真实已登录 X 移动端的窗口拖拽适配和 AI 悬浮按钮点击将在发布后单独复核；自动化测试、合成窗口事件和本地 fixture 不能替代真实网站、账号、物理鼠标或云端模型验收。Release commit、tag、CI、DMG 摘要、安装路径与 UI 证据在完成后补记，发布后的文档更新不移动 v0.17.7 tag。
+- 发布结果：release commit `d11fb1b8e70e6200c29c0715909e0a3ae17cbd6b`，annotated tag `v0.17.7` 指向同一提交；Release workflow run [`50252631793`](https://github.com/g-star1024/PinBar/actions/runs/50252631793) 成功，[GitHub Release v0.17.7](https://github.com/g-star1024/PinBar/releases/tag/v0.17.7) 已生成。`PinBar-0.17.7.dmg` 为 **12,421,643 bytes**，SHA-256 与 Release API/`.sha256` 一致：`39c79becec49d5aae4d8f0fd3a286ccd5232ca44bd3ea9db75b4e91cbac57d06`；`hdiutil verify`、深层 codesign、AI 资源、Universal 架构及 `0.17.7 (52)` 版本检查通过。
+- 安装结果：退出并备份旧 0.17.6 App 后删除 `/Applications/PinBar.app`，从已挂载核验的 DMG 使用 `ditto` 全新安装；安装后签名、资源和版本复验通过。`open -n` 后确认 PID `64020` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、会话、书签、下载或其他用户数据。发布后的本文档更新单独提交并推送 `main`，不移动 v0.17.7 tag。
+- 安装版 UI 复核：使用真实已登录的 `https://x.com/home`，对同一个状态栏 popover 通过 Quartz 系统合成鼠标事件拖动右边缘，面板内容宽度依次经过 **430 → 642 → 822 → 1002 → 1150pt**，再反向拖回 **430pt**。截图可见宽态切换为 X 左侧导航、主时间线和右侧栏三栏，窄态恢复移动底部导航；文字和媒体未再随窗口宽度整体放大。窗口 ID 始终为 `54472`，宽度由 `pinbar.panelWidth` 与 CGWindow bounds 交叉确认，最终恢复为 430pt。证据截图位于 `/tmp/pinbar-v0177-ui/x-drag-642.png`、`x-drag-1150.png` 和 `x-drag-back-430-final.png`。
+- AI 悬浮按钮：在 430pt 窄屏下实际点击网页内的 teal 悬浮按钮，AI 助手成功打开并显示“已就绪”及当前 X 页面上下文，随后点击关闭并回到 X；独立宽窗口中也完成一次打开/关闭。未发送提示词、未调用真实云端模型，未发帖、点赞、关注、发送私信或修改账号设置。证据截图位于 `/tmp/pinbar-v0177-ui/ai-narrow-after-click.png`、`ai-after-floating-click.png`。
+- 验收边界：上述 resize 使用系统合成事件，只证明本次安装版的布局重排和按钮点击链路，不等同于物理鼠标按压/拖拽手感；真实 X 截图未直接读取 `innerWidth` 或 body zoom 数值，数值断言来自前述真实 WKWebView XCTest。其他真实网站、完整账号功能、真实云端模型、第三方 MCP、Excel/Numbers、多 Space 和人工审批等既有待验收项继续保留。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
