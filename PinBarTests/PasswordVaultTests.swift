@@ -4,7 +4,9 @@ import CryptoKit
 
 final class MockPasswordVaultKeychain: PasswordVaultKeychainStoring {
     var value: Data?
+    var autofillValue: Data?
     var saveCount = 0
+    var autofillSaveCount = 0
     var deleteCount = 0
     var loadError: Error?
     var biometricAuthenticated = true
@@ -15,6 +17,7 @@ final class MockPasswordVaultKeychain: PasswordVaultKeychainStoring {
     private(set) var biometricCount = 0
     private(set) var fallbackCount = 0
     private(set) var loadCount = 0
+    private(set) var autofillLoadCount = 0
 
     func biometryDomainState() -> Data? { domainState }
 
@@ -47,6 +50,16 @@ final class MockPasswordVaultKeychain: PasswordVaultKeychainStoring {
         deleteCount += 1
         value = nil
     }
+
+    func loadAutofillKey() throws -> Data? {
+        autofillLoadCount += 1
+        return autofillValue
+    }
+
+    func saveAutofillKey(_ data: Data) throws {
+        autofillSaveCount += 1
+        autofillValue = data
+    }
 }
 
 @MainActor
@@ -78,7 +91,8 @@ final class PasswordVaultTests: XCTestCase {
         let recovery = try store.setup(masterPassword: "correct horse battery")
         XCTAssertFalse(recovery.isEmpty)
         let entry = PasswordEntry(title: "Example", username: "alice@example.com",
-                                  password: "super-secret-password", website: "https://example.com")
+                                  password: "super-secret-password", website: "https://example.com",
+                                  notes: "very secret note")
         try store.add(entry)
 
         let directoryAttributes = try FileManager.default.attributesOfItem(atPath: directory.path)
@@ -91,18 +105,133 @@ final class PasswordVaultTests: XCTestCase {
         }
         let data = try files.reduce(Data()) { $0 + (try Data(contentsOf: $1)) }
         XCTAssertNil(data.range(of: "super-secret-password".data(using: .utf8)!))
-        XCTAssertNil(data.range(of: "alice@example.com".data(using: .utf8)!))
+        XCTAssertNil(data.range(of: "very secret note".data(using: .utf8)!))
+
+        let fileURL = directory.appendingPathComponent("global-vault-v1.json")
+        let fileData = try Data(contentsOf: fileURL)
+        let fileObject = try XCTUnwrap(try JSONSerialization.jsonObject(with: fileData) as? [String: Any])
+        let catalog = try XCTUnwrap(fileObject["catalog"] as? [[String: Any]])
+        XCTAssertEqual(catalog.count, 1)
+        XCTAssertEqual(catalog.first?["title"] as? String, "Example")
+        XCTAssertEqual(catalog.first?["username"] as? String, "alice@example.com")
+        XCTAssertEqual(catalog.first?["website"] as? String, "https://example.com")
+
+        var objectWithoutCatalog = fileObject
+        objectWithoutCatalog.removeValue(forKey: "catalog")
+        let protectedData = try JSONSerialization.data(withJSONObject: objectWithoutCatalog)
+        XCTAssertNil(protectedData.range(of: "alice@example.com".data(using: .utf8)!),
+                     "账号只允许出现在明确的锁定目录中，不得进入未加密的其他字段")
 
         store.lock()
         XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertEqual(store.catalog.map(\.username), ["alice@example.com"])
+        XCTAssertTrue(store.matchingEntries(for: URL(string: "https://example.com")!).isEmpty)
         XCTAssertThrowsError(try store.unlock(masterPassword: "wrong password")) { error in
             guard case PasswordVaultError.invalidPassword = error else {
                 return XCTFail("错误密码应返回 invalidPassword，实际 \(error)")
             }
         }
         XCTAssertEqual(store.state, .locked)
+        XCTAssertEqual(store.catalog.count, 1)
         try store.unlock(masterPassword: "correct horse battery")
         XCTAssertEqual(store.entries.map(\.password), ["super-secret-password"])
+
+        let reloaded = makeStore()
+        XCTAssertEqual(reloaded.state, .locked)
+        XCTAssertTrue(reloaded.entries.isEmpty)
+        XCTAssertEqual(reloaded.catalog.map(\.username), ["alice@example.com"])
+        try reloaded.unlock(masterPassword: "correct horse battery")
+        XCTAssertEqual(reloaded.entries.map(\.password), ["super-secret-password"])
+    }
+
+    func testCatalogTracksSuccessfulUpdatesAndDeletes() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let original = PasswordEntry(title: "Original", username: "alice",
+                                     password: "secret", website: "https://example.com")
+        try store.add(original)
+        XCTAssertEqual(store.catalog, [PasswordCatalogEntry(original)])
+
+        var changed = original
+        changed.title = "Renamed"
+        changed.username = "bob@example.com"
+        changed.website = "https://renamed.example"
+        try store.update(changed)
+        XCTAssertEqual(store.catalog, [PasswordCatalogEntry(changed)])
+
+        store.lock()
+        XCTAssertEqual(store.catalog.map(\.title), ["Renamed"])
+        try store.unlock(masterPassword: "master password")
+        try store.delete(id: original.id)
+        XCTAssertTrue(store.catalog.isEmpty)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    func testLockedFillDecryptsOnlyRequestedEntryWithoutUnlockingVault() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let first = PasswordEntry(title: "Example", username: "alice@example.com",
+                                  password: "first-secret", website: "https://example.com",
+                                  notes: "private note")
+        let second = PasswordEntry(title: "Other", username: "bob@example.com",
+                                   password: "second-secret", website: "https://other.example")
+        try store.add(first)
+        try store.add(second)
+        XCTAssertEqual(keychain.autofillSaveCount, 1)
+        XCTAssertEqual(keychain.autofillValue?.count, 32)
+
+        store.lock()
+        let target = try XCTUnwrap(URL(string: "https://example.com/login"))
+        let otherSite = try XCTUnwrap(URL(string: "https://other.example"))
+        XCTAssertEqual(store.state, .locked)
+        XCTAssertEqual(store.matchingCatalogEntries(for: target).map(\.id), [first.id])
+
+        let resolved = try store.entryForFill(id: first.id, targetURL: target)
+        XCTAssertEqual(resolved?.password, "first-secret")
+        XCTAssertEqual(resolved?.notes, "private note")
+        XCTAssertNil(try store.entryForFill(id: first.id, targetURL: otherSite))
+        XCTAssertNil(try store.entryForFill(id: second.id, targetURL: target))
+        XCTAssertEqual(store.state, .locked)
+        XCTAssertTrue(store.entries.isEmpty)
+
+        keychain.autofillValue = nil
+        XCTAssertThrowsError(try store.entryForFill(id: first.id, targetURL: target)) { error in
+            XCTAssertEqual(error as? PasswordVaultError, .autofillKeyUnavailable)
+        }
+    }
+
+    func testLegacyFileWithoutCatalogDecodesAndMigratesAfterUnlock() throws {
+        let store = makeStore()
+        _ = try store.setup(masterPassword: "master password")
+        let entry = PasswordEntry(title: "Legacy", username: "legacy@example.com",
+                                  password: "legacy-secret", website: "https://legacy.example")
+        try store.add(entry)
+
+        let fileURL = directory.appendingPathComponent("global-vault-v1.json")
+        let originalData = try Data(contentsOf: fileURL)
+        var legacyObject = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: originalData) as? [String: Any]
+        )
+        legacyObject.removeValue(forKey: "catalog")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        try legacyData.write(to: fileURL, options: .atomic)
+
+        let legacy = makeStore()
+        XCTAssertTrue(legacy.needsCatalogMigration)
+        XCTAssertTrue(legacy.catalog.isEmpty)
+        XCTAssertTrue(legacy.entries.isEmpty)
+        try legacy.unlock(masterPassword: "master password")
+        XCTAssertFalse(legacy.needsCatalogMigration)
+        XCTAssertEqual(legacy.catalog, [PasswordCatalogEntry(entry)])
+
+        let migratedData = try Data(contentsOf: fileURL)
+        let migratedObject = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: migratedData) as? [String: Any]
+        )
+        XCTAssertNotNil(migratedObject["catalog"])
+        legacy.lock()
+        XCTAssertEqual(legacy.catalog, [PasswordCatalogEntry(entry)])
+        XCTAssertTrue(legacy.entries.isEmpty)
     }
 
     func testFailedPersistRollsBackAddUpdateAndDeleteAndDoesNotPoisonNextSave() throws {
@@ -119,23 +248,27 @@ final class PasswordVaultTests: XCTestCase {
                                   password: "nope", website: "https://other.test")
         XCTAssertThrowsError(try store.add(added))
         XCTAssertEqual(store.entries.map(\.id), [original.id])
+        XCTAssertEqual(store.catalog.map(\.id), [original.id])
 
         store.testWriteFailureCount = 1
         var changed = original
         changed.title = "Unsaved rename"
         XCTAssertThrowsError(try store.update(changed))
         XCTAssertEqual(store.entries.first?.title, "Original")
+        XCTAssertEqual(store.catalog.first?.title, "Original")
 
         store.testWriteFailureCount = 1
         XCTAssertThrowsError(try store.delete(id: original.id))
         XCTAssertEqual(store.entries.map(\.id), [original.id])
         XCTAssertEqual(store.entries.count, originalCount)
+        XCTAssertEqual(store.catalog.count, originalCount)
 
         // 下一次成功保存只能写入已确认的原状态，不能夹带此前失败的变更。
         let saved = PasswordEntry(title: "Saved later", username: "carol",
                                   password: "later", website: "https://later.test")
         try store.add(saved)
         XCTAssertEqual(Set(store.entries.map(\.id)), [original.id, saved.id])
+        XCTAssertEqual(Set(store.catalog.map(\.id)), [original.id, saved.id])
 
         let reloaded = makeStore()
         try reloaded.unlock(masterPassword: "master password")
@@ -168,6 +301,7 @@ final class PasswordVaultTests: XCTestCase {
         ))
         XCTAssertEqual(store.entries.map(\.id), [original.id])
         XCTAssertEqual(store.entries.first?.title, "Keep")
+        XCTAssertEqual(store.catalog.map(\.id), [original.id])
 
         // 错误后原密码库仍可正常保存，不会被失败的覆盖恢复污染。
         try store.add(PasswordEntry(title: "After failure", username: "carol",
@@ -317,6 +451,7 @@ final class PasswordVaultTests: XCTestCase {
             backup, password: "master password"), "主密码不能当作独立备份密码")
         try second.restoreEncryptedBackup(backup, password: "independent backup password")
         XCTAssertEqual(second.entries.map(\.id), [original.id])
+        XCTAssertEqual(second.catalog.map(\.id), [original.id])
         XCTAssertEqual(second.entries.first?.password, "original-secret")
         try second.restoreEncryptedBackup(backup, password: "independent backup password")
         XCTAssertEqual(second.entries.count, 1, "相同 ID 重复恢复不能产生重复条目")
@@ -425,13 +560,16 @@ final class PasswordVaultTests: XCTestCase {
         XCTAssertEqual(result.duplicates, 2)
         XCTAssertEqual(result.invalid, 2)
         XCTAssertEqual(store.entries.count, 3)
+        XCTAssertEqual(store.catalog.count, 3)
         XCTAssertEqual(store.entries.first(where: { $0.username == "alice" && $0.website.hasPrefix("https") })?.password,
                        "original-secret")
         XCTAssertEqual(store.entries.first(where: { $0.username == "bob" })?.password, "bob-secret")
 
         let reloaded = makeStore()
+        XCTAssertEqual(reloaded.catalog.count, 3)
         try reloaded.unlock(masterPassword: "master password")
         XCTAssertEqual(reloaded.entries.count, 3)
+        XCTAssertEqual(reloaded.catalog.count, 3)
     }
 
     func testFailedBrowserImportRestoresPreviousEntries() throws {
@@ -449,6 +587,7 @@ final class PasswordVaultTests: XCTestCase {
         store.testWriteFailureCount = 1
         XCTAssertThrowsError(try store.importBrowserPasswords(file))
         XCTAssertEqual(store.entries.map(\.id), [original.id])
+        XCTAssertEqual(store.catalog.map(\.id), [original.id])
 
         let retry = try store.importBrowserPasswords(file)
         XCTAssertEqual(retry.added, 1)

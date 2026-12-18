@@ -28,6 +28,21 @@ struct PasswordEntry: Codable, Identifiable, Equatable {
     }
 }
 
+/// 锁定状态可展示的非秘密目录。密码、备注和时间戳仍只保存在加密 payload 中。
+struct PasswordCatalogEntry: Codable, Equatable, Identifiable {
+    var id: UUID
+    var title: String
+    var username: String
+    var website: String
+
+    init(_ entry: PasswordEntry) {
+        id = entry.id
+        title = entry.title
+        username = entry.username
+        website = entry.website
+    }
+}
+
 struct BrowserPasswordImportSummary: Equatable {
     var added = 0
     var duplicates = 0
@@ -45,6 +60,7 @@ enum PasswordVaultError: Error, Equatable, LocalizedError {
     case entryNotFound
     case biometricsUnavailable
     case biometricsFailed
+    case autofillKeyUnavailable
     case keychain(OSStatus)
     case io
     case weakPassword
@@ -64,6 +80,7 @@ enum PasswordVaultError: Error, Equatable, LocalizedError {
         case .entryNotFound: key = "error.not_found"
         case .biometricsUnavailable: key = "error.biometrics_unavailable"
         case .biometricsFailed: key = "error.biometrics_failed"
+        case .autofillKeyUnavailable: key = "error.autofill_key_unavailable"
         case .keychain(let status):
             return LT("Passwords", "error.keychain", status)
         case .unlockRateLimited(let seconds):
@@ -87,6 +104,8 @@ struct PasswordVaultFile: Codable, Equatable {
     var recoverySalt: Data
     var recoveryWrappedKey: Data
     var payload: Data
+    /// v1 旧文件没有该字段；首次成功解锁后根据加密条目补建。
+    var catalog: [PasswordCatalogEntry]?
 }
 
 protocol PasswordVaultKeychainStoring: AnyObject {
@@ -95,6 +114,9 @@ protocol PasswordVaultKeychainStoring: AnyObject {
     func hasBiometricKey() throws -> Bool
     func saveBiometricKey(_ data: Data) throws
     func deleteBiometricKey() throws
+    /// 锁定填充使用独立的本机密钥；读取它不等于解锁管理界面。
+    func loadAutofillKey() throws -> Data?
+    func saveAutofillKey(_ data: Data) throws
     /// 生物识别与设备密码均由 LAContext 显式控制；测试注入可模拟失败。
     func authenticateForBiometrics(reason: String) async throws -> Bool
     func authenticateForDeviceFallback(reason: String) async throws -> Bool
@@ -102,13 +124,17 @@ protocol PasswordVaultKeychainStoring: AnyObject {
 
 final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
     private let service: String
-    private let account = "global-vault-biometric-v1"
+    private let biometricAccount = "global-vault-biometric-v1"
+    private let autofillAccount = "global-vault-autofill-v1"
 
     init(service: String = "com.pinbar.app.passwords.global") {
         self.service = service
     }
 
-    private var query: [String: Any] {
+    private var query: [String: Any] { query(account: biometricAccount) }
+    private var autofillQuery: [String: Any] { query(account: autofillAccount) }
+
+    private func query(account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
          kSecAttrAccount as String: account]
@@ -123,18 +149,7 @@ final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
         return context.evaluatedPolicyDomainState
     }
 
-    func loadBiometricKey() throws -> Data? {
-        var query = self.query
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else {
-            throw PasswordVaultError.keychain(status)
-        }
-        return data
-    }
+    func loadBiometricKey() throws -> Data? { try loadKey(query: query) }
 
     func hasBiometricKey() throws -> Bool {
         var query = self.query
@@ -150,16 +165,39 @@ final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
         // 不使用 SecAccessControl(.userPresence)：ad-hoc / 无 provisioning 的
         // Developer ID 构建在 macOS 上会在 SecItemAdd 阶段返回 -34018。
         // 认证由 unlockWithBiometrics 的 LAContext 显式完成，读取前必须通过。
-        // 该项仍限制为本设备、解锁后可访问，不进入 iCloud 钥匙串。
+        try saveKey(data, query: query)
+    }
+
+    func deleteBiometricKey() throws { try deleteKey(query: query) }
+
+    func loadAutofillKey() throws -> Data? { try loadKey(query: autofillQuery) }
+
+    func saveAutofillKey(_ data: Data) throws { try saveKey(data, query: autofillQuery) }
+
+    private func loadKey(query: [String: Any]) throws -> Data? {
+        var query = query
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else {
+            throw PasswordVaultError.keychain(status)
+        }
+        return data
+    }
+
+    private func saveKey(_ data: Data, query: [String: Any]) throws {
+        // 该项限制为本设备、解锁后可访问，不进入 iCloud 钥匙串。
         var attributes = query
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         let status = SecItemAdd(attributes as CFDictionary, nil)
         if status == errSecDuplicateItem {
             // 旧版本可能留下带 access control 的项；普通 update 无法移除其
-            // 访问控制属性，先删除这一生物识别包装项再重建。只删除随机
-            // vault key 的包装，不触碰密码库 JSON 或其他 Keychain 项。
-            try deleteBiometricKey()
+            // 访问控制属性，先删除对应项再重建。只删除随机 vault key 的包装，
+            // 不触碰密码库 JSON 或其他 Keychain 项。
+            try deleteKey(query: query)
             let addStatus = SecItemAdd(attributes as CFDictionary, nil)
             guard addStatus == errSecSuccess else {
                 throw PasswordVaultError.keychain(addStatus)
@@ -169,7 +207,7 @@ final class PasswordVaultKeychain: PasswordVaultKeychainStoring {
         }
     }
 
-    func deleteBiometricKey() throws {
+    private func deleteKey(query: [String: Any]) throws {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw PasswordVaultError.keychain(status)
@@ -219,6 +257,8 @@ final class PasswordVaultStore {
     private var vaultFile: PasswordVaultFile?
     private var vaultKey: SymmetricKey?
     private(set) var entries: [PasswordEntry] = []
+    /// 锁定时保留。只包含名称、站点和账号，不包含密码或备注。
+    private(set) var catalog: [PasswordCatalogEntry] = []
     private var lastActivity = Date()
     #if DEBUG
     var testWriteFailureCount = 0
@@ -271,13 +311,20 @@ final class PasswordVaultStore {
 
     var isUnlocked: Bool { state == .unlocked }
 
+    var needsCatalogMigration: Bool {
+        guard let file = vaultFile else { return false }
+        return file.catalog == nil
+    }
+
     func reloadState() {
         if let data = try? Data(contentsOf: fileURL),
            let file = try? JSONDecoder.passwordVault.decode(PasswordVaultFile.self, from: data) {
             vaultFile = file
+            catalog = file.catalog ?? []
             state = vaultKey == nil ? .locked : .unlocked
         } else {
             vaultFile = nil
+            catalog = []
             state = isSetup ? .locked : .notSetup
         }
     }
@@ -296,8 +343,10 @@ final class PasswordVaultStore {
         vaultFile = file
         vaultKey = key
         entries = []
+        catalog = []
         state = .unlocked
         lastActivity = Date()
+        ensureAutofillKeySaved(key)
         return recovery
     }
 
@@ -446,6 +495,14 @@ final class PasswordVaultStore {
         }
     }
 
+    private func ensureAutofillKeySaved(_ key: SymmetricKey) {
+        // 填充密钥只用于用户明确确认的网页填充。保存失败不影响解锁和查看，
+        // 下次成功解锁时会再次尝试；不能因此把密码库置于不可用状态。
+        let rawKey = Self.rawData(key)
+        if let data = try? keychain.loadAutofillKey(), data == rawKey { return }
+        try? keychain.saveAutofillKey(rawKey)
+    }
+
     func lock() {
         let wasUnlocked = state == .unlocked
         vaultKey?.withUnsafeBytes { memset_s(UnsafeMutableRawPointer(mutating: $0.baseAddress), $0.count, 0, $0.count) }
@@ -454,6 +511,7 @@ final class PasswordVaultStore {
         // 并确保锁定后 entries 不再包含明文。不把“已擦除已释放内存”作为保证。
         entries.removeAll()
         entries = []
+        // catalog 故意保留：锁定后仍可浏览站点和账号，但不能读取秘密字段。
         state = isSetup ? .locked : .notSetup
         if wasUnlocked {
             lockGeneration &+= 1
@@ -583,6 +641,34 @@ final class PasswordVaultStore {
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    /// 候选列表只使用锁定可读目录；真正填充前还会重新校验加密条目的站点。
+    func matchingCatalogEntries(for url: URL) -> [PasswordCatalogEntry] {
+        guard state != .unlocked else {
+            return matchingEntries(for: url).map(PasswordCatalogEntry.init)
+        }
+        return catalog.filter { Self.siteMatches(savedWebsite: $0.website, target: url) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// 为一次显式确认的填充解密目标条目，不修改全局解锁状态或保留完整条目。
+    func entryForFill(id: UUID, targetURL: URL) throws -> PasswordEntry? {
+        if state == .unlocked {
+            return entries.first {
+                $0.id == id && Self.siteMatches(savedWebsite: $0.website, target: targetURL)
+            }
+        }
+        guard state == .locked, let file = vaultFile else { throw PasswordVaultError.notSetup }
+        guard let data = try keychain.loadAutofillKey(), data.count == 32 else {
+            throw PasswordVaultError.autofillKeyUnavailable
+        }
+        let key = SymmetricKey(data: data)
+        let payload = try Self.openPayload(file.payload, key: key)
+        let decoded = try JSONDecoder.passwordVault.decode([PasswordEntry].self, from: payload)
+        return decoded.first {
+            $0.id == id && Self.siteMatches(savedWebsite: $0.website, target: targetURL)
+        }
+    }
+
     /// 独立密码的显式加密备份；普通空间备份不会调用此方法，也不包含全局目录。
     func makeEncryptedBackup(password: String) throws -> Data {
         guard state == .unlocked else { throw PasswordVaultError.locked }
@@ -616,6 +702,7 @@ final class PasswordVaultStore {
     private func restoreSnapshot(_ snapshot: (entries: [PasswordEntry], file: PasswordVaultFile?)) {
         entries = snapshot.entries
         vaultFile = snapshot.file
+        catalog = snapshot.file?.catalog ?? snapshot.entries.map(PasswordCatalogEntry.init)
     }
 
     // MARK: - Site matching
@@ -652,11 +739,26 @@ final class PasswordVaultStore {
     private func open(with key: SymmetricKey, file: PasswordVaultFile) throws {
         let plaintext = try Self.openPayload(file.payload, key: key)
         let decoded = try JSONDecoder.passwordVault.decode([PasswordEntry].self, from: plaintext)
+        let decodedCatalog = decoded.map(PasswordCatalogEntry.init)
         vaultKey = key
         entries = decoded
-        vaultFile = file
+        catalog = decodedCatalog
         state = .unlocked
         lastActivity = Date()
+        ensureAutofillKeySaved(key)
+
+        if file.catalog != decodedCatalog {
+            var migrated = file
+            migrated.catalog = decodedCatalog
+            // 目录迁移失败不应阻止用户使用已通过认证的密码库；下次解锁或保存会重试。
+            if (try? write(migrated)) != nil {
+                vaultFile = migrated
+            } else {
+                vaultFile = file
+            }
+        } else {
+            vaultFile = file
+        }
     }
 
     private func persistEntries() throws {
@@ -664,10 +766,13 @@ final class PasswordVaultStore {
             throw PasswordVaultError.locked
         }
         let plaintext = try JSONEncoder.passwordVault.encode(entries)
+        let newCatalog = entries.map(PasswordCatalogEntry.init)
         file.payload = try Self.sealPayload(plaintext, key: key)
+        file.catalog = newCatalog
         file.updatedAt = Date()
         try write(file)
         vaultFile = file
+        catalog = newCatalog
         touchActivity()
     }
 
@@ -720,7 +825,8 @@ final class PasswordVaultStore {
                                  recoveryKDFIterations: iterations,
                                  recoverySalt: recoverySalt,
                                  recoveryWrappedKey: recoveryWrapped,
-                                 payload: payload)
+                                 payload: payload,
+                                 catalog: [])
     }
 
     private static func wrap(_ key: SymmetricKey, password: String,

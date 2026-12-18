@@ -136,9 +136,9 @@ final class PasswordAutofillCoordinator {
         pendingSubmissions.removeValue(forKey: requestID)
     }
 
-    func candidates(for url: URL?) -> [PasswordEntry] {
-        guard let url, vault.state == .unlocked else { return [] }
-        return vault.matchingEntries(for: url)
+    func candidates(for url: URL?) -> [PasswordCatalogEntry] {
+        guard let url else { return [] }
+        return vault.matchingCatalogEntries(for: url)
     }
 
     func hasPendingSubmission(_ requestID: UUID) -> Bool {
@@ -151,17 +151,17 @@ final class PasswordAutofillCoordinator {
 
     /// 只有用户在确认框选择账号后才生成授权。调用方必须再次确认当前 webView URL。
     func authorize(entryID: UUID, for currentURL: URL) -> PasswordFillAuthorization? {
-        guard let entry = vault.entries.first(where: { $0.id == entryID }),
-              PasswordVaultStore.siteMatches(savedWebsite: entry.website, target: currentURL) else {
+        guard vault.matchingCatalogEntries(for: currentURL).contains(where: { $0.id == entryID }) else {
             return nil
         }
         return PasswordFillAuthorization(entryID: entryID, requestID: UUID(), targetURL: currentURL)
     }
 
-    func fillScript(for authorization: PasswordFillAuthorization) -> String? {
-        guard let entry = vault.entries.first(where: { $0.id == authorization.entryID }),
-              PasswordVaultStore.siteMatches(savedWebsite: entry.website,
-                                             target: authorization.targetURL) else { return nil }
+    func fillScript(for authorization: PasswordFillAuthorization) throws -> String? {
+        guard let entry = try vault.entryForFill(id: authorization.entryID,
+                                                 targetURL: authorization.targetURL) else {
+            return nil
+        }
         let username = Self.jsString(entry.username)
         let password = Self.jsString(entry.password)
         let requestID = Self.jsString(authorization.requestID.uuidString)

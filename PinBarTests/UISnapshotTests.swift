@@ -958,6 +958,154 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertFalse(setup.isEnabled == false, "未输入时也应允许点击并显示校验，而不是禁用创建入口")
     }
 
+    @MainActor
+    func testLockedPasswordListRemainsSearchableAndUnlockRevealsActions() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PasswordLockedUITests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = PasswordVaultStore(directoryURL: directory,
+                                       keychain: MockPasswordVaultKeychain(),
+                                       iterations: 10_000)
+        let password = "correct horse battery"
+        _ = try vault.setup(masterPassword: password)
+        try vault.add(PasswordEntry(title: "Alpha", username: "alpha@example.com",
+                                    password: "alpha-secret", website: "https://alpha.example"))
+        try vault.add(PasswordEntry(title: "Beta", username: "beta@example.com",
+                                    password: "beta-secret", website: "https://beta.example"))
+        vault.lock()
+
+        let controller = PasswordSettingsViewController(vault: vault)
+        let view = try XCTUnwrap(controller.view)
+        window.setContentSize(NSSize(width: 720, height: 480))
+        layoutAndSnapshot(view, name: "settings-passwords-locked-list")
+        view.layoutSubtreeIfNeeded()
+
+        let allButtons = view.descendants().compactMap { $0 as? NSButton }
+        func button(_ identifier: String) throws -> NSButton {
+            try XCTUnwrap(allButtons.first { $0.accessibilityIdentifier() == identifier },
+                          "缺少按钮 \(identifier)")
+        }
+        let table = try XCTUnwrap(view.descendants().compactMap { $0 as? NSTableView }.first {
+            $0.accessibilityIdentifier() == "pinbar.passwords.table"
+        })
+        let search = try XCTUnwrap(view.descendants().compactMap { $0 as? NSSearchField }.first {
+            $0.accessibilityIdentifier() == "pinbar.passwords.search"
+        })
+        let add = try button("pinbar.passwords.add")
+        let advanced = try button("pinbar.passwords.advanced")
+        let lock = try button("pinbar.passwords.lock")
+        XCTAssertEqual(table.numberOfRows, 2)
+        XCTAssertTrue(search.isEnabled)
+        XCTAssertFalse(add.isEnabled)
+        XCTAssertTrue(lock.isHidden)
+        XCTAssertFalse(advanced.accessibilityLabel()?.isEmpty ?? true)
+        XCTAssertFalse(lock.accessibilityLabel()?.isEmpty ?? true)
+
+        let firstCell = try XCTUnwrap(table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        let firstRowTexts = firstCell.descendants().compactMap { ($0 as? NSTextField)?.stringValue }
+        XCTAssertTrue(firstRowTexts.contains("Alpha"))
+        XCTAssertTrue(firstRowTexts.contains { $0.contains("alpha@example.com") })
+        XCTAssertTrue(firstRowTexts.contains(LT("Passwords", "row.locked")))
+        let lockedViewButtons = view.descendants().filter {
+            $0.accessibilityIdentifier() == "pinbar.passwords.view"
+                || $0.accessibilityIdentifier() == "pinbar.passwords.copy"
+        }
+        XCTAssertEqual(lockedViewButtons.count, 4)
+        XCTAssertTrue(lockedViewButtons.allSatisfy { !isEffectivelyVisible($0) })
+
+        search.stringValue = "beta@example.com"
+        _ = NSApp.sendAction(try XCTUnwrap(search.action), to: search.target, from: search)
+        XCTAssertEqual(table.numberOfRows, 1)
+        search.stringValue = ""
+        _ = NSApp.sendAction(try XCTUnwrap(search.action), to: search.target, from: search)
+        XCTAssertEqual(table.numberOfRows, 2)
+
+        let recoveryToggle = try button("pinbar.passwords.recovery_toggle")
+        XCTAssertTrue(recoveryToggle.isEnabled)
+        recoveryToggle.performClick(nil)
+        let recoveryField = try XCTUnwrap(view.descendants().compactMap { $0 as? NSSecureTextField }.first {
+            $0.accessibilityIdentifier() == "pinbar.passwords.recovery"
+        })
+        XCTAssertTrue(isEffectivelyVisible(recoveryField))
+        recoveryToggle.performClick(nil)
+
+        let master = try XCTUnwrap(view.descendants().compactMap { $0 as? NSSecureTextField }.first {
+            $0.accessibilityIdentifier() == "pinbar.passwords.master"
+        })
+        XCTAssertTrue(isEffectivelyVisible(master))
+        master.stringValue = password
+        let unlock = try button("pinbar.passwords.unlock")
+        XCTAssertTrue(isEffectivelyVisible(unlock))
+        unlock.performClick(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        XCTAssertEqual(vault.state, .unlocked)
+        XCTAssertTrue(add.isEnabled)
+        XCTAssertFalse(lock.isHidden)
+        view.layoutSubtreeIfNeeded()
+        layoutAndSnapshot(view, name: "settings-passwords-unlocked-list")
+
+        let unlockedViewButtons = view.descendants().filter {
+            $0.accessibilityIdentifier() == "pinbar.passwords.view"
+        }
+        let copyButtons = view.descendants().filter {
+            $0.accessibilityIdentifier() == "pinbar.passwords.copy"
+        }
+        XCTAssertEqual(unlockedViewButtons.count, 2)
+        XCTAssertEqual(copyButtons.count, 2)
+        XCTAssertTrue(unlockedViewButtons.allSatisfy { isEffectivelyVisible($0) })
+        XCTAssertTrue(copyButtons.allSatisfy { isEffectivelyVisible($0) })
+
+        advanced.performClick(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
+        let popoverWindow = try XCTUnwrap(NSApp.windows.first { candidate in
+            candidate.contentView?.descendants().contains {
+                $0.accessibilityIdentifier() == "pinbar.passwords.autosave"
+            } ?? false
+        }, "高级设置弹层未显示")
+        captureOnscreenWindow(popoverWindow, name: "settings-passwords-advanced")
+        let popoverButtons = try XCTUnwrap(popoverWindow.contentView?.descendants())
+            .compactMap { $0 as? NSButton }
+        XCTAssertTrue(popoverButtons.contains {
+            $0.accessibilityIdentifier() == "pinbar.passwords.import_browser" && $0.isEnabled
+        })
+        XCTAssertTrue(popoverButtons.contains {
+            $0.accessibilityIdentifier() == "pinbar.passwords.export" && $0.isEnabled
+        })
+        popoverWindow.close()
+    }
+
+    @MainActor
+    func testLegacyLockedCatalogExplainsOneTimeMigration() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PasswordLegacyUITests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = PasswordVaultStore(directoryURL: directory,
+                                       keychain: MockPasswordVaultKeychain(),
+                                       iterations: 10_000)
+        _ = try vault.setup(masterPassword: "master password")
+
+        let fileURL = directory.appendingPathComponent("global-vault-v1.json")
+        let data = try Data(contentsOf: fileURL)
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object.removeValue(forKey: "catalog")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        try legacyData.write(to: fileURL, options: .atomic)
+
+        let legacy = PasswordVaultStore(directoryURL: directory,
+                                        keychain: MockPasswordVaultKeychain(),
+                                        iterations: 10_000)
+        let controller = PasswordSettingsViewController(vault: legacy)
+        let view = try XCTUnwrap(controller.view)
+        layoutAndSnapshot(view, name: "settings-passwords-legacy-locked")
+        let labels = view.descendants().compactMap { $0 as? NSTextField }
+        XCTAssertTrue(labels.contains {
+            $0.stringValue == LT("Passwords", "empty.locked_legacy")
+                && isEffectivelyVisible($0)
+        })
+    }
+
     func testSettingsWindowSwitchesNewPanes() throws {
         // 真实设置窗口（含侧边栏 tab），逐一切到 ai/mcp/skills/help 并窗口服务器截图，
         // 验证新 tab 已注册、标题本地化正确、切换无歧义无崩溃。

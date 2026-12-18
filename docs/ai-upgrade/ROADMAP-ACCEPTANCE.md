@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中，v0.17.7 移除移动视口动态 body zoom，v0.17.8 修复设置侧栏折叠布局并将入口移至底部版本行，v0.17.9 修复无预先会话时输入内容无法首次发送 | v0.17.9 已发布并全新安装，本地全量 420 项测试及 Release CI 均通过；v0.17.8 已发布并全新安装，本地全量 419 项测试及 Release CI 均通过；v0.17.7 已发布并全新安装，真实已登录 X 的 430↔1150pt 合成拖拽重排及 430pt AI 悬浮按钮打开/关闭已复核；物理鼠标手感、其他真实网站/账号、真实导出、独立 Agent、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.9 (54) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中，v0.17.7 移除移动视口动态 body zoom，v0.17.8 修复设置侧栏折叠布局并将入口移至底部版本行，v0.17.9 修复无预先会话时输入内容无法首次发送，v0.17.10 允许锁定时浏览/搜索密码目录并支持确认后的锁定网页填充 | v0.17.10 发布候选已通过本地全量 425 项测试，Release 与安装结果待补；v0.17.9 已发布并全新安装，本地全量 420 项测试及 Release CI 均通过；v0.17.8 已发布并全新安装，本地全量 419 项测试及 Release CI 均通过；v0.17.7 已发布并全新安装，真实已登录 X 的 430↔1150pt 合成拖拽重排及 430pt AI 悬浮按钮打开/关闭已复核；物理鼠标手感、其他真实网站/账号、真实导出、独立 Agent、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.10 (55) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -426,6 +426,15 @@
 - 发布结果：release commit 为 `dcdd67b8e9f61b351ae47e3b3accd03e6d44cc79`，annotated tag `v0.17.9` 指向同一提交；[Release CI run 50287197708](https://github.com/g-star1024/PinBar/actions/runs/50287197708) 结论为 `success`，[GitHub Release v0.17.9](https://github.com/g-star1024/PinBar/releases/tag/v0.17.9) 已生成。
 - 实际下载 `PinBar-0.17.9.dmg` 后核对大小为 **12,416,415 bytes**，SHA-256 为 `70aedc9a87ca0cc4beae7c0eeb6cd9e38e0f26ad44dceb466b997756ea9d5a83`，与 GitHub Release Asset API 及随附 `.sha256` 一致；`hdiutil verify` VALID。挂载应用通过 `verify_ai_resources.py`（skills=56、experimental=49、extraction=True、version=0.17.9、build=54）、`codesign --verify --deep --strict` 和 universal 架构检查（x86_64、arm64），可执行文件 SHA-256 为 `6a258cb33c51a677430a4ce91c40a8d9d306d3dcc4b7e3bf8313386c350dd9d2`。
 - 安装结果：旧版 0.17.8 (53) 已备份至 `/tmp/PinBar-old-pre-v0.17.9.app`；退出旧进程、删除 `/Applications/PinBar.app` 后从已核验 DMG 全新复制。安装后的签名、AI 资源和版本 0.17.9 (54) 复查通过；`open -n` 后确认 PID `25398` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除或重置 Keychain、密码库、浏览器 Profile、会话、书签、下载或其他用户数据。本次未额外执行安装版真实模型请求或前台 UI 验收。
+
+### v0.17.10 发布候选：锁定密码目录与确认后填充（2026-12-18）
+
+- 版本更新为 `0.17.10 (55)`；发布范围仅包含密码库目录与单条目填充、浏览器填充链路、密码设置界面、对应测试、中英文 Passwords/HelpCenter 文案、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- 锁定状态仍显示名称、账号和网站并支持搜索；查看、复制或编辑密码与备注，以及新增、删除、导入和导出仍要求解锁。主密码/恢复密钥切换、解锁和高级安全与备份入口直接整合在列表页及弹层中。
+- `global-vault-v1.json` 新增明确的 `catalog` 元数据目录；密码和备注仍位于加密载荷。目录随新增、更新、删除、导入和失败回滚保持一致；没有目录的旧版文件先按 legacy 空列表处理，首次成功解锁后迁移并写回。
+- 填充候选在锁定时使用目录。独立本机 Keychain `global-vault-autofill-v1` 密钥在 setup 或成功解锁后准备；`entryForFill` 只解密所选 ID，并再次校验目标 origin 与条目绑定，不恢复全量 `entries` 或 `vaultKey`，不改变 `.locked` 状态。缺少密钥时返回明确错误并引导解锁一次。站点授权、用户确认和“不自动提交”边界保持不变；锁定时仍不处理保存或自动保存。
+- 最终候选源码全量 **425 项 XCTest、0 failures，TEST SUCCEEDED**；六个 Localizable/Passwords/HelpCenter strings 文件通过 `plutil -lint`，`git diff --check` 通过。新增或更新的测试覆盖目录持久化、CRUD 与导入回滚、旧库迁移、锁定单条目解密、跨站/跨条目拒绝、密钥缺失、锁定列表搜索、解锁后操作按钮和 legacy 迁移提示。
+- 自动化使用临时目录、合成条目和模拟 Keychain；未读取真实密码库、Keychain、浏览器 Profile 或账号秘密。尚未使用真实 Chrome/Edge 密码数据、真实登录网站、物理键盘/鼠标和安装版前台 UI 完成端到端验收。真实云端模型、真实账号/外部网站、第三方 MCP、Excel/Numbers、人工审批及其他既有待验收项不因此次发布自动关闭。Release commit、CI、DMG 摘要和安装证据在发布后补记，发布后的文档提交不移动 v0.17.10 tag。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 

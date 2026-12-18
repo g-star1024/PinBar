@@ -223,18 +223,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     @objc func showPasswordFillCandidates() {
         guard let url = webView.url else { return }
         let vault = PasswordVaultStore.shared
-        guard vault.state == .unlocked else {
-            if !vault.isSetup {
-                SettingsWindowController.shared.showSettings(pane: "passwords")
-            } else {
-                let alert = NSAlert()
-                alert.messageText = LT("Passwords", "state.locked")
-                alert.addButton(withTitle: LT("Passwords", "action.unlock"))
-                alert.addButton(withTitle: LT("Passwords", "action.cancel"))
-                if alert.runModal() == .alertFirstButtonReturn {
-                    SettingsWindowController.shared.showSettings(pane: "passwords")
-                }
-            }
+        guard vault.isSetup else {
+            SettingsWindowController.shared.showSettings(pane: "passwords")
+            return
+        }
+        if vault.state == .locked, vault.needsCatalogMigration, vault.catalog.isEmpty {
+            showPasswordUnlockPrompt(message: LT("Passwords", "empty.locked_legacy"))
             return
         }
         let candidates = passwordAutofill.candidates(for: url)
@@ -242,7 +236,6 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             showToastMessage(LT("Passwords", "fill.none"))
             return
         }
-        let lockGeneration = vault.lockGeneration
         let alert = NSAlert()
         alert.messageText = LT("Passwords", "fill.confirm_title")
         alert.informativeText = LT("Passwords", "fill.confirm_message", url.host ?? "")
@@ -255,15 +248,35 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         alert.addButton(withTitle: LT("Passwords", "fill.confirm"))
         alert.addButton(withTitle: LT("Passwords", "action.cancel"))
         guard alert.runModal() == .alertFirstButtonReturn,
-              vault.state == .unlocked,
-              vault.lockGeneration == lockGeneration,
               let id = popup.selectedItem?.representedObject as? UUID,
               let currentURL = webView.url,
               PasswordVaultStore.siteMatches(savedWebsite: url.absoluteString, target: currentURL),
-              let authorization = passwordAutofill.authorize(entryID: id, for: currentURL),
-              let script = passwordAutofill.fillScript(for: authorization) else { return }
+              let authorization = passwordAutofill.authorize(entryID: id, for: currentURL) else { return }
+
+        let script: String
+        do {
+            guard let resolvedScript = try passwordAutofill.fillScript(for: authorization) else { return }
+            script = resolvedScript
+        } catch PasswordVaultError.autofillKeyUnavailable {
+            showPasswordUnlockPrompt(message: LT("Passwords", "error.autofill_key_unavailable"))
+            return
+        } catch {
+            showToastMessage(error.localizedDescription)
+            return
+        }
         webView.evaluateJavaScript(script) { [weak self] _, error in
             if error != nil { self?.showToastMessage(LT("Passwords", "fill.failed")) }
+        }
+    }
+
+    private func showPasswordUnlockPrompt(message: String? = nil) {
+        let alert = NSAlert()
+        alert.messageText = LT("Passwords", "state.locked")
+        if let message { alert.informativeText = message }
+        alert.addButton(withTitle: LT("Passwords", "action.unlock"))
+        alert.addButton(withTitle: LT("Passwords", "action.cancel"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            SettingsWindowController.shared.showSettings(pane: "passwords")
         }
     }
 

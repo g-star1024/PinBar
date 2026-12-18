@@ -93,7 +93,17 @@ final class PasswordAutofillTests: XCTestCase, WKScriptMessageHandler {
             XCTAssertNil(coordinator.authorize(entryID: entry.id, for: url), evil)
         }
         vault.lock()
-        XCTAssertNil(coordinator.fillScript(for: authorization))
+        XCTAssertEqual(coordinator.candidates(for: target).map(\.id), [entry.id])
+        let lockedAuthorization = try XCTUnwrap(coordinator.authorize(entryID: entry.id, for: target))
+        let lockedScript = try XCTUnwrap(coordinator.fillScript(for: lockedAuthorization))
+        XCTAssertTrue(lockedScript.contains("p@ss"))
+        XCTAssertEqual(vault.state, .locked)
+        XCTAssertTrue(vault.entries.isEmpty)
+
+        keychain.autofillValue = nil
+        XCTAssertThrowsError(try coordinator.fillScript(for: lockedAuthorization)) { error in
+            XCTAssertEqual(error as? PasswordVaultError, .autofillKeyUnavailable)
+        }
     }
 
     func testDetectionScriptDoesNotCollectPasswordOnInputOrReadDOM() throws {
