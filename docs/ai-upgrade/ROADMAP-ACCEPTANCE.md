@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中，v0.17.7 移除移动视口动态 body zoom，v0.17.8 修复设置侧栏折叠布局并将入口移至底部版本行，v0.17.9 修复无预先会话时输入内容无法首次发送 | v0.17.9 发布候选，本地全量 420 项测试已通过，待 Release CI 与安装验证；v0.17.8 已发布并全新安装，本地全量 419 项测试及 Release CI 均通过；v0.17.7 已发布并全新安装，真实已登录 X 的 430↔1150pt 合成拖拽重排及 430pt AI 悬浮按钮打开/关闭已复核；物理鼠标手感、其他真实网站/账号、真实导出、独立 Agent、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.9 (54) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中，v0.17.7 移除移动视口动态 body zoom，v0.17.8 修复设置侧栏折叠布局并将入口移至底部版本行，v0.17.9 修复无预先会话时输入内容无法首次发送 | v0.17.9 已发布并全新安装，本地全量 420 项测试及 Release CI 均通过；v0.17.8 已发布并全新安装，本地全量 419 项测试及 Release CI 均通过；v0.17.7 已发布并全新安装，真实已登录 X 的 430↔1150pt 合成拖拽重排及 430pt AI 悬浮按钮打开/关闭已复核；物理鼠标手感、其他真实网站/账号、真实导出、独立 Agent、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.9 (54) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -422,7 +422,10 @@
 - 根因是没有历史会话或未选中会话时 `currentConversationID == nil`：发送按钮的启用条件和 `sendCurrentMessage` 的 guard 都阻止发送，建议词只能填入输入框。现在移除按钮对既有会话 ID 的依赖，并在首次发送时创建、选中、加载和渲染新会话；创建失败会显示错误且不继续发送。已有会话、流式请求、删除进行中、空输入和未配置模型服务的保护保持不变。
 - 为隔离临时目录与模拟服务，助手初始化支持注入 config store、conversation store、Keychain 和 ChatService；默认参数仍使用正式存储与真实客户端，其他调用方无需改动。
 - 最终候选源码全量 **420 项 XCTest、0 failures，TEST SUCCEEDED**；`plutil -lint` 与 `git diff --check` 通过。新增测试点击建议词并确认发送按钮启用，再通过真实按钮 action 验证自动建会话、用户与模拟助手消息落盘及输入框清空；修复前同一用例实测按钮禁用、会话 ID 为 nil。
-- 模拟流式响应只验证本地发送和持久化链路，不代表真实云端模型成功。本次未执行真实账号/外部网站任务、真实模型请求、第三方 MCP、Excel/Numbers、多 Space、安装版人工 UI 或人工审批验收；既有待验收范围不因此次发布自动关闭。Release commit、CI、DMG 摘要和安装结果在发布后补记，发布后文档提交不移动 v0.17.9 tag。
+- 模拟流式响应只验证本地发送和持久化链路，不代表真实云端模型成功。本次未执行真实账号/外部网站任务、真实模型请求、第三方 MCP、Excel/Numbers、多 Space、安装版人工 UI 或人工审批验收；既有待验收范围不因此次发布自动关闭。以下发布与安装结果为发布后补记；发布后的文档提交不移动 v0.17.9 tag。
+- 发布结果：release commit 为 `dcdd67b8e9f61b351ae47e3b3accd03e6d44cc79`，annotated tag `v0.17.9` 指向同一提交；[Release CI run 50287197708](https://github.com/g-star1024/PinBar/actions/runs/50287197708) 结论为 `success`，[GitHub Release v0.17.9](https://github.com/g-star1024/PinBar/releases/tag/v0.17.9) 已生成。
+- 实际下载 `PinBar-0.17.9.dmg` 后核对大小为 **12,416,415 bytes**，SHA-256 为 `70aedc9a87ca0cc4beae7c0eeb6cd9e38e0f26ad44dceb466b997756ea9d5a83`，与 GitHub Release Asset API 及随附 `.sha256` 一致；`hdiutil verify` VALID。挂载应用通过 `verify_ai_resources.py`（skills=56、experimental=49、extraction=True、version=0.17.9、build=54）、`codesign --verify --deep --strict` 和 universal 架构检查（x86_64、arm64），可执行文件 SHA-256 为 `6a258cb33c51a677430a4ce91c40a8d9d306d3dcc4b7e3bf8313386c350dd9d2`。
+- 安装结果：旧版 0.17.8 (53) 已备份至 `/tmp/PinBar-old-pre-v0.17.9.app`；退出旧进程、删除 `/Applications/PinBar.app` 后从已核验 DMG 全新复制。安装后的签名、AI 资源和版本 0.17.9 (54) 复查通过；`open -n` 后确认 PID `25398` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除或重置 Keychain、密码库、浏览器 Profile、会话、书签、下载或其他用户数据。本次未额外执行安装版真实模型请求或前台 UI 验收。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
