@@ -1348,7 +1348,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
             onPanelResize?(clamped.width, clamped.height, false)
         }
 
-        reloadCurrentPage()
+        // 移动 UA 下注册的 deviceEmulation 等 WKUserScript 会留在同一配置中；
+        // 仅修改 customUserAgent 后 reload 仍会执行旧脚本，导致桌面页面被继续缩放。
+        // 重建 WebView，让脚本集合与新的设备模式一致。
+        rebuildWebView()
         refreshDeviceMenuState()
     }
 

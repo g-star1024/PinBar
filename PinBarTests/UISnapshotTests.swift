@@ -1755,6 +1755,40 @@ final class UISnapshotTests: XCTestCase {
         if #available(macOS 13.3, *) { XCTAssertEqual(browser.debugWebViewIsInspectable(), false) }
     }
 
+    func testDeviceSwitchRebuildsWebViewAndDropsMobileEmulation() throws {
+        let mobile = try XCTUnwrap(DevicePresets.all.first { $0.id == "mobile.iphone" })
+        let desktop = try XCTUnwrap(DevicePresets.all.first { $0.id == "desktop.chrome" })
+        let previousUA = Preferences.string(.customUserAgent)
+        let previousPreset = Preferences.string(.devicePreset)
+        defer {
+            Preferences.set(previousUA, for: .customUserAgent)
+            Preferences.set(previousPreset, for: .devicePreset)
+        }
+
+        Preferences.set(mobile.userAgent, for: .customUserAgent)
+        Preferences.set(mobile.id, for: .devicePreset)
+        let browser = BrowserViewController()
+        _ = browser.view
+        let initialWebView = try XCTUnwrap(browser.webView)
+        XCTAssertTrue(initialWebView.configuration.userContentController.userScripts.contains {
+            $0.source.contains("__pinbarDeviceEmulation")
+        })
+
+        browser.applyDevice(desktop, resizesPanel: false)
+        let deadline = Date().addingTimeInterval(2)
+        while browser.webView === initialWebView && Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+
+        let switchedWebView = try XCTUnwrap(browser.webView)
+        XCTAssertNotEqual(ObjectIdentifier(initialWebView), ObjectIdentifier(switchedWebView),
+                          "设备切换必须重建 WebView，才能移除旧 UA 下注入的脚本")
+        XCTAssertFalse(switchedWebView.configuration.userContentController.userScripts.contains {
+            $0.source.contains("__pinbarDeviceEmulation")
+        })
+        XCTAssertEqual(switchedWebView.customUserAgent, desktop.userAgent)
+    }
+
     func testBrowserChatOverlayCoversEntireHost() throws {
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 1100, height: 720))
         let hostWidth = host.widthAnchor.constraint(equalToConstant: 1100)

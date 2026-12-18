@@ -119,6 +119,44 @@ final class FaviconTests: XCTestCase {
         XCTAssertFalse(refreshed.isTemplate)
     }
 
+    func testProgrammaticResizeMatchesReopenedPopoverPosition() throws {
+        let previousWidth = Preferences.panelWidth
+        let previousHeight = Preferences.panelHeight
+        let previousPinned = Preferences.bool(.pinned)
+        defer {
+            Preferences.panelWidth = previousWidth
+            Preferences.panelHeight = previousHeight
+            Preferences.set(previousPinned, for: .pinned)
+        }
+
+        Preferences.set(true, for: .pinned)
+        let controller = StatusItemController()
+        controller.install()
+        defer { controller.uninstallAndClose() }
+
+        Preferences.panelWidth = 720
+        Preferences.panelHeight = 600
+        NSApp.activate(ignoringOtherApps: true)
+        controller.toggleMainPanelFromHotKey()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.0))
+        let shownWindow = try XCTUnwrap(controller.browser.view.window)
+
+        controller.updatePanelSize(390, 600)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        let resizedFrame = shownWindow.frame
+
+        controller.toggleMainPanelFromHotKey()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+        controller.toggleMainPanelFromHotKey()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+        let reopenedWindow = try XCTUnwrap(controller.browser.view.window)
+
+        XCTAssertEqual(resizedFrame.width, reopenedWindow.frame.width, accuracy: 1)
+        XCTAssertEqual(resizedFrame.origin.x, reopenedWindow.frame.origin.x, accuracy: 1,
+                       "设备切换后的箭头锚点应与关闭重开一致；resized=\(resizedFrame), reopened=\(reopenedWindow.frame)")
+        XCTAssertEqual(resizedFrame.origin.y, reopenedWindow.frame.origin.y, accuracy: 1)
+    }
+
     // MARK: 测试辅助
 
     private func faviconDiskURL(host: String) throws -> URL {

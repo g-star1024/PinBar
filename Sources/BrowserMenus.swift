@@ -539,9 +539,15 @@ extension BrowserViewController: NSMenuDelegate {
         } else if sender.tag > 0, sender.tag < DevicePresets.all.count {
             SiteOverrides.setUA(DevicePresets.all[sender.tag].userAgent, host: host)
         }
+        let previousUA = webView.customUserAgent
         applySiteOverrides(forHost: host)
         updateDeviceIndicator(forHost: host)
-        reloadCurrentPage()
+        if previousUA != webView.customUserAgent {
+            // 本站覆盖同样决定 document-start 移动脚本是否注册；仅 reload 会沿用旧脚本。
+            rebuildWebView()
+        } else {
+            reloadCurrentPage()
+        }
     }
 
     /// 本站广告拦截覆盖（tag 0 = 跟随全局 / 1 = 拦截 / 2 = 放行）

@@ -371,6 +371,16 @@
 - 空标签栏启动时的 `NSStackView` 最小宽度冲突通过非零初始 frame 修复；`IconButton` 键盘测试移除了与按钮固有 16×16 尺寸冲突的额外 32×32 约束。最终全量 415 项测试、0 failures，日志中未再出现 Auto Layout 冲突；Xcode analyze 无新增报告。
 - 中英文帮助中心补充 v0.17.3 功能与密码 CSV 导入步骤、格式要求、去重规则、数量统计和明文文件风险提醒；v0.17.4 摘要同步加入版本页。
 - 真实浏览器导出文件、人工 `NSOpenPanel`、真实账号/网站/云端模型、第三方 MCP、Excel/Numbers、多 Space 及其他既有待验收项仍未执行，不能计为通过。Release commit、CI、DMG 摘要和安装证据在发布后补记，发布后文档提交不移动 v0.17.4 tag。
+- v0.17.4 Release commit 为 `8de4088541a9d1b0bd0f7091c92b4cecdd68bd92`，annotated tag 指向同一提交；Release workflow run [`50207350199`](https://github.com/g-star1024/PinBar/actions/runs/50207350199) 成功，[GitHub Release v0.17.4](https://github.com/g-star1024/PinBar/releases/tag/v0.17.4) 已生成。Release API 记录 `PinBar-0.17.4.dmg` 为 13,084,035 bytes、SHA-256 `096cc08b151a7c105310c12f91c97f559f417cfe7007a5d5d22e143fa0e16ac3`；未继续下载安装旧包，最终本机安装目标改为包含后续修复的 v0.17.5。
+
+### v0.17.5 发布候选：设备切换脚本与 popover 锚点修复（2026-12-18）
+
+- 版本更新为 `0.17.5 (50)`；发布范围仅包含设备/本站 UA 切换、面板程序化缩放、两项回归测试、版本号、CHANGELOG、中英文版本摘要和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
+- 根因一是 `WKUserContentController` 中的 document-start 脚本不会因修改 `customUserAgent` 并 reload 而移除；移动模式注册的 `deviceEmulation`、`mobileTouch` 会继续作用于桌面页面。全局设备切换及本站 UA 实际变化时改为重建 WebView，并按新设备/站点配置重新注册脚本。
+- 根因二是程序化缩放沿用了边缘拖拽的累计窗口左边，且未重新同步 `NSPopover.positioningRect`。现在仅拖拽及鼠标抬起后的最终同步保留旧左边和累计偏移；设备预设、设置面板等非拖拽缩放清除旧偏移，并将 `positioningRect` 重置为状态栏按钮 bounds。
+- 最终候选源码全量 **417 项 XCTest、0 failures，TEST SUCCEEDED**。新增测试先确认移动 WebView 含 `__pinbarDeviceEmulation`，再断言切换桌面后 WebView 身份改变、脚本消失且 UA 更新；定位测试断言程序化缩放后的窗口宽度、x、y 与关闭重开一致（accuracy 1）。该窗口 frame 测试不直接识别箭头像素。
+- 真实 X 已登录页面完成一次 iPhone 14 Pro Max → Chrome macOS → iPhone 14 Pro Max 切换：等待重载后桌面三栏布局恢复；切回移动模式后实测窗口均为 `x=499, y=23, width=456, height=958`，与关闭重开完全一致，窗口截图中箭头与状态栏 X 图标居中。该结果只覆盖本次实际操作，不代表所有网站、所有屏幕位置或人工拖拽均已验收。
+- 已知边界：未逐一验证其他实时网站；跨主机导航遇到不同站点 UA 覆盖时，尚无统一的“UA 变化即重建”机制；人工边缘拖拽手感、屏幕边缘钳制及其他既有真实账号/云端模型/第三方 MCP/Office/多 Space 待验收项继续保留。Release commit、CI、DMG 和安装证据在发布后补记，发布后文档提交不移动 v0.17.5 tag。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 

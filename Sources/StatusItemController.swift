@@ -507,6 +507,7 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         let oldFrame = resizeWindow?.frame
         let oldPreferencesSize = NSSize(width: Preferences.panelWidth,
                                         height: Preferences.panelHeight)
+        let isFinishingInteractiveResize = !interactive && resizeStartWidth != nil
 
         Preferences.panelWidth = width
         Preferences.panelHeight = height
@@ -528,6 +529,15 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
         } else {
             // 鼠标抬起后的最终同步仍沿用本次累计偏移，不能在这里重置窗口位置。
             resizeStartWidth = nil
+            if !isFinishingInteractiveResize {
+                // 设备预设和设置页缩放不是边缘拖拽：清除上一次拖拽的定位偏移，
+                // 交回 AppKit 围绕状态栏图标重新计算箭头与窗口位置。
+                resizeAnchorOffset = 0
+                resizeStartAnchorOffset = 0
+                if let button = statusItem.button {
+                    popover.positioningRect = button.bounds
+                }
+            }
         }
 
         NSAnimationContext.runAnimationGroup { context in
@@ -542,9 +552,10 @@ final class StatusItemController: NSResponder, NSPopoverDelegate {
             detachWindow?.layoutIfNeeded()
         }
 
-        // 以变化前的实际顶边和左边为锚点，只让右、下边缘跟随指针。
-        // 不要在动画中间 frame 上再次参考状态栏，否则会与 popover 自动锚定竞争。
-        if let resizeWindow, let oldFrame {
+        // 拖拽时以变化前的实际顶边和左边为锚点，只让右、下边缘跟随指针。
+        // 程序化缩放保留 AppKit 计算出的水平位置，否则旧左边会把窗口拉走，
+        // 而箭头仍指向状态栏图标。
+        if let resizeWindow, let oldFrame, interactive || isFinishingInteractiveResize {
             let newFrame = resizeWindow.frame
             resizeWindow.setFrameOrigin(NSPoint(
                 x: oldFrame.minX,
