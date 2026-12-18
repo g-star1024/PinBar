@@ -25,7 +25,7 @@
 | v0.14 | 本地访问/知识索引、记忆中心、技能依赖门控、MCP 风险审批 | 已发布并安装 | v0.14.1 (40) |
 | v0.15 | Recipe、执行白名单、检查点、模型路由/预算、一次性截图理解 | 已发布并全新安装 | v0.15.1 (42) |
 | v0.16 | 密码自动保存、显式网页保存、跨空间检索、费用预算、视觉/跨标签补齐、云端评测 | 已发布并全新安装；真实网站 E2E 未闭环 | v0.16.1 (44) |
-| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点 | v0.17.5 已发布并全新安装；真实浏览器导出文件、人工导入面板及安装版 UI 复核未闭环；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过，但安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.5 (50) |
+| v0.17 | 本地语义检索、手动加密知识同步、窄范围命令隔离、受限续跑、定时复核提醒、MCP resources/prompts、评测语料扩充及表格表头修复；v0.17.3 增加浏览器 CSV 密码导入、收藏状态与弹层反馈修正；v0.17.4 修复首页与标签布局，v0.17.5 修复设备切换脚本残留和 popover 锚点，v0.17.6 修复 AI 悬浮按钮鼠标命中 | v0.17.6 已发布并全新安装；真实浏览器导出文件、人工导入面板及安装版 UI 复核未闭环；真实公开 HTML 的后台提取/表单 JS 与 XLSX writer 结构验证通过，但安装版真实导出、独立 Agent、登录态、真实 MCP、技能转正和其余人工 UI 验收仍未闭环 | v0.17.6 (51) |
 
 ### 原始四阶段（阶段 0–3）落地核对
 
@@ -384,12 +384,14 @@
 - 发布结果：release commit `af47c48951ac9206856b1fa122d9360a8ef18864`，annotated tag `v0.17.5` 指向同一提交；Release workflow run [`50214871817`](https://github.com/g-star1024/PinBar/actions/runs/50214871817) 成功，[GitHub Release v0.17.5](https://github.com/g-star1024/PinBar/releases/tag/v0.17.5) 已生成。`PinBar-0.17.5.dmg` 为 **12,422,240 bytes**，本地下载 SHA-256 与 API/`.sha256` 文件一致：`c0cfad12166462feee942f2b47dd15e54976f6675c828602df7abd1f120c451a`。
 - 安装结果：旧 `/Applications/PinBar.app` 为 0.17.3，已备份至 `/tmp/PinBar-old-pre-v0.17.5.app`；退出旧进程后删除旧 bundle，并从已挂载核验的 DMG 使用 `ditto` 全新复制到 `/Applications/PinBar.app`。安装版复核为 **0.17.5 (50)**、`x86_64 arm64`、`codesign --verify --deep --strict` 通过，AI 资源检查通过（skills=56、experimental=49、extraction=True）；`open -n` 后确认运行进程为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、书签、下载或其他用户数据。发布记录文档单独提交并推送 `main`，不移动 v0.17.5 tag。
 
-### v0.17.6 发布候选：AI 悬浮按钮鼠标事件修复（2026-12-18）
+### v0.17.6 发布与验收：AI 悬浮按钮鼠标事件修复（2026-12-18）
 
 - 版本更新为 `0.17.6 (51)`；发布范围仅包含 AI 悬浮按钮命中测试修复、一项鼠标事件回归测试、版本号、CHANGELOG 和本验收记录，不包含无关的 `preview/settings-center-redesign.html` 与 `reports/`。
 - 根因是填满父视图的 `NSImageView` 成为点击命中视图，拦截了父视图的 `mouseDown` 按压缩放反馈及点击手势链路。现在图标 image view 的 `hitTest` 返回 `nil`，鼠标事件统一交给 `DraggableAIFloatingButton`；拖动、位置保存/恢复和键盘事件逻辑未改。
 - 最终候选源码全量 **418 项 XCTest、0 failures，TEST SUCCEEDED**。新增测试通过真实 `NSWindow` 命中测试及 `window.sendEvent` 派发鼠标按下/抬起，断言命中父视图且 `onOpen` 恰好执行一次；修复前同一测试的打开次数为 0。
-- 本次未进行物理鼠标的人工按压手感、屏幕边缘拖动或安装版前台 UI 操作验收；测试中的合成事件不等同于真实硬件和人工体验。真实云端模型、真实账号/网站、第三方 MCP、Excel/Numbers、多 Space 及其他既有待验收项继续保留。Release commit、CI、DMG 和安装证据在发布后补记，发布后文档提交不移动 v0.17.6 tag。
+- 本次未进行物理鼠标的人工按压手感、屏幕边缘拖动或安装版前台 UI 操作验收；测试中的合成事件不等同于真实硬件和人工体验。真实云端模型、真实账号/网站、第三方 MCP、Excel/Numbers、多 Space 及其他既有待验收项继续保留。
+- 发布结果：release commit `1808d1f097e39541791fdf211e34e3f07ecf2e34`，annotated tag `v0.17.6` 指向同一提交；Release workflow run [`50233849862`](https://github.com/g-star1024/PinBar/actions/runs/50233849862) 成功，[GitHub Release v0.17.6](https://github.com/g-star1024/PinBar/releases/tag/v0.17.6) 已生成。`PinBar-0.17.6.dmg` 为 **12,422,178 bytes**，本地下载 SHA-256 与 API/`.sha256` 文件一致：`a295ef671d5500961a1e09b4367e73f4d64544336a4700c0e39e1001010842f6`；`hdiutil verify`、深层签名、AI 资源和 Universal 架构检查通过，Info.plist 为 `0.17.6 (51)`。
+- 安装结果：旧 `/Applications/PinBar.app` 为 0.17.5 (50)，已备份至 `/tmp/PinBar-old-pre-v0.17.6.app`；退出旧进程后删除旧 bundle，再从已挂载核验的 DMG 使用 `ditto` 全新复制到 `/Applications/PinBar.app`。安装后签名、AI 资源和可执行文件 SHA-256 `b2763c7b526ffe7bb22765abd345d84bd4b5d3ff0a16379c76bd46330d0a7fda` 复核通过；`open -n` 后确认 PID `35712` 的可执行路径为 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未删除 Keychain、Cookie、浏览器 Profile、会话、书签、下载或其他用户数据。发布记录文档单独提交并推送 `main`，不移动 v0.17.6 tag。
 
 ### 真实公开表格与表单后台 DOM/动作验证（2026-12-17）
 
