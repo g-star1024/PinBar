@@ -82,6 +82,18 @@ enum DevicePresets {
     static func id(forUserAgent ua: String?) -> String? {
         all.first { $0.userAgent == ua }?.id
     }
+
+    /// 桌面 UA 需要对齐的 navigator.platform 值。
+    /// macOS WebKit 真实平台恒为 MacIntel：Windows/Linux 档的 UA 与之矛盾，
+    /// Cloudflare Turnstile 等风控读取该组合会判环境异常（挑战页永久转圈）。
+    /// Mac 档 UA 与真实平台一致，返回 nil 不改写；移动档不在此处理——
+    /// 验证页须保持真实事件链，且移动档校验已通过，不得二次改动。
+    static func platformOverride(forUserAgent ua: String?) -> String? {
+        guard let ua, !ua.isEmpty else { return nil }
+        if ua.range(of: "Windows NT", options: .regularExpression) != nil { return "Win32" }
+        if ua.range(of: "X11; Linux", options: .regularExpression) != nil { return "Linux x86_64" }
+        return nil
+    }
 }
 
 /// 桌面窗口尺寸档位（右键菜单「窗口尺寸›」与设置中心共用）

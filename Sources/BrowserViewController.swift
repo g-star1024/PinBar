@@ -812,6 +812,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 source: TweakJS.mobileTouch,
                 injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
+        // 桌面档平台指纹对齐：Windows/Linux 档的 UA 与 macOS WebKit 真实
+        // navigator.platform（MacIntel）矛盾，CF Turnstile 等风控因此永久转圈。
+        // 仅覆写 platform 使指纹自洽；Mac 档本身一致，不注入。
+        if let platform = DevicePresets.platformOverride(forUserAgent: effectiveUA) {
+            config.userContentController.addUserScript(WKUserScript(
+                source: TweakJS.desktopPlatform(platform),
+                injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
         config.userContentController.addUserScript(WKUserScript(
             source: TweakJS.youtubeShortsFit,
             injectionTime: .atDocumentEnd, forMainFrameOnly: true))

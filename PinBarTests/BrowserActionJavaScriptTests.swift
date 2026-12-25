@@ -355,6 +355,49 @@ final class DeviceEmulationJavaScriptTests: XCTestCase {
                        "body 布局宽度应跟随视口，而不是被 zoom 压缩到设备宽度")
     }
 
+    @MainActor
+    func testDesktopPlatformOverrideChangesNavigatorPlatform() throws {
+        let configuration = WKWebViewConfiguration()
+        let userContentController = WKUserContentController()
+        userContentController.addUserScript(WKUserScript(
+            source: TweakJS.desktopPlatform("Win32"),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false))
+        configuration.userContentController = userContentController
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let webView = WKWebView(frame: window.contentView?.bounds ?? .zero,
+                                configuration: configuration)
+        webView.autoresizingMask = [.width, .height]
+        window.contentView?.addSubview(webView)
+        window.orderBack(nil)
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+
+        webView.loadHTMLString("""
+        <!doctype html><html><head><title>platform</title></head>
+        <body><main id="text">PinBar</main></body></html>
+        """, baseURL: nil)
+        try waitUntilReady(webView)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+
+        let platform = try evaluate(webView, "navigator.platform") as? String
+        XCTAssertEqual(platform, "Win32",
+                       "Windows UA 档下 navigator.platform 必须与 UA 一致，否则 CF Turnstile 判环境矛盾")
+        // 只覆写 platform：screen 等真实指纹保持 macOS 原值，不破坏桌面响应式布局
+        let screen = try evaluate(webView, "window.screen.width") as? Int
+        XCTAssertNotEqual(screen, -1)
+        let untouched = try evaluate(webView, """
+        String(window.__pinbarDeviceEmulation === undefined)
+        """) as? String
+        XCTAssertEqual(untouched, "true",
+                       "桌面平台脚本不应引入移动档的 screen/outer 模拟")
+    }
+
     private func metrics(_ webView: WKWebView) throws -> [String: Double] {
         let value = try evaluate(webView, """
         JSON.stringify({

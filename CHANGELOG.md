@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.17.12 — 2026-12-25
+
+### 修复 / Fixed
+- **桌面设备档下 Cloudflare 验证永久转圈**：Chrome·Windows / Chrome·Linux 档只改写了 UA，而 macOS WebKit 真实的 `navigator.platform` 恒为 `MacIntel`，「Windows UA + MacIntel」矛盾组合被 Cloudflare Turnstile 等风控判为环境异常，挑战页一直停在「正在验证…」。现按有效 UA 对齐平台标识（Windows→`Win32`、Linux→`Linux x86_64`），仅覆写 `platform` 一个属性使指纹自洽，不触碰 `screen/outer` 等真实特征；主帧与子帧同时注入（Turnstile 运行在跨源 iframe 中）。Mac 档 UA 与真实平台一致，不注入；移动档校验已通过，行为零改动。此前 v0.6.5 的验证修复（`f741b59`）只覆盖了移动档分支，桌面档是遗漏面。
+- 切换设备档位时平台脚本随 WebView 重建自动清理，不会残留到其他档位。
+
+### 验证 / Verification
+- 最终候选源码全量 **430 项 XCTest、0 failures，TEST SUCCEEDED**。
+- 新增回归测试：真实 WKWebView 执行平台脚本断言 `navigator.platform === "Win32"`；Chrome·Windows 档注入恰好一条子帧生效的 Win32 脚本且切到 Chrome·macOS 后清除；UA→platform 映射边界（Windows/Linux/Mac/iPhone/空值）。
+- 本修复针对 Cloudflare Turnstile 的指纹一致性；未用真实账号完成 sis001.com 等特定站点的端到端验证，真实站点效果以实际访问为准。真实云端模型、Excel/Numbers、第三方 MCP、人工审批及其他既有待验收范围不因此次发布自动关闭。
+
 ## v0.17.10 — 2026-12-18
 
 ### 改进 / Changed

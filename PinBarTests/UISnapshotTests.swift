@@ -1960,6 +1960,61 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertEqual(switchedWebView.customUserAgent, desktop.userAgent)
     }
 
+    func testDesktopWindowsPresetInjectsPlatformOverrideAndSwitchDropsIt() throws {
+        let windows = try XCTUnwrap(DevicePresets.all.first { $0.id == "desktop.windows" })
+        let macChrome = try XCTUnwrap(DevicePresets.all.first { $0.id == "desktop.chrome" })
+        let previousUA = Preferences.string(.customUserAgent)
+        let previousPreset = Preferences.string(.devicePreset)
+        defer {
+            Preferences.set(previousUA, for: .customUserAgent)
+            Preferences.set(previousPreset, for: .devicePreset)
+        }
+
+        // Chrome·Windows 档：UA 是 Windows，必须注入 platform 对齐脚本
+        Preferences.set(windows.userAgent, for: .customUserAgent)
+        Preferences.set(windows.id, for: .devicePreset)
+        let browser = BrowserViewController()
+        _ = browser.view
+        let windowsWebView = try XCTUnwrap(browser.webView)
+        let platformScripts = windowsWebView.configuration.userContentController.userScripts.filter {
+            $0.source.contains("__pinbarDesktopPlatform")
+        }
+        XCTAssertEqual(platformScripts.count, 1, "Windows 档应恰好注入一条平台对齐脚本")
+        XCTAssertTrue(platformScripts.first?.source.contains("Win32") ?? false,
+                      "platform 覆盖值应为 Win32")
+        // 必须主帧与子帧都注入：CF Turnstile 跑在跨源 iframe 中
+        XCTAssertFalse(platformScripts.first?.isForMainFrameOnly ?? true)
+
+        // 切到 Chrome·macOS 档：UA 与真实平台一致，脚本必须被清掉
+        browser.applyDevice(macChrome, resizesPanel: false)
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            let current = try XCTUnwrap(browser.webView)
+            if current !== windowsWebView { break }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        let macWebView = try XCTUnwrap(browser.webView)
+        XCTAssertFalse(macWebView.configuration.userContentController.userScripts.contains {
+            $0.source.contains("__pinbarDesktopPlatform")
+        }, "Mac 档 UA 与真实平台一致，不应残留平台改写脚本")
+    }
+
+    func testPlatformOverrideMatchesUAFamily() {
+        let windows = try? XCTUnwrap(DevicePresets.all.first { $0.id == "desktop.windows" })
+        let linux = DevicePresets.all.first { $0.id == "desktop.linux" }
+        let macChrome = DevicePresets.all.first { $0.id == "desktop.chrome" }
+        let iphone = DevicePresets.all.first { $0.id == "mobile.iphone" }
+
+        XCTAssertEqual(DevicePresets.platformOverride(forUserAgent: windows?.userAgent), "Win32")
+        XCTAssertEqual(DevicePresets.platformOverride(forUserAgent: linux?.userAgent), "Linux x86_64")
+        XCTAssertNil(DevicePresets.platformOverride(forUserAgent: macChrome?.userAgent),
+                     "Mac UA 与真实 MacIntel 一致，不需要改写")
+        XCTAssertNil(DevicePresets.platformOverride(forUserAgent: iphone?.userAgent),
+                     "移动档由 deviceEmulation 负责，这里不改写")
+        XCTAssertNil(DevicePresets.platformOverride(forUserAgent: nil))
+        XCTAssertNil(DevicePresets.platformOverride(forUserAgent: ""))
+    }
+
     func testBrowserChatOverlayCoversEntireHost() throws {
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 1100, height: 720))
         let hostWidth = host.widthAnchor.constraint(equalToConstant: 1100)

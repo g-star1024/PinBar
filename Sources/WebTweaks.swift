@@ -401,6 +401,28 @@ enum TweakJS {
         """
     }
 
+    /// 桌面档平台指纹对齐（v0.17.12）。
+    /// WKWebView 运行在真实 macOS 上，navigator.platform 恒为 MacIntel；
+    /// 用户选择 Chrome·Windows / Chrome·Linux 档时，「Windows UA + MacIntel」
+    /// 的矛盾组合会被 Cloudflare Turnstile 等风控判为环境异常，挑战页永久转圈
+    /// （移动档 v0.6.5 已通过 deviceEmulation/mobileTouch 修复并验证通过）。
+    /// 仅覆写 platform 这一个属性使指纹组合自洽；不触碰 screen/outer，
+    /// 避免破坏桌面站点的响应式断点。主帧与子帧都注入：Turnstile 跑在跨源 iframe 中。
+    /// - Parameter platform: 与有效 UA 对应的平台标识（Win32 / Linux x86_64）
+    static func desktopPlatform(_ platform: String) -> String {
+        """
+        (() => {
+          if (window.__pinbarDesktopPlatform) return;
+          window.__pinbarDesktopPlatform = true;
+          try {
+            Object.defineProperty(Navigator.prototype, 'platform', {
+              configurable: true, get: () => '\(platform)'
+            });
+          } catch (_) {}
+        })();
+        """
+    }
+
     /// 移动 UA 下的触摸事件桥（v0.6.5 1:1 移植 MenubarX safari-touch-emulator，
     /// 即 hammerjs/touchemulator 衍生实现）。与旧 PinBar 实现的关键差异：
     /// ① 绝不改写 navigator.maxTouchPoints——macOS WebKit 真实值为 0，
