@@ -11,6 +11,16 @@
 - 新增回归测试：真实 WKWebView 执行平台脚本断言 `navigator.platform === "Win32"`；Chrome·Windows 档注入恰好一条子帧生效的 Win32 脚本且切到 Chrome·macOS 后清除；UA→platform 映射边界（Windows/Linux/Mac/iPhone/空值）。
 - 本修复针对 Cloudflare Turnstile 的指纹一致性；未用真实账号完成 sis001.com 等特定站点的端到端验证，真实站点效果以实际访问为准。真实云端模型、Excel/Numbers、第三方 MCP、人工审批及其他既有待验收范围不因此次发布自动关闭。
 
+## v0.17.11 — 2026-12-25
+
+### 修复 / Fixed
+- **AI 悬浮助手按钮按压反馈失效**：原实现复用的按压缩放 API 在 0.15s 后自动回弹，按住期间视觉上始终看不到反馈。改为 mouseDown→mouseUp 显式按压状态机（0.96 缩放持续保持），拖动离开边界或进入 pan 时恢复；键盘空格/回车触发瞬态反馈。单击打开、拖动定位、键盘打开行为不变。
+- **AI 输入弹层（模型/技能）方向与裁切**：统一向上弹出（`.minY`），不再依赖 anchor 的 `isFlipped` 判断（助手窗口部分视图链可能落到 `.maxY` 导致向下展开）；高度按整行对齐（`floor(上方空间/行高)`），屏幕上方只剩不足整行空间时不再出现首尾条目被裁掉一块。
+
+### 验证 / Verification
+- 最终候选源码全量 **427 项 XCTest、0 failures，TEST SUCCEEDED**；新增真实 WKWebView 弹层几何、整行高度截断、按压状态恢复回归测试。
+- 注：该版本的 tag CI 因 CHANGELOG 缺失 `## v0.17.11` 小节在 release notes 提取步骤失败，未产出 DMG；上述修复已全部包含在 v0.17.12 中，本小节为事后补记。
+
 ## v0.17.10 — 2026-12-18
 
 ### 改进 / Changed
