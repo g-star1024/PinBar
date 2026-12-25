@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.17.13 — 2026-12-25
+
+### 改进 / Changed
+- **桌面设备档 UA 版本升级**：Chrome·macOS/Windows/Linux、Edge、Android·Chrome 档从 Chrome/129（2024 年版本）升级到 Chrome/143 当前主线版本，消除「过旧浏览器版本」这一 Cloudflare 等风控的客观风险信号；Edge 同步为 Edg/143。
+
+### 说明 / Notes
+- 本版本附带 8 轮独立探针对 Cloudflare Managed Challenge 的实测证据（见 `debug-cf-pc-challenge-spin.md`）：v0.17.12 的 platform 对齐修复已确认生效（挑战页实测 `navigator.platform=Win32`），但 CF 对桌面 UA 下发更高等级挑战，JS 层指纹补齐（vendor/plugins/chrome/UA 版本/userAgentData）均不能把桌面档变为免交互通过；iPhone UA（移动档）在 IP 信誉尚可时免交互通过。**IP 信誉跨档共享**：桌面档反复失败会拖累移动档，换网络（手机热点）或冷却 30–60 分钟后再试最有效。
+
+### 验证 / Verification
+- 最终候选源码全量 **430 项 XCTest、0 failures，TEST SUCCEEDED**；中英文 Localizable strings 语法检查通过。
+- UA 升级后平台对齐注入/清理、UA→platform 映射回归测试通过。
+- 真实站点端到端验证受探针实验导致的 IP 信誉污染限制未执行；建议换网络后按上述说明实测。
+
 ## v0.17.12 — 2026-12-25
 
 ### 修复 / Fixed
