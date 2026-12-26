@@ -24,3 +24,6 @@ dist/
 __pycache__/
 *.pyc
 default.profraw
+
+# 生成型审计/报告产物（正式验收记录在 docs/ 与 CHANGELOG）
+/reports/
