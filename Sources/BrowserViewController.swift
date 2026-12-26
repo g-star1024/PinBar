@@ -135,6 +135,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var autoRetryWorkItem: DispatchWorkItem?
     private let maxNetworkRetries = 3
 
+    // MARK: Cloudflare 验证页单向 Safari-UA 自愈
+    /// 每 host 一次的决策状态机（切换后绝不自动切回，避免 UA 乒乓）。
+    private var challengeRecoveryState = ChallengeRecovery.State()
+    /// didFinish 后延迟执行的只读挑战探测；新导航开始时取消。
+    private var challengeProbeWorkItem: DispatchWorkItem?
+    /// 挑战页首屏（含 Turnstile 子帧挂载）渲染较慢，稍作延迟再探测。
+    private let challengeProbeDelay: TimeInterval = 6
+
     private struct MainFrameNavigationContext {
         let tabID: UUID
         let generation: UUID
@@ -905,14 +913,14 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     }
 
     /// 合并同一轮规则/备份/配置通知，避免连续重建造成重复加载。
-    func rebuildWebView() {
-        scheduleWebViewRebuild()
+    func rebuildWebView(targetURL: String? = nil) {
+        scheduleWebViewRebuild(targetURL: targetURL)
     }
 
-    private func scheduleWebViewRebuild() {
+    private func scheduleWebViewRebuild(targetURL: String? = nil) {
         webViewRebuildWorkItem?.cancel()
         let workItem = DispatchWorkItem { [weak self] in
-            self?.rebuildWebViewNow()
+            self?.rebuildWebViewNow(targetURL: targetURL)
         }
         webViewRebuildWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: workItem)
@@ -2288,6 +2296,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === self.webView else { return }
+        // 新导航使上一页安排的挑战探测失效，避免在新页面上误执行旧 host 的决策。
+        challengeProbeWorkItem?.cancel()
+        challengeProbeWorkItem = nil
         let context: MainFrameNavigationContext
         if let existing = navigationContext(for: navigation) {
             guard isCurrentMainFrameNavigation(navigation) else { return }
@@ -2369,6 +2380,61 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         if scriptPopover.isShown,
            let controller = scriptPopover.contentViewController as? ScriptOverlayViewController {
             controller.reload()
+        }
+        scheduleChallengeRecoveryProbe(host: webView.url?.host)
+    }
+
+    // MARK: - Cloudflare 验证页自愈（只读探测 + 单向 Safari UA 回退）
+
+    private func scheduleChallengeRecoveryProbe(host: String?) {
+        challengeProbeWorkItem?.cancel()
+        guard let host = host?.lowercased(), !host.isEmpty else { return }
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.runChallengeRecoveryProbe(host: host)
+        }
+        challengeProbeWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + challengeProbeDelay, execute: workItem)
+    }
+
+    private func runChallengeRecoveryProbe(host: String) {
+        challengeProbeWorkItem = nil
+        // 用户已导航离开、显示错误页或回到起始页时不再探测。
+        guard webView.url?.host?.lowercased() == host,
+              !showingErrorPage,
+              !homeGridVisible else { return }
+        webView.evaluateJavaScript(ChallengeRecovery.probeJavaScript) { [weak self] result, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard self.webView.url?.host?.lowercased() == host,
+                      !self.showingErrorPage,
+                      !self.homeGridVisible,
+                      let info = result as? [String: Any] else { return }
+                let signals = ChallengeRecovery.Signals(
+                    title: info["title"] as? String ?? "",
+                    bodyExcerpt: info["body"] as? String ?? "",
+                    hasChallengeElement: info["element"] as? Bool ?? false,
+                    urlHost: host)
+                // 伪装 UA = 当前有效 UA 非 nil（本站 safari 覆盖/原生档位均为 nil）。
+                let uaIsSpoofed = self.effectiveUserAgent(forHost: host) != nil
+                let action = self.challengeRecoveryState.decide(
+                    host: host, uaIsSpoofed: uaIsSpoofed, signals: signals)
+                switch action {
+                case .none:
+                    break
+                case .switchToNativeUA:
+                    // 与菜单「本站 User Agent → Safari」走同一持久化与重建路径，
+                    // 保证 document-start 脚本按原生 UA 重新注册。显式带上被挑战
+                    // 页面的 URL，避免冷启动/面板竞态时重建落回起始页。
+                    let challengedURL = self.webView.url?.absoluteString
+                    SiteOverrides.useSafariUA(host: host)
+                    self.applySiteOverrides(forHost: host)
+                    self.updateDeviceIndicator(forHost: host)
+                    self.showToastMessage(L("challenge.switched_to_safari"))
+                    self.rebuildWebView(targetURL: challengedURL)
+                case .showGuidance:
+                    self.showToastMessage(L("challenge.guidance_click_checkbox"))
+                }
+            }
         }
     }
 

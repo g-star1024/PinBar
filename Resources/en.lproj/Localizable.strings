@@ -207,6 +207,8 @@ v0.1.0
 "menu.site_ua" = "Site User Agent";
 "menu.site_ads" = "Ad Blocking";
 "menu.site_follow" = "Follow Global";
+"challenge.switched_to_safari" = "Switched to Safari mode — click “Verify you are human”";
+"challenge.guidance_click_checkbox" = "Click the “Verify you are human” checkbox";
 "menu.adblock_on" = "Block";
 "menu.adblock_off" = "Allow";
 "menu.adblock_whitelist" = "Whitelist This Site";

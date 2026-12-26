@@ -1,12 +1,15 @@
 /// 机器人验证（Cloudflare Turnstile/Managed Challenge、极验、reCAPTCHA、hCaptcha、
 /// 阿里云盾、网易易盾等）网络层放行名单。
 ///
-/// 设计对齐 MenubarX 极简模型：App 不识别、不干预验证页的任何页面行为——
-/// 不注入检测器、不切换 UA、不在增强脚本里做验证页守卫。UA 只设置一次且全程不变，
-/// 设备模拟/触摸桥等脚本是否注入完全由原生侧按用户选择的有效 UA 决定。
-/// 唯一保留的是网络层的被动放行：用 WKContentRuleList 的 ignore-previous-rules，
+/// 本枚举自身只做网络层的被动放行：用 WKContentRuleList 的 ignore-previous-rules，
 /// 对验证/风控域名无条件放行，避免广告拦截/防跟踪规则误拦验证遥测请求。
 /// 该动作不改页面行为、不产生重载，因此没有 UA 乒乓或验证死循环风险。
+///
+/// UA 策略的演进（2026-12-25 真机 A/B/A 证据后细化）：本层仍然**不切换 UA**；
+/// 但上层 `ChallengeRecovery` 允许一个严格单向的例外——当只读探测确认页面是
+/// Cloudflare 挑战、且当前有效 UA 是伪装 Chrome 时，每 host 至多一次写入本站
+/// 原生 Safari UA 覆盖并重建，之后绝不自动切回。切换决策/状态机/探测文案全部
+/// 收口在 ChallengeRecovery，本文件不参与，避免再次出现 UA 乒乓。
 enum BotChallengeBypass {
 
     /// 验证/风控域名的 url-filter 正则（子串匹配，命中即放行）。

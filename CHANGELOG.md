@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.17.14 — 2026-12-26
+
+### 修复 / Fixed
+- **PC/桌面模式访问 Cloudflare 验证站点（如 sis001.com）持续卡在「正在验证 / 请验证您是真人」**：桌面档持久化的伪装 Chrome UA（`pinbar.userAgent` 优先级高于代码默认值）与真实 WebKit 引擎指纹不自洽——缺少 `navigator.userAgentData`、`window.chrome` 等 Chrome 特征，Cloudflare Turnstile 在该 UA 下即使真人点击复选框也会重置挑战。同机 A/B/A 实测：切回原生 Safari UA 后同一真人点击流程一次通过，而伪装 Chrome/129 UA 下点击后 `cf_chl_rc_ni` 挑战令牌被重写、复选框复位。
+- 新增 `ChallengeRecovery` 只读探测与保守识别：页面加载完成 6 秒后采集标题、正文摘录与 Cloudflare/Turnstile 元素信号，标题或话术命中验证文案且必须有 Cloudflare 佐证（`cloudflare`/`turnstile`/`cf-chl`/`challenges.cloudflare.com` 或挑战表单元素）才判定为挑战页，避免普通登录页的泛化「请验证您是真人」误触发。探测 JS 仅读取 DOM，不含任何 `.click()`、表单提交或跳转副作用（有测试守护）。
+- **每 host 至多一次的单向自愈状态机**：确认挑战且当前 UA 为伪装档时，通过既有 `SiteOverrides.useSafariUA(host:)` 持久化该 host 的原生 Safari UA，应用站点覆盖并以当前 URL 重建 WebView，随后不再自动切回（杜绝历史上的 UA 乒乓）；重建后若仍是挑战页，只弹 toast 引导用户手动点击「验证您是真人」复选框，不自动点击跨源 Turnstile。已是原生 UA 或已恢复过的 host 仅给出一次点击引导。切换 host、空 host、非挑战页均不消耗恢复机会。
+- 新增中英文案 `challenge.switched_to_safari` / `challenge.guidance_click_checkbox`。
+
+### 验证 / Verification
+- 最终候选源码全量 **445 项 XCTest、0 failures，TEST SUCCEEDED**（Debug x86_64，`CODE_SIGNING_ALLOWED=NO`），其中新增 `ChallengeRecoveryTests` 15 例：中英文挑战页识别、Turnstile 元素+话术组合、4 个真阴性（普通论坛、无 CF 佐证的泛化文案、仅 cloudflareinsights beacon、空信号）、状态机单向切换/仅引导/不消耗机会/host 独立与大小写归一/reset，以及探测脚本无点击提交副作用。
+- 真机 Debug 构建观察到对 `sis001.com` 两次自动写入 `forcesSafariUA=true` 站点覆盖并带当前 URL 重建 WebView；06:45 重建后 Cookies 重写，`cf_chl_rc_ni` 挑战令牌消失，仅剩论坛会话与 `cf_clearance`。
+- 同机同代理（出口 `64.120.94.207`，CF colo=SIN）A/B/A 对照：伪装 Chrome/129 UA 下 OCR 定位并以 CGEvent 真人坐标点击复选框后挑战被重置、78 秒仍卡住；原生 Safari UA 覆盖状态下同一流程通过并进入年龄警告/论坛页。
+
+### 限制 / Notes
+- 本次未在全新干净会话上跑满「全自动点击复选框→进入论坛列表」的无人值守闭环：合成点击期间用户正在前台使用机器、PinBar 面板位于其他 Space 且失焦自动关闭，GUI 自动化复测不可观察；因此产品行为是「自动切 Safari UA + 引导真人点一次复选框」，不宣称无人值守自动通过。
+- Cloudflare 风控与 IP 信誉强相关，高风险 IP / 被污染会话下切换 UA 后仍可能要求额外验证或失败；如仍无法通过，可用菜单「在外部浏览器打开」（⌘O）兜底，同机 Edge/Chrome/MenubarX 可作为对照。
+- 网络层 `BotChallengeBypass` 的 ignore-previous-rules 代理放行职责不变；系统/显式代理重建（`ProxyConfiguration(allowFailover:false)`）经 A/B/A 证明非本次主因，本版本不捆绑修改代理逻辑。
+- 真实云端模型、真实账号、Excel/Numbers 实际打开、第三方 MCP、人工审批及其他既有待验收范围不因此次发布自动关闭。
+
 ## v0.17.13 — 2026-12-25
 
 ### 改进 / Changed

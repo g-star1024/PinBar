@@ -466,3 +466,13 @@
 - **完整验收依赖键盘、VoiceOver、缩放/对比度及人工判断的 1 项**：`accessibility-review`。自动规则和本地快照只能覆盖其中一部分。
 - 现有 `BundledSkillCatalogTests`、`BundledSkillTests`、`SkillsTests` 和资源校验只证明目录、解析、安全路径、启用和通用激活机制；云端 benchmark 没有 `skillID`、`skillVersion` 或正文哈希，不能证明某个技能被显式激活并遵循其 `SKILL.md`。
 - 因此 49 项继续保持 `experimental`，7 个上游技能也不视为已转正。后续应先为 `json-transform`（精确输出）、`page-summary`（公开页与引用）、`history-recall`（合成本地索引与来源）建立可归因证据，再按确定性数据任务、公开网页、文本 rubric、授权写入和人工无障碍的顺序逐项审查；只有真实任务证据达标后才逐项修改 maturity。
+
+### v0.17.14 发布候选：Cloudflare 挑战页单向 Safari-UA 自愈（2026-12-26）
+
+- 版本更新为 `0.17.14 (59)`；发布范围仅包含新增 `Sources/ChallengeRecovery.swift`、`Sources/BrowserViewController.swift` 接线、`Sources/BotChallengeBypass.swift` 头注释、新增 `PinBarTests/ChallengeRecoveryTests.swift`、中英文 Localizable strings、CHANGELOG、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及非本次修改的 `debug-cf-pc-challenge-spin.md`。
+- 根因（同机 A/B/A 证据）：桌面档持久化伪装 Chrome/129 UA（`pinbar.userAgent` 优先级高于 v0.17.13 的 Chrome/143 代码常量）与真实 WebKit 引擎指纹不自洽（缺 `navigator.userAgentData`、`window.chrome`）；伪装 UA 下 CGEvent 真人坐标点击 Turnstile 复选框后 `cf_chl_rc_ni` 被重写、复选框复位、78 秒仍卡住；切回原生 Safari UA 后同一真人点击流程通过。系统/显式代理重建（`127.0.0.1:7890`，出口 `64.120.94.207`，colo=SIN）经 A/B/A 证明非主因。
+- 已实现：页面 didFinish 后延迟 6 秒执行只读 `probeJavaScript`（标题/正文前 1500 字符/挑战元素布尔值，无点击、提交、跳转）；`ChallengeRecovery.isChallenge` 要求验证话术命中且有 Cloudflare 佐证（标题「Just a moment」可单独判定）；`State.decide` 对每个 host 至多返回一次 `.switchToNativeUA`（仅当当前 `effectiveUserAgent(forHost:)` 非空），通过既有 `SiteOverrides.useSafariUA(host:)` 持久化并以当前 URL 重建 WebView，单向不回切；重建后仍挑战则每 host 一次 `.showGuidance` toast，引导手动点击复选框，不自动操作跨源 iframe。
+- 本地验证：最终候选源码全量 **445 项 XCTest、0 failures，TEST SUCCEEDED**（2026-12-26 06:50，Debug x86_64，`CODE_SIGNING_ALLOWED=NO`，日志 `/tmp/pinbar-cf-fix/fulltest-v01714b.log`）；新增 `ChallengeRecoveryTests` 15 例覆盖识别、真阴性、状态机与探测脚本无副作用；`plutil -lint` 通过；新增源文件后已用 XcodeGen 重新生成被 gitignore 的 `PinBar.xcodeproj`。
+- 真机证据（Debug 构建，非安装版）：两次自动写入 `sis001.com forcesSafariUA=true`（偏好域 `com.pinbar.app`，覆盖 JSON 184→236 字节）并带挑战 URL 重建；06:45 重建后 Cookies.binarycookies 健康重写为 20089 字节，`cf_chl_rc_ni` 消失，保留 `cf_clearance`、`cdb2_sid`、`cdb2_uvStat`。未读取/打印任何 cookie value 或 Keychain 秘密。
+- **未完成 / 限制**：未在新构建上跑满「全新干净会话 → 全自动点复选框 → 进入论坛列表」的无人值守 E2E（用户在前台使用机器、面板跨 Space 失焦自动关闭，合成点击自动化不可观察；且成功进入论坛的截图来自 Edge/Chrome/MenubarX，不得算作 PinBar 证据）。Cloudflare 与 IP 信誉强相关，不承诺所有网络下自动通过；⌘O 外部浏览器为兜底。真实云端模型、真实账号、Excel/Numbers、第三方 MCP、人工审批与其余既有待验收项不因此次发布自动关闭。
+- 发布与安装结果（release commit、tag、CI run、DMG size/SHA-256、安装路径与进程核验）在 tag 推送、CI 完成与本机安装后于本小节末尾单独补记；发布后的文档提交不移动 v0.17.14 tag。

@@ -208,6 +208,8 @@ v0.1.0
 "menu.site_ua" = "本站 User Agent";
 "menu.site_ads" = "广告拦截";
 "menu.site_follow" = "跟随全局";
+"challenge.switched_to_safari" = "已切换 Safari 兼容模式，请点「验证您是真人」";
+"challenge.guidance_click_checkbox" = "请点击页面中的「验证您是真人」复选框";
 "menu.adblock_on" = "拦截";
 "menu.adblock_off" = "放行";
 "menu.adblock_whitelist" = "本站加入白名单";
