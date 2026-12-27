@@ -18,18 +18,20 @@ struct DevicePreset {
 
 enum DevicePresets {
 
+    // UA 精确串与 MenubarX 1.7.5 逆向结果逐字对齐（REA 提取），
+    // 保证「PC 端支持」与 MenubarX 完全一致；不要单独升级版本号。
     private static let mac =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-        + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
     private static let windows =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
     private static let linux =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-        + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+        + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
     private static let edge =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-        + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0"
+        + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 Edg/129.0.2792.79"
     private static let iphone =
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
         + "(KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
@@ -38,7 +40,7 @@ enum DevicePresets {
         + "(KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
     private static let android =
         "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 "
-        + "(KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+        + "(KHTML, like Gecko) Chrome/129.0.6668.100 Mobile Safari/537.36"
     private static let kindle =
         "Mozilla/5.0 (X11; U; Linux armv7l like Android; en-us) AppleWebKit/534.26+ "
         + "(KHTML, like Gecko) Version/5.0 Safari/534.26+ Kindle/3.0+"

@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.17.15 — 2026-12-27
+
+### 修复 / Fixed
+- **Cloudflare 验证页无限刷新循环的兜底自愈**：新增 `ChallengeLoopDetector` 纯逻辑检测器——45 秒滚动窗口内同一 host 出现 ≥3 次挑战信号（典型为代理出口 IP 漂移导致 `cf_clearance` 失效后的连续 meta-refresh/复选框挑战）即判定死循环，每个 host 在每次 App 运行内最多自动重建 WebView 一次并提示「检测到验证页循环，已自动重新加载一次」，从状态机层面保证不会反复自动 reload；与 v0.17.14 每 host 一次的单向 Safari-UA 持久自愈状态机解耦。
+- **用户脚本注入默认全部后移到页面加载完成后（document-end）**：新增按 `scripts.json` 文件维度的一次性迁移（`pinbar.scripts.endTimingMigration.v1.<路径哈希>` 标记），升级后首次启动把全部用户脚本的 `runAtStart` 统一置为 `false` 并落盘；迁移只执行一次，之后用户在脚本编辑器手动改回 document-start 不会被再次覆盖。新脚本的默认时机本就是 document-end。
+- **Cloudflare 验证页/挑战帧豁免用户脚本**：每个用户脚本与 CSS 注入前增加只读守卫——`challenges.cloudflare.com` / `*.cloudflare.com` 的挑战路径在 document-start 即豁免；document-end 再用「Just a moment / 请验证您是真人 / 正在进行安全验证」等标题与 `#challenge-form`、`.cf-turnstile`、`#cf-challenge-running`、挑战 iframe 等 DOM 信号兜底，避免全站匹配脚本（含跨源挑战子帧）在验证刷新循环中反复执行、与页面自身刷新叠加。
+- **内部注入时机收敛**：交互状态快照（`TweakJS.interactionState`）与用户名输入组合保护（`xUsernameCompositionGuard`）仅做 DOM 事件委托，由 document-start 调整到 document-end，在用户首次输入前完成监听即可；承担首帧 API shim 的权限桥、地理覆盖、移动端 touch/viewport 等脚本保持原早期时机，避免功能回退。
+- **PC 端 UA 与 MenubarX 1.7.5 逐字对齐**：桌面/移动预设从 Chrome/143 系回调为 MenubarX 逆向提取的精确串——macOS/Windows/Linux `Chrome/129.0.0.0`、Edge `Edg/129.0.2792.79`、Android `Chrome/129.0.6668.100 Mobile`（iPhone/iPad 18_1 串不变）；站点 `forcesSafariUA` 与自定义 UA 优先级不变。
+- **补齐 `window.open` / `target=_blank` 弹窗承接**：实现 `WKUIDelegate.webView(_:createWebViewWith:for:windowFeatures:)`（对齐 MenubarX），使用 WebKit 传入的同一 `WKWebViewConfiguration`（共享进程、数据存储与脚本注册）创建页内覆盖弹窗（带关闭条与进度条，支持 `window.close()` 自动移除）；`window.open` 类脚本导航（`.other`）不再被主框架策略直接取消，链接点击（⌘/⌥/target=_blank）仍走原有外部浏览器/新标签分流。验证/OAuth 类弹窗不再静默失败。
+- 删除密码表单检测脚本的重复注册（`PasswordAutofillCoordinator.install` 已注册同名 document-end 脚本，旧代码又显式添加一次）。
+
+### 验证 / Verification
+- 最终候选源码全量 **454 项 XCTest、0 failures，TEST SUCCEEDED**（Debug x86_64，`CODE_SIGNING_ALLOWED=NO`）；新增 9 个用例：循环检测器阈值/窗口滑出/host 隔离/重置（5 例）、CF 守卫 start/end 两版内容与时机分支（2 例）、脚本迁移纯变换与文件级一次性+用户反悔不覆盖（2 例）。
+- 守卫 JS 从 Swift 源码实际生成后通过 `node --check` 语法校验，并在 6 组桩 DOM/URL 环境下验证判定：CF 挑战帧、Just a moment 标题、弱标题+CF 元素被正确拦截；普通页面与无 CF 佐证的「正在验证邮箱」类页面正确放行。
+- 中英文 Localizable strings `plutil -lint` 通过。
+
+### 限制 / Notes
+- 本次真机 sis001.com 端到端复测在屏幕锁定（`CGSSessionScreenIsLocked=True`）环境下无法完成截图/OCR/合成点击，故不宣称本版本已在 PinBar 真机通过 CF 复选框闭环；v0.17.14 的真机 A/B 证据与本次单元/桩环境验证不等同于真机 E2E。Cloudflare 风控与出口 IP 信誉强相关，IP 漂移场景下最可靠的手段仍是重启 App 获得干净挑战状态并由真人点击一次复选框；⌘O 外部浏览器为兜底。
+- 按用户明确要求，UA 预设以「与 MenubarX PC 模式完全一致」为准回调到 129 系；这与 v0.17.13「升级到 Chrome/143 主线」方向相反，属产品对齐决策而非疏忽。
+- 真实云端模型、真实账号、Excel/Numbers 实际打开、第三方 MCP、人工审批及其他既有待验收范围不因此次发布自动关闭。
+
 ## v0.17.14 — 2026-12-26
 
 ### 修复 / Fixed

@@ -209,6 +209,7 @@ v0.1.0
 "menu.site_follow" = "Follow Global";
 "challenge.switched_to_safari" = "Switched to Safari mode — click “Verify you are human”";
 "challenge.guidance_click_checkbox" = "Click the “Verify you are human” checkbox";
+"challenge.loop_rebuilding" = "Verification loop detected — reloading page once";
 "menu.adblock_on" = "Block";
 "menu.adblock_off" = "Allow";
 "menu.adblock_whitelist" = "Whitelist This Site";

@@ -136,6 +136,48 @@ enum ChallengeRecovery {
         return (titleHit && (bodyHit || cfHit)) || (bodyHit && cfHit)
     }
 
+    /// 拼在每个用户脚本 IIFE 最前面的 Cloudflare 验证页豁免守卫。
+    ///
+    /// 真机教训（2026-12-27，sis001.com）：CF 托管挑战页会用 meta-refresh /
+    /// 复选框子帧反复重载，document-start 注入的用户脚本（尤其全站 @match 脚本）
+    /// 会在挑战文档与 challenges.cloudflare.com 跨源帧里反复执行，与刷新循环叠加。
+    /// - document-start：DOM 尚未解析，只能按验证域名 / 挑战路径豁免（含全部子帧）。
+    /// - document-end：再用挑战标题与挑战 DOM 兜底，命中即 `return` 跳过该用户脚本。
+    /// 纯只读判断，不点击、不修改页面。
+    static func userScriptGuardJavaScript(runAtStart: Bool) -> String {
+        let timingLiteral = runAtStart ? "true" : "false"
+        return """
+        if ((function () {
+          try {
+            var host = location.hostname || '';
+            var path = (location.pathname || '') + (location.search || '');
+            var isChallengeHost = host === 'challenges.cloudflare.com'
+              || host === 'cloudflare.com'
+              || host.length > 14 && host.slice(-14) === '.cloudflare.com';
+            if (isChallengeHost
+                && /challenge|turnstile|cdn-cgi\\/challenge-platform/i.test(path)) {
+              return true;
+            }
+            if (\(timingLiteral)) return false;
+            var title = (document.title || '').toLowerCase();
+            if (/just a moment|verify you are human|please verify you are a human|checking your browser|请验证您是真人|正在进行安全验证|正在检查您的浏览器/.test(title)) {
+              return true;
+            }
+            var challengeElement = document.querySelector(
+              '#challenge-form,.cf-turnstile,#cf-challenge-running,.cf-challenge-running,'
+              + 'iframe[src*="challenges.cloudflare.com"],iframe[src*="turnstile"]');
+            if (challengeElement) return true;
+            if (/正在验证|稍候|稍等/.test(title)
+                && /cloudflare|cf-chl|turnstile/i.test(
+                  ((document.documentElement || document).innerHTML || '').slice(0, 20000))) {
+              return true;
+            }
+          } catch (error) {}
+          return false;
+        })()) return;
+        """
+    }
+
     /// 只读探测脚本：不点击、不修改 DOM、不发起请求。
     /// 返回 {title, body, element}；跨源 iframe 内部文本不可读，因此元素存在性单独采集。
     static let probeJavaScript = #"""
@@ -158,4 +200,55 @@ enum ChallengeRecovery {
       return { title: title, body: body, element: element };
     })();
     """#
+}
+
+/// 验证页「无限刷新循环」检测器（纯逻辑，不触碰 WebView）。
+///
+/// 与 `ChallengeRecovery.State` 的区别：后者管「伪装 UA → 原生 Safari UA」的
+/// 单向持久切换（每 host 一次、写站点覆盖）；本检测器管同一 App 运行内
+/// 「45 秒滚动窗口内同一 host 反复出现 ≥3 次挑战信号」的循环（典型为
+/// CF meta-refresh / 旧 clearance 失效后的连续挑战导航），输出**每 host
+/// 每次运行最多一次**的重建请求，由 BrowserViewController 执行
+/// `rebuildWebView` 并提示用户，从机制上保证不会自动反复 reload。
+struct ChallengeLoopDetector: Equatable {
+    enum Decision: Equatable {
+        case ignore
+        case requestRebuild
+    }
+
+    struct HostState: Equatable {
+        var events: [Date] = []
+        var rebuildUsed = false
+    }
+
+    /// 滚动统计窗口（秒）。
+    var windowInterval: TimeInterval = 45
+    /// 窗口内触发重建的挑战事件次数阈值。
+    var threshold = 3
+    private(set) var hosts: [String: HostState] = [:]
+
+    mutating func record(host rawHost: String?, at now: Date = Date()) -> Decision {
+        guard let host = rawHost?.lowercased(), !host.isEmpty else { return .ignore }
+        var state = hosts[host] ?? HostState()
+        state.events = state.events.filter { now.timeIntervalSince($0) <= windowInterval }
+        state.events.append(now)
+        guard state.events.count >= threshold, !state.rebuildUsed else {
+            hosts[host] = state
+            return .ignore
+        }
+        state.rebuildUsed = true
+        hosts[host] = state
+        return .requestRebuild
+    }
+
+    /// 清空指定 host（或全部）的运行时状态；主要供测试与未来重置入口使用。
+    mutating func reset(host rawHost: String? = nil) {
+        if let rawHost {
+            let host = rawHost.lowercased()
+            guard !host.isEmpty else { return }
+            hosts.removeValue(forKey: host)
+        } else {
+            hosts.removeAll()
+        }
+    }
 }

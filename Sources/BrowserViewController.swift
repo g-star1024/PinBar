@@ -138,8 +138,12 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     // MARK: Cloudflare 验证页单向 Safari-UA 自愈
     /// 每 host 一次的决策状态机（切换后绝不自动切回，避免 UA 乒乓）。
     private var challengeRecoveryState = ChallengeRecovery.State()
+    /// 挑战刷新循环检测：45s 内同 host 反复挑战时，每 host 每次运行最多重建一次。
+    private var challengeLoopDetector = ChallengeLoopDetector()
     /// didFinish 后延迟执行的只读挑战探测；新导航开始时取消。
     private var challengeProbeWorkItem: DispatchWorkItem?
+    /// window.open / target=_blank 由 WKUIDelegate 就地承接的弹出网页协调器。
+    private var popupCoordinators: [PopupWebViewCoordinator] = []
     /// 挑战页首屏（含 Turnstile 子帧挂载）渲染较慢，稍作延迟再探测。
     private let challengeProbeDelay: TimeInterval = 6
 
@@ -737,11 +741,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = SpaceContext.makeWebsiteDataStore()   // 按空间持久化
+        // install 内部已注册 PasswordFormDetection（documentEnd/main），
+        // 此处不得重复 addUserScript（旧实现会导致检测脚本注册两次）。
         passwordAutofill.install(into: config.userContentController, handler: self)
-        if let detection = PasswordAutofillCoordinator.detectionScript {
-            config.userContentController.addUserScript(WKUserScript(
-                source: detection, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-        }
         ProxySettings.configure(config)
         config.mediaTypesRequiringUserActionForPlayback = []
         // macOS WKWebView 原生支持 webkitSetPresentationMode 画中画，无需 iOS 专有开关
@@ -752,12 +754,15 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // 脚本桥：页面 → App（脚本错误上报等）。Weak 盒子断开 controller→self 的保留环
         config.userContentController.add(WeakScriptMessageHandler(target: self),
                                          name: ScriptStore.bridgeName)
+        // 这两个 tweak 只做 DOM 事件委托与快照，不承担首帧 API shim，
+        // 按「注入默认在页面加载完成后」统一放到 documentEnd（监听在用户
+        // 首次输入前就位即可），减少对挑战页首帧脚本时序的干扰。
         config.userContentController.addUserScript(WKUserScript(
             source: TweakJS.interactionState,
-            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         config.userContentController.addUserScript(WKUserScript(
             source: TweakJS.xUsernameCompositionGuard,
-            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         ScriptGM.shared.register(on: config.userContentController)
         WebsitePermissionBridge.shared.install(into: config.userContentController)
 
@@ -2416,6 +2421,16 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                     urlHost: host)
                 // 伪装 UA = 当前有效 UA 非 nil（本站 safari 覆盖/原生档位均为 nil）。
                 let uaIsSpoofed = self.effectiveUserAgent(forHost: host) != nil
+                // 循环检测优先：meta-refresh/旧 clearance 失效导致的连续挑战导航，
+                // 45s 内 ≥3 次即判定死循环；每 host 每次运行最多自动重建一次，
+                // 检测器自身保证不会反复 reload。
+                if ChallengeRecovery.isChallenge(signals),
+                   self.challengeLoopDetector.record(host: host) == .requestRebuild {
+                    let challengedURL = self.webView.url?.absoluteString
+                    self.showToastMessage(L("challenge.loop_rebuilding"))
+                    self.rebuildWebView(targetURL: challengedURL)
+                    return
+                }
                 let action = self.challengeRecoveryState.decide(
                     host: host, uaIsSpoofed: uaIsSpoofed, signals: signals)
                 switch action {
@@ -2590,11 +2605,25 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 return
             }
         }
-        if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
+        if navigationAction.targetFrame == nil {
             // Recipe navigation cannot be enforced in an external browser.
             if recipeScope != nil {
-                newInternalTab(url: url.absoluteString)
+                if let url = navigationAction.request.url {
+                    newInternalTab(url: url.absoluteString)
+                }
                 decisionHandler(.cancel)
+                return
+            }
+            // 页面脚本发起的 window.open（navigationType == .other）：放行给
+            // WKUIDelegate.createWebViewWithConfiguration 在页内弹窗承接，
+            // 以保留验证/OAuth 弹窗所需的同一 WebKit configuration 与进程。
+            // 链接点击（target=_blank、⌘/⌥ 点击）仍走下面的既有分流逻辑。
+            if navigationAction.navigationType == .other {
+                decisionHandler(.allow)
+                return
+            }
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.allow)
                 return
             }
             // 默认独立面板；⌥ 强制当前面板的内部标签。设置关闭时交给默认浏览器。
@@ -2697,6 +2726,142 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         alert.beginSheetModal(for: window) { response in
             completionHandler(response == .alertFirstButtonReturn)
         }
+    }
+
+    /// 承接 `window.open` / `target=_blank` 弹出的网页（对齐 MenubarX 的
+    /// `webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:`）。
+    /// 必须使用 WebKit 传入的 configuration（共享同一 process pool / 数据存储 /
+    /// 脚本注册），并把返回的 WKWebView 加入视图层级，否则 OAuth/验证类弹窗
+    /// 会静默失败或陷入循环。普通链接的 targetFrame==nil 分流仍由
+    /// decidePolicyForNavigationAction 走外部浏览器/新标签设置；这里只承接
+    /// WebKit 明确要求新建 WKWebView 的弹窗。
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard webView === self.webView else { return nil }
+        let coordinator = PopupWebViewCoordinator(configuration: configuration) { [weak self] coord in
+            self?.popupCoordinators.removeAll { $0 === coord }
+        }
+        popupCoordinators.append(coordinator)
+        coordinator.present(in: webView)
+        return coordinator.popupWebView
+    }
+}
+
+/// 页内弹窗（window.open）的轻量承接器：覆盖在主 WKWebView 之上的带关闭条容器，
+/// 使用 WebKit 给定的 configuration；`window.close()` 时经 webViewDidClose 移除。
+/// 导航策略使用 WKWebView 默认放行（其 navigationDelegate 不是 BrowserViewController，
+/// 避免主 webView 的 `webView === self.webView` 守卫误取消弹窗请求）。
+private final class PopupWebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let popupWebView: WKWebView
+    private let onClose: (PopupWebViewCoordinator) -> Void
+    private weak var overlayView: NSView?
+    private var progressObservation: NSKeyValueObservation?
+    private var progressWidthConstraint: NSLayoutConstraint?
+    private let progressBar = NSView()
+
+    init(configuration: WKWebViewConfiguration,
+         onClose: @escaping (PopupWebViewCoordinator) -> Void) {
+        self.onClose = onClose
+        self.popupWebView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        popupWebView.navigationDelegate = self
+        popupWebView.uiDelegate = self
+        popupWebView.allowsBackForwardNavigationGestures = true
+    }
+
+    func present(in hostWebView: WKWebView) {
+        guard let container = hostWebView.superview else {
+            // 没有可挂载的父视图时直接释放，避免返回的 webview 无处显示。
+            onClose(self)
+            return
+        }
+        let overlay = NSView(frame: container.bounds)
+        overlay.autoresizingMask = [.width, .height]
+        overlay.wantsLayer = true
+        overlay.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+
+        let topBar = NSView()
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        let closeButton = NSButton(title: "✕", target: self, action: #selector(closeTapped))
+        closeButton.bezelStyle = .inline
+        closeButton.isBordered = false
+        closeButton.font = .systemFont(ofSize: 13, weight: .medium)
+        closeButton.contentTintColor = .secondaryLabelColor
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        let titleLabel = NSTextField(labelWithString: "")
+        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        titleLabel.textColor = .secondaryLabelColor
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        popupWebView.translatesAutoresizingMaskIntoConstraints = false
+        progressBar.translatesAutoresizingMaskIntoConstraints = false
+        progressBar.wantsLayer = true
+        progressBar.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        let progressWidth = progressBar.widthAnchor.constraint(equalToConstant: 0)
+        progressWidthConstraint = progressWidth
+
+        overlay.addSubview(topBar)
+        topBar.addSubview(closeButton)
+        topBar.addSubview(titleLabel)
+        overlay.addSubview(popupWebView)
+        overlay.addSubview(progressBar)
+        container.addSubview(overlay)
+        overlayView = overlay
+
+        NSLayoutConstraint.activate([
+            topBar.topAnchor.constraint(equalTo: overlay.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            topBar.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+            topBar.heightAnchor.constraint(equalToConstant: 30),
+
+            closeButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 8),
+            closeButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            closeButton.widthAnchor.constraint(equalToConstant: 28),
+            closeButton.heightAnchor.constraint(equalToConstant: 24),
+
+            titleLabel.leadingAnchor.constraint(equalTo: closeButton.trailingAnchor, constant: 6),
+            titleLabel.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
+            titleLabel.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+
+            popupWebView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            popupWebView.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            popupWebView.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+            popupWebView.bottomAnchor.constraint(equalTo: overlay.bottomAnchor),
+
+            progressBar.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            progressBar.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+            progressBar.heightAnchor.constraint(equalToConstant: 2),
+            progressWidth
+        ])
+
+        progressObservation = popupWebView.observe(\.estimatedProgress, options: [.new]) {
+            [weak self, weak overlay] webView, _ in
+            guard let self, let overlay else { return }
+            let progress = CGFloat(webView.estimatedProgress)
+            self.progressWidthConstraint?.constant =
+                max(0, min(1, progress)) * overlay.bounds.width
+            self.progressBar.isHidden = progress >= 1.0
+            titleLabel.stringValue = webView.title ?? webView.url?.host ?? ""
+        }
+    }
+
+    @objc private func closeTapped() {
+        dismiss()
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        dismiss()
+    }
+
+    private func dismiss() {
+        progressObservation?.invalidate()
+        progressObservation = nil
+        overlayView?.removeFromSuperview()
+        overlayView = nil
+        onClose(self)
     }
 }
 

@@ -467,6 +467,15 @@
 - 现有 `BundledSkillCatalogTests`、`BundledSkillTests`、`SkillsTests` 和资源校验只证明目录、解析、安全路径、启用和通用激活机制；云端 benchmark 没有 `skillID`、`skillVersion` 或正文哈希，不能证明某个技能被显式激活并遵循其 `SKILL.md`。
 - 因此 49 项继续保持 `experimental`，7 个上游技能也不视为已转正。后续应先为 `json-transform`（精确输出）、`page-summary`（公开页与引用）、`history-recall`（合成本地索引与来源）建立可归因证据，再按确定性数据任务、公开网页、文本 rubric、授权写入和人工无障碍的顺序逐项审查；只有真实任务证据达标后才逐项修改 maturity。
 
+### v0.17.15 发布候选：注入时机后移、CF 挑战豁免、循环自愈与 MenubarX PC 对齐（2026-12-27）
+
+- 版本更新为 `0.17.15 (60)`；发布范围为 `Sources/ChallengeRecovery.swift`、`Sources/ScriptStore.swift`、`Sources/DevicePresets.swift`、`Sources/BrowserViewController.swift`、`PinBarTests/ChallengeRecoveryTests.swift`、`PinBarTests/ScriptBatchStoreTests.swift`、中英文 Localizable strings、`CHANGELOG.md`、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及保持现状的 `debug-cf-pc-challenge-spin.md`。
+- 根因结论（craft-anything 档案 rev.18 + 真机/代理证据）：sis001.com 无限循环以 FlClash 出口 IP 当天多次漂移（`64.120.94.207→128.1.186.55→16.163.129.64→94.177.131.117`）导致与 IP 绑定的 `cf_clearance` 失效为主因，叠加前一日启动的长生命周期 PinBar 进程（PID 68380）内陈旧挑战状态与 WKWebView 网络进程长连接；凌晨 A/B 实测完全退出重启后两个全站 document-start 用户脚本保持启用、复选框一次点击即过，「脚本必然致循环」证据不足，但按用户明确要求将注入默认后移。
+- 已实现：①`ScriptStore.load` 解码后按 scripts.json 绝对路径 SHA256 的 UserDefaults 一次性标记把全部 `runAtStart` 迁移为 false 并落盘，迁移仅一次，之后用户显式改回 document-start 不覆盖；②`ChallengeRecovery.userScriptGuardJavaScript(runAtStart:)` 拼入每个用户脚本 IIFE 与 CSS（start 仅挑战域名/路径豁免，end 加挑战标题与 DOM 兜底）；③`TweakJS.interactionState`、`xUsernameCompositionGuard` 改 documentEnd，API shim 类早期注入保留；④`ChallengeLoopDetector`（45s 窗口 ≥3 次挑战信号 → 每 host 每次运行最多一次 `rebuildWebView` + `challenge.loop_rebuilding` toast，与 v0.17.14 持久 UA 状态机解耦）；⑤UA 逐字对齐 MenubarX 1.7.5 逆向串（Chrome/129.0.0.0 三平台、Edg/129.0.2792.79、Android Chrome/129.0.6668.100）；⑥`WKUIDelegate.createWebViewWithConfiguration` + 私有 `PopupWebViewCoordinator` 页内弹窗（复用系统 configuration、关闭条/进度条/webViewDidClose 移除），`navigationType == .other` 的 targetFrame==nil 导航放行给弹窗代理，链接点击分流不变；⑦删除密码检测脚本重复注册。
+- 本地验证：最终候选源码全量 **454 项 XCTest、0 failures，TEST SUCCEEDED**（2026-12-27，Debug x86_64，`CODE_SIGNING_ALLOWED=NO`）；新增 9 个用例（循环检测 5、CF 守卫 2、迁移 2）；`plutil -lint` 通过；守卫 JS 实际生成后 `node --check` 与 6 组桩环境行为验证全部符合预期。
+- **未完成 / 限制**：屏幕锁定（`CGSSessionScreenIsLocked=True`）导致本版本 Debug 构建（PID 65952）的 sis001 真机截图/OCR/合成点击 E2E 无法完成，按用户选择先推进发版准备；v0.17.14 的真机 A/B 与 MenubarX 对照不得算作 v0.17.15 PinBar 真机 E2E 通过，安装后仍建议在解锁环境补一次「真人点复选框 → 进入年龄警告页」复验。真实云端模型、真实账号、Excel/Numbers、第三方 MCP、人工审批与其余既有待验收项不因此次发布自动关闭。
+- 发布结果：待 tag / CI / DMG 校验 / 安装完成后按 v0.17.14 惯例在 tag 后单独提交补记，不移动 v0.17.15 tag。
+
 ### v0.17.14 发布候选：Cloudflare 挑战页单向 Safari-UA 自愈（2026-12-26）
 
 - 版本更新为 `0.17.14 (59)`；发布范围仅包含新增 `Sources/ChallengeRecovery.swift`、`Sources/BrowserViewController.swift` 接线、`Sources/BotChallengeBypass.swift` 头注释、新增 `PinBarTests/ChallengeRecoveryTests.swift`、中英文 Localizable strings、CHANGELOG、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及非本次修改的 `debug-cf-pc-challenge-spin.md`。

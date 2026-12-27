@@ -38,6 +38,11 @@ final class ScriptStore {
 
     // MARK: - Persistence
 
+    /// 「用户脚本注入时机默认后移到 document-end」一次性迁移标记前缀。
+    /// 按脚本文件路径分别记录，保证每个空间的 scripts.json 只迁移一次，
+    /// 迁移之后用户在编辑器里手动改回 document-start 不会被再次覆盖。
+    private static let endTimingMigrationKeyPrefix = "pinbar.scripts.endTimingMigration.v1."
+
     func load() {
         if !FileManager.default.fileExists(atPath: fileURL.path) {
             scripts = []
@@ -48,10 +53,35 @@ final class ScriptStore {
             let data = try Data(contentsOf: fileURL)
             scripts = try JSONDecoder().decode([UserScript].self, from: data)
             lastLoadError = nil
+            applyEndTimingMigrationIfNeeded()
         } catch {
             scripts = []
             lastLoadError = error.localizedDescription
         }
+    }
+
+    /// 历史版本的用户脚本可能默认 document-start；按用户要求统一一次性后移到
+    /// 页面加载完成后（document-end）。纯变换逻辑见
+    /// `migrateToDocumentEndByDefault(_:)`，本方法只负责一次性标记与落盘。
+    private func applyEndTimingMigrationIfNeeded(defaults: UserDefaults = .standard) {
+        let digest = SHA256.hash(data: Data(fileURL.path.utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        let key = Self.endTimingMigrationKeyPrefix + digest
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
+        guard Self.migrateToDocumentEndByDefault(&scripts) else { return }
+        save()
+    }
+
+    /// 把仍声明 document-start 的脚本统一改为 document-end；返回是否发生变更。
+    @discardableResult
+    static func migrateToDocumentEndByDefault(_ scripts: inout [UserScript]) -> Bool {
+        var changed = false
+        for index in scripts.indices where scripts[index].runAtStart {
+            scripts[index].runAtStart = false
+            changed = true
+        }
+        return changed
     }
 
     func save() {
@@ -573,9 +603,14 @@ final class ScriptStore {
             }
 
             let bootstrap = ScriptGM.shared.bootstrapSource(for: script)
+            // CF 验证页/挑战帧豁免：避免全站脚本在挑战文档与跨源验证帧里执行，
+            // 与验证页的 meta-refresh 循环叠加（sis001.com 真机教训）。
+            let challengeGuard = ChallengeRecovery.userScriptGuardJavaScript(
+                runAtStart: script.runAtStart)
             let source = """
             (() => {
             \(guardJS)
+            \(challengeGuard)
             \(bootstrap)
             try {
             \(requireJS)
@@ -597,9 +632,12 @@ final class ScriptStore {
                                         in: ScriptGM.contentWorld(for: script.id)))
 
             if !script.css.isEmpty {
+                // CSS 恒为 document-start，使用 start 版守卫（仅挑战域名/路径豁免）。
+                let cssChallengeGuard = ChallengeRecovery.userScriptGuardJavaScript(runAtStart: true)
                 let cssSource = """
                 (() => {
                 \(guardJS)
+                \(cssChallengeGuard)
                 const style = document.createElement('style');
                 style.textContent = \(Self.jsString(script.css));
                 const parent = document.head || document.documentElement;

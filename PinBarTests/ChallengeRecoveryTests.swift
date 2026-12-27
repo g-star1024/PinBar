@@ -139,4 +139,87 @@ final class ChallengeRecoveryTests: XCTestCase {
             XCTAssertFalse(js.contains(forbidden), "探测脚本不应包含 \(forbidden)")
         }
     }
+
+    // MARK: - 验证循环检测器
+
+    func testLoopDetectorBelowThresholdKeepsIgnoring() {
+        var detector = ChallengeLoopDetector()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0), .ignore)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(5)), .ignore)
+    }
+
+    func testLoopDetectorRequestsRebuildExactlyOnceWithinWindow() {
+        var detector = ChallengeLoopDetector()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0), .ignore)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(10)), .ignore)
+        // 45 秒窗口内第 3 次挑战信号（模拟 meta-refresh 连续挑战导航）。
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(20)),
+                       .requestRebuild)
+        // 同一 App 运行内同一 host 绝不再自动重建，杜绝 reload 循环。
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(25)), .ignore)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(30)), .ignore)
+    }
+
+    func testLoopDetectorEventsOutsideWindowExpire() {
+        var detector = ChallengeLoopDetector()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0), .ignore)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(10)), .ignore)
+        // 距首次事件已超过 45s：旧事件滑出窗口，计数重新开始。
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(60)), .ignore)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(65)), .ignore)
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(70)),
+                       .requestRebuild)
+    }
+
+    func testLoopDetectorHostsAreIndependentAndCaseInsensitive() {
+        var detector = ChallengeLoopDetector()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        for offset in [0, 1, 2] {
+            _ = detector.record(host: "SIS001.COM", at: t0.addingTimeInterval(Double(offset)))
+        }
+        // 大写 host 已触发并消耗唯一一次重建。
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(3)), .ignore)
+        // 其他 host 独立计数。
+        XCTAssertEqual(detector.record(host: "other.example", at: t0), .ignore)
+    }
+
+    func testLoopDetectorEmptyHostIgnoredAndResetRestores() {
+        var detector = ChallengeLoopDetector()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(detector.record(host: nil, at: t0), .ignore)
+        XCTAssertEqual(detector.record(host: "", at: t0), .ignore)
+        for offset in [0, 1, 2] {
+            _ = detector.record(host: "sis001.com", at: t0.addingTimeInterval(Double(offset)))
+        }
+        detector.reset(host: "sis001.com")
+        XCTAssertEqual(detector.record(host: "sis001.com", at: t0.addingTimeInterval(4)), .ignore)
+    }
+
+    // MARK: - 用户脚本 CF 豁免守卫
+
+    func testUserScriptGuardCoversChallengeHostsAtDocumentStart() {
+        let js = ChallengeRecovery.userScriptGuardJavaScript(runAtStart: true)
+        XCTAssertTrue(js.contains("challenges.cloudflare.com"))
+        XCTAssertTrue(js.contains(".cloudflare.com"))
+        XCTAssertTrue(js.contains("cdn-cgi"))
+        // start 版注入时机字面量为 true：域名/路径守卫命中后直接 return，
+        // 不会执行到后面的 DOM 探测分支。
+        XCTAssertTrue(js.contains("if (true) return false;"))
+        XCTAssertTrue(js.contains("document.querySelector"))
+        // 守卫必须以 return 终止外层 IIFE。
+        XCTAssertTrue(js.contains("return;"))
+    }
+
+    func testUserScriptGuardAddsDomSignalsAtDocumentEnd() {
+        let js = ChallengeRecovery.userScriptGuardJavaScript(runAtStart: false)
+        XCTAssertTrue(js.contains("just a moment"))
+        XCTAssertTrue(js.contains("请验证您是真人"))
+        XCTAssertTrue(js.contains("cf-turnstile"))
+        XCTAssertTrue(js.contains("document.querySelector"))
+        // 注入时机字面量必须为 false（走 DOM 兜底分支）。
+        XCTAssertTrue(js.contains("if (false) return false;"))
+    }
 }
