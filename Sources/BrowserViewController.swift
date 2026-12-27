@@ -84,6 +84,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
     private var pinnedObserver: NSObjectProtocol?
     var homeGridVisible = false
     var keyMonitor: Any?
+    /// 触控板捏合缩放（v0.17.18）：手势起始时的基准倍率（BrowserMenus 扩展读写）
+    var pinchBaseZoom: Double = 1.0
     private var webViewConstraints: [NSLayoutConstraint] = []
     private var panelWidthConstraint: NSLayoutConstraint?
     private var panelHeightConstraint: NSLayoutConstraint?
@@ -475,6 +477,9 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         setupWebView(adHost: initialAdblockHost())
         setupToolbar()
         installKeyboardShortcuts()
+        // 双指捏合缩放页面（Chrome/Edge 同款手势）；根视图覆盖网页与工具栏区。
+        view.addGestureRecognizer(NSMagnificationGestureRecognizer(
+            target: self, action: #selector(handlePageMagnification(_:))))
         installAIBridge()
         layout()
         updateToolbarAppearance()

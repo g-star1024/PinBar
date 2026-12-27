@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.17.18 — 2026-12-27
+
+### 新增 / Added
+- **触控板双指捏合缩放页面（Chrome/Edge 同款手势）**：面板根视图挂 `NSMagnificationGestureRecognizer`，捏合过程连续调整 `WKWebView.pageZoom`（实时预览、不落盘），手势结束吸附到最近 Chrome 档位后按 v0.17.17 语义持久化（有站点写本站覆盖、首页/错误页写全局默认）。边界钳制 25%–500%。
+
+### 验证 / Verification
+- 最终候选源码全量 **467 项 XCTest、0 failures，TEST SUCCEEDED**（Debug x86_64，`CODE_SIGNING_ALLOWED=NO`）；`ZoomFeatureTests` 新增 2 例：捏合吸附（1.07→1.1、1.04→1.0、2.6→2.5、边界 0.2→0.25、5.4→5.0）与连续值钳制（base×magnification）、snap 后档位按站点落盘。
+- 中英文 Localizable strings `plutil -lint` 通过（本次无新增文案）。
+
+### 限制 / Notes
+- 捏合手势依赖真实触控板多指事件，无法脚本合成；真机闭环需真人双指捏合复验，自动化边界见本版本 ROADMAP 发布记录。
+
 ## v0.17.17 — 2026-12-27
 
 ### 新增 / Added

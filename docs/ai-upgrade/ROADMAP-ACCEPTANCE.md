@@ -467,6 +467,13 @@
 - 现有 `BundledSkillCatalogTests`、`BundledSkillTests`、`SkillsTests` 和资源校验只证明目录、解析、安全路径、启用和通用激活机制；云端 benchmark 没有 `skillID`、`skillVersion` 或正文哈希，不能证明某个技能被显式激活并遵循其 `SKILL.md`。
 - 因此 49 项继续保持 `experimental`，7 个上游技能也不视为已转正。后续应先为 `json-transform`（精确输出）、`page-summary`（公开页与引用）、`history-recall`（合成本地索引与来源）建立可归因证据，再按确定性数据任务、公开网页、文本 rubric、授权写入和人工无障碍的顺序逐项审查；只有真实任务证据达标后才逐项修改 maturity。
 
+### v0.17.18 发布候选：触控板双指捏合缩放（2026-12-27）
+
+- 版本更新为 `0.17.18 (63)`；发布范围为 `Sources/BrowserViewController.swift`（pinchBaseZoom 属性 + 根视图挂 `NSMagnificationGestureRecognizer`）、`Sources/BrowserMenus.swift`（`ZoomSteps.snap/pinchValue` 纯函数 + `handlePageMagnification`）、`PinBarTests/ZoomFeatureTests.swift`（+2 例）、`CHANGELOG.md`、`project.yml` 与本验收记录。无新增文案；不包含既有的两个排除文件。
+- 手势语义（对齐 Chrome/Edge/Safari 页面捏合缩放）：began 记录基准 `pageZoom`；changed 连续 `base × magnification` 钳制 0.25–5.0 实时预览不落盘；ended/cancelled 吸附最近 Chrome 档位后经 `applyZoom` 持久化（有 host 写 `SiteOverrides.zoom`、无 host 写全局），与 v0.17.17 键盘/菜单入口共用同一档位表与落盘语义。
+- 本地验证：最终候选源码全量 **467 项 XCTest、0 failures，TEST SUCCEEDED**（日志 `/tmp/pinbar-zoom/fulltest-v01718.log`）；新增例覆盖 snap 就近吸附（1.07→1.1、1.04→1.0、2.6→2.5、边界钳制）、pinchValue 连续值与钳制、snap 后按站点落盘。`plutil -lint` 通过；XcodeGen 已重新生成 gitignore 的 `PinBar.xcodeproj`。
+- **未完成 / 限制**：捏合是多指触控板私有事件流，CGEvent 无法可靠合成，真机自动化不覆盖手势识别本身（handler 三分支逻辑除端到端手势外均有单测/代码审查支撑）；需真人双指捏合一次复验「实时缩放 + 结束吸附落盘 + 重访记忆」。发版链结果见后续发布记录。
+
 ### v0.17.17 发布候选：Chrome/Edge 风格页面缩放（2026-12-27）
 
 - 版本更新为 `0.17.17 (62)`；发布范围为 `Sources/BrowserMenus.swift`、`Sources/BrowserViewController.swift`、`Sources/AppDelegate.swift`、`Sources/PanelManager.swift`、`Sources/Preferences.swift`、`PinBarTests/ZoomFeatureTests.swift`、中英文 Localizable strings、`CHANGELOG.md`、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及保持未提交的 `debug-cf-pc-challenge-spin.md`。

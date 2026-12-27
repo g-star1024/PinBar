@@ -53,6 +53,31 @@ final class ZoomFeatureTests: XCTestCase {
         XCTAssertEqual(Preferences.zoomLevel, 0.25, accuracy: 0.001)
     }
 
+    func testPinchSnapAndClamp() {
+        // 捏合结束吸附最近档位
+        XCTAssertEqual(ZoomSteps.snap(1.07), 1.1, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.snap(1.04), 1.0, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.snap(1.2), 1.25, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.snap(2.6), 2.5, accuracy: 0.001)
+        // 边界钳制
+        XCTAssertEqual(ZoomSteps.snap(0.2), 0.25, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.snap(5.4), 5.0, accuracy: 0.001)
+        // 捏合连续值 = base × magnification，钳制到档位边界
+        XCTAssertEqual(ZoomSteps.pinchValue(base: 1.0, magnification: 1.25), 1.25, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.pinchValue(base: 1.5, magnification: 0.8), 1.2, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.pinchValue(base: 5.0, magnification: 2.0), 5.0, accuracy: 0.001)
+        XCTAssertEqual(ZoomSteps.pinchValue(base: 0.25, magnification: 0.5), 0.25, accuracy: 0.001)
+    }
+
+    func testApplyZoomSnappedValuePersistsPerSite() throws {
+        // 捏合结束路径的核心：snap 后的档位值按站点语义落盘
+        let browser = makeBrowser()
+        browser.applyZoom(ZoomSteps.snap(1.07))
+        XCTAssertEqual(Double(browser.webView.pageZoom), 1.1, accuracy: 0.001)
+        let stored = try XCTUnwrap(SiteOverrides.override(forHost: host)?.zoom)
+        XCTAssertEqual(stored, 1.1, accuracy: 0.001)
+    }
+
     // MARK: - 有效缩放解析
 
     func testEffectiveZoomPrefersSiteOverrideOverGlobal() {

@@ -60,6 +60,16 @@ enum ZoomSteps {
         return all.last(where: { $0 < value - 0.001 }) ?? min
     }
 
+    /// 吸附到最近档位（捏合手势结束时归位用）
+    static func snap(_ value: Double) -> Double {
+        all.min(by: { abs($0 - value) < abs($1 - value) }) ?? 1.0
+    }
+
+    /// 捏合连续缩放：base × magnification，钳制到档位表边界（v0.17.18）
+    static func pinchValue(base: Double, magnification: Double) -> Double {
+        Swift.min(Swift.max(base * magnification, ZoomSteps.min), ZoomSteps.max)
+    }
+
     static func canStep(from value: Double, direction: Int) -> Bool {
         direction >= 0 ? value < max - 0.001 : value > min + 0.001
     }
@@ -214,6 +224,23 @@ extension BrowserViewController: NSMenuDelegate {
     /// 有 host 的页面写入本站覆盖（SiteOverrides），无 host（首页/错误页）写全局默认缩放。
     private func stepZoom(direction: Int) {
         applyZoom(ZoomSteps.next(after: Double(webView.pageZoom), direction: direction))
+    }
+
+    /// 双指捏合缩放（v0.17.18，Chrome/Edge 同款）：捏合过程连续改 `pageZoom`（不落盘），
+    /// 手势结束吸附到最近档位再按站点/全局语义持久化。
+    @objc func handlePageMagnification(_ gesture: NSMagnificationGestureRecognizer) {
+        switch gesture.state {
+        case .began:
+            pinchBaseZoom = Double(webView.pageZoom)
+        case .changed:
+            let value = ZoomSteps.pinchValue(base: pinchBaseZoom,
+                                             magnification: gesture.magnification)
+            webView.pageZoom = CGFloat(value)
+        case .ended, .cancelled:
+            applyZoom(ZoomSteps.snap(Double(webView.pageZoom)))
+        default:
+            break
+        }
     }
 
     func applyZoom(_ value: Double) {
