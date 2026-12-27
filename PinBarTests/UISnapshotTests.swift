@@ -1926,7 +1926,7 @@ final class UISnapshotTests: XCTestCase {
         if #available(macOS 13.3, *) { XCTAssertEqual(browser.debugWebViewIsInspectable(), false) }
     }
 
-    func testDeviceSwitchRebuildsWebViewAndDropsMobileEmulation() throws {
+    func testDeviceSwitchRebuildsWebViewDropsMobileTouchKeepsEnvironment() throws {
         let mobile = try XCTUnwrap(DevicePresets.all.first { $0.id == "mobile.iphone" })
         let desktop = try XCTUnwrap(DevicePresets.all.first { $0.id == "desktop.chrome" })
         let previousUA = Preferences.string(.customUserAgent)
@@ -1944,6 +1944,9 @@ final class UISnapshotTests: XCTestCase {
         XCTAssertTrue(initialWebView.configuration.userContentController.userScripts.contains {
             $0.source.contains("__pinbarDeviceEmulation")
         })
+        XCTAssertTrue(initialWebView.configuration.userContentController.userScripts.contains {
+            $0.source.contains("__pinbarMobileTouch")
+        }, "移动档必须注入触摸桥")
 
         browser.applyDevice(desktop, resizesPanel: false)
         let deadline = Date().addingTimeInterval(2)
@@ -1954,9 +1957,21 @@ final class UISnapshotTests: XCTestCase {
         let switchedWebView = try XCTUnwrap(browser.webView)
         XCTAssertNotEqual(ObjectIdentifier(initialWebView), ObjectIdentifier(switchedWebView),
                           "设备切换必须重建 WebView，才能移除旧 UA 下注入的脚本")
-        XCTAssertFalse(switchedWebView.configuration.userContentController.userScripts.contains {
+        // v0.17.16 对齐 MenubarX userAgentJs：环境层对所有 UA 注入，切桌面后保留
+        // 唯一一条 __pinbarDeviceEmulation，但参数改为桌面实时视口（fixedWidth/Height=0）。
+        let environmentScripts = switchedWebView.configuration.userContentController.userScripts.filter {
             $0.source.contains("__pinbarDeviceEmulation")
-        })
+        }
+        XCTAssertEqual(environmentScripts.count, 1, "桌面档应保留唯一一条环境层脚本")
+        let environmentSource = try XCTUnwrap(environmentScripts.first?.source)
+        XCTAssertTrue(environmentSource.contains("const fixedWidth = 0"))
+        XCTAssertTrue(environmentSource.contains("const fixedHeight = 0"))
+        XCTAssertTrue(environmentSource.contains("window.mxua ="))
+        XCTAssertTrue(environmentSource.contains("pipState"))
+        // 触摸桥是移动专属，切到桌面后必须随 WebView 重建移除
+        XCTAssertFalse(switchedWebView.configuration.userContentController.userScripts.contains {
+            $0.source.contains("__pinbarMobileTouch")
+        }, "桌面档不应残留移动触摸桥")
         XCTAssertEqual(switchedWebView.customUserAgent, desktop.userAgent)
     }
 

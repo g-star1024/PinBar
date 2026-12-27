@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.17.16 — 2026-12-27
+
+### 改进 / Changed
+- **PC/桌面端环境指纹层 1:1 补齐 MenubarX 1.7.5 `userAgentJs`**：此前 `screen/outerWidth/outerHeight/screenTop/document.hidden/visibilityState` 伪装仅在移动 UA 注入，桌面档完全缺失；现按逆向结论对**所有 UA（含桌面）**在 document-start、仅主帧无条件注入同一环境脚本，与 MenubarX「每个 Tab、所有 UA 无条件注入」一致。移动档继续使用所选设备预设的固定逻辑分辨率；桌面档传 0 并回退到 document-start 时刻的 `window.innerWidth/innerHeight`（等价 MenubarX 用实时 view 宽与内容区高度插值），桌面站点响应式断点仍由真实视口驱动，不注入 body zoom。
+- **新增 `window.mxua` 全局变量**：对齐 MenubarX 模板首段的同名全局，值为原生侧计算出的生效 UA；UA 串经 JSON 字符串字面量编码（`/` 不转义、引号与反斜杠安全转义），防止外部可控 UA 内容 breakout 成脚本。站点强制原生 Safari UA 等无显式 UA 场景下，页面侧回退到实际 `navigator.userAgent`，保证 `mxua` 始终非空。
+- **新增画中画状态中继 `pipState`**：环境脚本监听 `enterpictureinpicture` / `leavepictureinpicture` 事件，向 `window.webkit.messageHandlers.pipState` 按 MenubarX 同名消息 post `true`/`false`；原生侧以独立弱引用 `WKScriptMessageHandler` 注册（消息体是 Bool，无法走原有 `[String: Any]` 字典分发），在字典 guard 之前截留并记录 `pagePictureInPictureActive` 状态。本次只落状态，不新增菜单/UI。
+- 移动触摸桥 `mobileTouch` 维持仅移动 UA 注入；桌面档不挂载触摸模拟，避免干扰桌面网页与跨源点选验证码 iframe。
+
+### 修复 / Fixed
+- **悬停 AI 按钮可能崩溃（既有缺陷，全量测试中被物理鼠标悬停偶然暴露）**：`AIAssistantButtonState` 是普通 `NSObject`（非 `NSResponder`），其 `@objc func mouseEntered(with:)` / `mouseExited(with:)` 被 Swift 导出为 `mouseEnteredWith:` / `mouseExitedWith:`，而 `NSTrackingArea` 派发的选择子是 `mouseEntered:` / `mouseExited:`；鼠标进入/离开使用该状态对象作为 tracking owner 的 AI 按钮时会触发 `unrecognized selector` 崩溃。现以 `@objc(mouseEntered:)` / `@objc(mouseExited:)` 显式对齐 AppKit 选择子（运行时反射验证修复前后差异）。
+
+### 说明 / Notes
+- **Notification 有意保留 PinBar 现有更严格实现，不照搬 MenubarX 旧消息名**：MenubarX 的 `NotificationOverride` 静态 `permission` 恒返回 `"granted"` 并 post `notifyRequest`，构造器无条件 post `notify {title,body}`；PinBar 现有 `WebsitePermissionBridge` 按站点授权态返回 `granted`/`default`、`requestPermission` 同时支持 Promise 与回调并走原生授权弹窗、通知经 `UNUserNotificationCenter` 投递且点击可回面板，是原版的功能超集且隐私模型更严格。重复注册 `notify`/`notifyRequest` 只会造成双重通知与权限倒退，故本次明确不做 1:1 消息名复制。
+- 注入时机沿用 v0.17.15 收敛原则：承担首帧环境/API shim 的脚本（本环境层、权限桥、触摸桥、桌面 platform、地理覆盖）保持 document-start；仅做 DOM 事件委托/快照的脚本默认 document-end，用户脚本默认时机由 v0.17.15 的一次性迁移统一为 document-end。
+
+### 验证 / Verification
+- 最终候选源码全量 **457 项 XCTest、0 failures，TEST SUCCEEDED**（Debug x86_64，`CODE_SIGNING_ALLOWED=NO`）；`DeviceEmulationJavaScriptTests` 新增 3 个用例：①环境脚本包含 MenubarX 完整表面（screenTop/screen/outer/visibility/`mxua`/pipState 双事件/幂等标记与数值）；②真实 WKWebView 执行验证尺寸与可见性覆写、含引号/反斜杠/`</script>` 的 UA 经转义后 `window.mxua` 原样可读、`pipState` 按进入→离开顺序中继 `[true, false]`；③桌面档 0 尺寸回退实时视口且空 UA 时 `mxua` 回退 `navigator.userAgent`。
+- 既有设备切换回归测试按新契约更新为「切桌面后重建 WebView：移动触摸桥 `__pinbarMobileTouch` 必须移除，环境层 `__pinbarDeviceEmulation` 保留恰好一条且为桌面实时视口参数（fixedWidth/Height=0），并含 `mxua`/`pipState`」；另修复并经定向复测确认 AI 按钮悬停选择子崩溃。
+- 中英文 Localizable strings `plutil -lint` 通过。
+
+### 限制 / Notes
+- 单元与 WKWebView fixture 验证不等于 PinBar 安装版真机 E2E；sis001.com 真机复验结果、出口 IP 与「IP 漂移后全新挑战闭环」边界见本版本 ROADMAP 发布记录。
+- 真实云端模型、真实账号、Excel/Numbers 实际打开、第三方 MCP、人工审批及其他既有待验收范围不因此次发布自动关闭。
+
 ## v0.17.15 — 2026-12-27
 
 ### 修复 / Fixed

@@ -398,6 +398,121 @@ final class DeviceEmulationJavaScriptTests: XCTestCase {
                        "桌面平台脚本不应引入移动档的 screen/outer 模拟")
     }
 
+    @MainActor
+    func testEnvironmentScriptContainsFullMenubarXSurfaceForAllUAs() throws {
+        let ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
+        let script = TweakJS.deviceEmulation(screenWidth: 1280, screenHeight: 720,
+                                             userAgent: ua)
+        // MenubarX userAgentJs 的完整改写面：screenTop/screen/outer/visibility/mxua/PiP
+        for token in ["screenTop", "screen", "'width'", "'height'", "outerWidth",
+                      "outerHeight", "visibilityState", "window.mxua",
+                      "pipState", "enterpictureinpicture", "leavepictureinpicture",
+                      "__pinbarDeviceEmulation", "1280", "720", ua] {
+            XCTAssertTrue(script.contains(token), "环境脚本缺少片段：\(token)")
+        }
+    }
+
+    @MainActor
+    func testEnvironmentRuntimeOverridesValuesMxuaAndRelaysPipState() throws {
+        // 含双引号/反斜杠/闭合脚本标签的 UA，验证 JSON 字面量转义防止 breakout
+        let trickyUA = "Mozilla/5.0 \"Chrome\\129\" </script>"
+        let pipExpectation = expectation(description: "pipState true/false relay")
+        pipExpectation.expectedFulfillmentCount = 2
+        let recorder = PipStateMessageRecorder(expectation: pipExpectation)
+        let script = TweakJS.deviceEmulation(screenWidth: 1024, screenHeight: 768,
+                                             userAgent: trickyUA)
+        let (window, webView) = try makeEnvironmentWebView(
+            width: 1024, height: 768, script: script, recorder: recorder)
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+
+        XCTAssertEqual(try evaluate(webView, "window.mxua") as? String, trickyUA,
+                       "window.mxua 必须暴露转义后的生效 UA 且原样可读")
+        XCTAssertEqual(try evaluate(webView, "window.screenTop") as? Int, 0)
+        XCTAssertEqual(try evaluate(webView, "window.screen.width") as? Int, 1024)
+        XCTAssertEqual(try evaluate(webView, "window.screen.height") as? Int, 768)
+        XCTAssertEqual(try evaluate(webView, "window.outerWidth") as? Int, 1024)
+        XCTAssertEqual(try evaluate(webView, "window.outerHeight") as? Int, 768)
+        XCTAssertEqual(try evaluate(webView, "document.hidden") as? Bool, false)
+        XCTAssertEqual(try evaluate(webView, "document.visibilityState") as? String,
+                       "visible")
+
+        try evaluate(webView, "window.dispatchEvent(new Event('enterpictureinpicture'))")
+        try evaluate(webView, "window.dispatchEvent(new Event('leavepictureinpicture'))")
+        wait(for: [pipExpectation], timeout: 5)
+        XCTAssertEqual(recorder.values, [true, false],
+                       "pipState 必须按进入/离开顺序向原生中继 Bool")
+    }
+
+    @MainActor
+    func testDesktopEnvironmentWithoutFixedSizeFallsBackToLiveViewport() throws {
+        // 桌面档传 0/0（MenubarX 实时 view 尺寸语义）：screen/outer 回退到实时视口，
+        // mxua 在原生 UA 为空时回退 navigator.userAgent。
+        let script = TweakJS.deviceEmulation(screenWidth: 0, screenHeight: 0,
+                                             userAgent: "")
+        let (window, webView) = try makeEnvironmentWebView(
+            width: 900, height: 640, script: script)
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+
+        let json = try evaluate(webView, """
+        JSON.stringify({
+          screenWidth: window.screen.width,
+          screenHeight: window.screen.height,
+          outerWidth: window.outerWidth,
+          outerHeight: window.outerHeight,
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          mxua: window.mxua
+        })
+        """) as? String
+        let data = try XCTUnwrap(json?.data(using: .utf8))
+        let values = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        XCTAssertEqual(values?["screenWidth"] as? Int, values?["innerWidth"] as? Int)
+        XCTAssertEqual(values?["screenHeight"] as? Int, values?["innerHeight"] as? Int)
+        XCTAssertEqual(values?["outerWidth"] as? Int, values?["innerWidth"] as? Int)
+        XCTAssertEqual(values?["outerHeight"] as? Int, values?["innerHeight"] as? Int)
+        let mxua = values?["mxua"] as? String
+        XCTAssertFalse(mxua?.isEmpty ?? true, "空生效 UA 时 mxua 应回退 navigator.userAgent")
+    }
+
+    @MainActor
+    private func makeEnvironmentWebView(width: Int, height: Int, script: String,
+                                        recorder: PipStateMessageRecorder? = nil) throws
+        -> (NSWindow, WKWebView) {
+        let configuration = WKWebViewConfiguration()
+        let userContentController = WKUserContentController()
+        if let recorder {
+            userContentController.add(recorder, name: "pipState")
+        }
+        userContentController.addUserScript(WKUserScript(
+            source: script,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true))
+        configuration.userContentController = userContentController
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let webView = WKWebView(frame: window.contentView?.bounds ?? .zero,
+                                configuration: configuration)
+        webView.autoresizingMask = [.width, .height]
+        window.contentView?.addSubview(webView)
+        window.orderBack(nil)
+        webView.loadHTMLString("""
+        <!doctype html><html><head><meta name="viewport" content="width=device-width">
+        </head><body><main>PinBar</main></body></html>
+        """, baseURL: nil)
+        try waitUntilReady(webView)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        return (window, webView)
+    }
+
     private func metrics(_ webView: WKWebView) throws -> [String: Double] {
         let value = try evaluate(webView, """
         JSON.stringify({
@@ -432,6 +547,23 @@ final class DeviceEmulationJavaScriptTests: XCTestCase {
         wait(for: [expectation], timeout: 5)
         if let thrown { throw thrown }
         return result
+    }
+}
+
+private final class PipStateMessageRecorder: NSObject, WKScriptMessageHandler {
+    let expectation: XCTestExpectation?
+    private(set) var values: [Bool] = []
+
+    init(expectation: XCTestExpectation? = nil) {
+        self.expectation = expectation
+        super.init()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard message.name == "pipState" else { return }
+        values.append((message.body as? Bool) ?? false)
+        expectation?.fulfill()
     }
 }
 

@@ -294,12 +294,17 @@ private final class AIAssistantButtonState: NSObject {
         if let themeToken { NotificationCenter.default.removeObserver(themeToken) }
     }
 
-    @objc func mouseEntered(with event: NSEvent) {
+    // 本类是普通 NSObject 而非 NSResponder：Swift 默认会把 `mouseEntered(with:)`
+    // 导出为 mouseEnteredWith:，而 NSTrackingArea 派发的是 mouseEntered:，
+    // 不显式指定 ObjC 选择子会在鼠标悬停 AI 按钮时 unrecognized selector 崩溃。
+    @objc(mouseEntered:)
+    func mouseEntered(with event: NSEvent) {
         hovering = true
         render()
     }
 
-    @objc func mouseExited(with event: NSEvent) {
+    @objc(mouseExited:)
+    func mouseExited(with event: NSEvent) {
         hovering = false
         render()
     }

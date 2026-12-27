@@ -1,3 +1,5 @@
+import Foundation
+
 /// 注入用 JS 片段集（PinBar 自有实现，不含 MenubarX 代码）
 enum TweakJS {
 
@@ -364,15 +366,17 @@ enum TweakJS {
     })();
     """
 
-    /// 设备环境模拟（v0.6.5 完整对齐 MenubarX userAgentJs）。
-    /// 仅在移动 UA 下、仅主帧 document-start 注入。只改写「设备尺寸与可见性」
-    /// 这一层环境特征，让站点读取到所选真机的 screen/outer 尺寸；CSS 响应式
-    /// 断点仍由实际视口决定；
+    /// 设备环境模拟（v0.6.5 对齐 MenubarX userAgentJs，v0.17.16 补齐为全 UA 注入面）。
+    /// 所有 UA（含桌面）均在主帧 document-start 注入：改写「设备尺寸与可见性」
+    /// 这一层环境特征、暴露 `window.mxua` 并中继画中画状态；移动档额外由原生侧
+    /// 挂载 mobileTouch 触摸桥。CSS 响应式断点仍由实际视口决定；
     /// 绝不触碰 navigator.userAgent（UA 由 WKWebView.customUserAgent 原生提供）、
     /// 绝不触碰 navigator.maxTouchPoints（见 mobileTouch 的说明）、不重写 viewport meta。
     /// - Parameters:
-    ///   - screenWidth/screenHeight: 所选设备档位的逻辑分辨率；0 表示回退当前窗口尺寸
-    static func deviceEmulation(screenWidth: Int, screenHeight: Int) -> String {
+    ///   - screenWidth/screenHeight: 所选设备档位的逻辑分辨率；0 表示回退实时视口尺寸
+    ///   - userAgent: 原生侧计算出的生效 UA，暴露为 `window.mxua`；空串时页面侧回退 navigator.userAgent
+    static func deviceEmulation(screenWidth: Int, screenHeight: Int,
+                                userAgent: String = "") -> String {
         """
         (() => {
           if (window.__pinbarDeviceEmulation) return;
@@ -386,7 +390,7 @@ enum TweakJS {
               Object.defineProperty(obj, key, { get: () => value, configurable: true });
             } catch (_) {}
           };
-          // 与 MenubarX 完全相同的改写面
+          // 与 MenubarX userAgentJs 完全相同的改写面
           define(window, 'screenTop', 0);
           define(window.screen, 'width', emulatedWidth);
           define(window.screen, 'height', emulatedHeight);
@@ -394,11 +398,46 @@ enum TweakJS {
           define(window, 'outerHeight', emulatedHeight);
           define(document, 'hidden', false);
           define(document, 'visibilityState', 'visible');
+          // MenubarX userAgentJs 首段：var mxua = "<生效 UA>"。原生侧无显式 UA
+          // （如站点强制原生 Safari UA）时回退页面实际读到的 navigator.userAgent。
+          window.mxua = \(Self.jsStringLiteral(userAgent)) || navigator.userAgent;
+          // MenubarX pipState 桥：进入/离开画中画时向原生 post Bool。
+          try {
+            const pipBridge = window.webkit && window.webkit.messageHandlers
+              && window.webkit.messageHandlers.pipState;
+            if (pipBridge) {
+              addEventListener("enterpictureinpicture", () => {
+                try { pipBridge.postMessage(true); } catch (_) {}
+              });
+              addEventListener("leavepictureinpicture", () => {
+                try { pipBridge.postMessage(false); } catch (_) {}
+              });
+            }
+          } catch (_) {}
           // 窗口拖拽只改变可用视口，由站点按自身响应式规则重排；不要随宽度
           // 修改 body zoom。否则放大窗口会同步放大文字与媒体，并使媒体查询
           // 视口与 body 布局宽度不一致（宽屏下右侧栏被挤出可视区域）。
         })();
         """
+    }
+
+    /// 把 Swift 字符串编码为可直接嵌入 JS 源码的字符串字面量（含首尾双引号），
+    /// 防止 UA 等外部可控内容 breakout 成脚本。JSON 字符串是合法 JS 字面量。
+    static func jsStringLiteral(_ value: String) -> String {
+        let encoder = JSONEncoder()
+        // 保持 UA 中大量存在的 "/" 逐字可读（JSON 默认会转义成 "\/"，虽运行时等价）
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        if let data = try? encoder.encode(value),
+           let literal = String(data: data, encoding: .utf8) {
+            return literal
+        }
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\t", with: "\\t")
+        return "\"\(escaped)\""
     }
 
     /// 桌面档平台指纹对齐（v0.17.12）。

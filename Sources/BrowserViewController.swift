@@ -294,8 +294,17 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
 
     // MARK: - 脚本桥（页面 → App）
 
+    /// 页面画中画是否处于激活态（MenubarX pipState 中继）。当前仅记录状态，
+    /// 不新增 UI；菜单触发与系统 PiP 按钮引发的进入/离开都会经页面事件更新。
+    private var pagePictureInPictureActive = false
+
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
+        // pipState 的消息体是 Bool（对齐 MenubarX），必须在 dict guard 之前处理。
+        if message.name == "pipState" {
+            pagePictureInPictureActive = (message.body as? Bool) ?? false
+            return
+        }
         guard message.body is [String: Any] else { return }
         let payload = message.body as? [String: Any] ?? [:]
         if message.name == PasswordAutofillCoordinator.bridgeName,
@@ -754,6 +763,10 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         // 脚本桥：页面 → App（脚本错误上报等）。Weak 盒子断开 controller→self 的保留环
         config.userContentController.add(WeakScriptMessageHandler(target: self),
                                          name: ScriptStore.bridgeName)
+        // MenubarX 兼容 pipState 桥（Bool 消息体）：复用 self 的分发入口，
+        // 由 userContentController(_:didReceive:) 按消息名在 dict guard 前截留。
+        config.userContentController.add(WeakScriptMessageHandler(target: self),
+                                         name: "pipState")
         // 这两个 tweak 只做 DOM 事件委托与快照，不承担首帧 API shim，
         // 按「注入默认在页面加载完成后」统一放到 documentEnd（监听在用户
         // 首次输入前就位即可），减少对挑战页首帧脚本时序的干扰。
@@ -803,24 +816,34 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
                 source: TweakJS.mobileFit,
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        // 设备环境模拟与触摸事件桥仅在「实际生效 UA 为移动端」时注入（对齐 MenubarX）：
-        // 桌面档不注入，避免桌面网页（尤其点选验证码 iframe）被伪造的
-        // ontouchstart 与合成 touch 事件干扰。JS 内部还有同款 UA 兜底判断。
+        // 设备环境层（screen/outer/screenTop/visibility + mxua + pipState 中继）
+        // 对齐 MenubarX userAgentJs：所有 UA（含桌面）无条件在 document-start 仅主帧注入。
         // 用 effectiveUserAgent 覆盖站点级 UA、全局自定义 UA 与设备档三种来源。
         let effectiveUA = effectiveUserAgent(forHost: adHost) ?? ""
-        if effectiveUA.range(of: "iPhone|iPad|Android|Mobile",
-                             options: .regularExpression) != nil {
-            // screen/outer/可见性设备模拟（仅主帧）；窗口 resize 仍由 CSS 视口
-            // 驱动响应式重排，不通过 body zoom 放大页面。
+        let isMobileUA = effectiveUA.range(of: "iPhone|iPad|Android|Mobile",
+                                           options: .regularExpression) != nil
+        // 移动档使用所选设备预设的固定逻辑分辨率；桌面档传 0，脚本回退到
+        // document-start 时刻的 window.innerWidth/innerHeight（MenubarX 用实时
+        // view 宽与内容区高度插值，视口尺寸与之等价且无需依赖布局完成时机）。
+        let emulation: String
+        if isMobileUA {
             let preset = DevicePresets.all.first { $0.userAgent == effectiveUA }
-            let emulation = TweakJS.deviceEmulation(
+            emulation = TweakJS.deviceEmulation(
                 screenWidth: preset.map { Int($0.size.width) } ?? 0,
-                screenHeight: preset.map { Int($0.size.height) } ?? 0)
-            config.userContentController.addUserScript(WKUserScript(
-                source: emulation,
-                injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            // 触摸桥主帧与子帧都注入：部分站点把可点区域放在跨源 iframe 中。
-            // 脚本内部在验证上下文整体不启动，不伪造 maxTouchPoints。
+                screenHeight: preset.map { Int($0.size.height) } ?? 0,
+                userAgent: effectiveUA)
+        } else {
+            emulation = TweakJS.deviceEmulation(
+                screenWidth: 0, screenHeight: 0, userAgent: effectiveUA)
+        }
+        config.userContentController.addUserScript(WKUserScript(
+            source: emulation,
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // 触摸事件桥仅移动 UA 注入（对齐 MenubarX）：桌面档注入会让桌面网页
+        // （尤其点选验证码 iframe）收到伪造的 ontouchstart 与合成 touch 事件。
+        // 主帧与子帧都注入：部分站点把可点区域放在跨源 iframe 中；
+        // 脚本内部不伪造 maxTouchPoints。
+        if isMobileUA {
             config.userContentController.addUserScript(WKUserScript(
                 source: TweakJS.mobileTouch,
                 injectionTime: .atDocumentStart, forMainFrameOnly: false))
