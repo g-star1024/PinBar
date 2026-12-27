@@ -873,7 +873,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.customUserAgent = effectiveUserAgent(forHost: nil)
-        webView.pageZoom = CGFloat(Preferences.zoomLevel)
+        // 重建 WebView 时按目标站点取有效缩放，避免站点覆盖被全局档位冲掉。
+        webView.pageZoom = CGFloat(Self.effectiveZoom(forHost: adHost))
         webView.translatesAutoresizingMaskIntoConstraints = false
         // 拖拽/滚动流畅度：WebView 保持默认不透明绘制（drawsBackground=true），
         // 避免透明层逐帧与窗口/桌面合成。macOS 12+ 用公开的 underPageBackgroundColor
@@ -1904,6 +1905,8 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         if let state = cachedState, !refreshOnOpen,
            restoreInteractionState(state) {
             // 恢复同一 WKWebView 的前进/后退列表和滚动位置；表单由内存快照补充。
+            // 缓存恢复不走 load() 链路，必须手动重放本站缩放，否则沿用上一个标签的档位。
+            applySiteZoom(forHost: targetHost)
         } else {
             load(tab.url)
         }
@@ -2313,8 +2316,13 @@ final class BrowserViewController: NSViewController, WKNavigationDelegate, WKUID
         applySiteZoom(forHost: host)
     }
 
-    private func applySiteZoom(forHost host: String?) {
-        let effectiveZoom = SiteOverrides.override(forHost: host)?.zoom ?? Preferences.zoomLevel
+    /// 有效缩放：本站覆盖 > 全局默认档位（v0.17.17 Chrome 语义）
+    static func effectiveZoom(forHost host: String?) -> Double {
+        SiteOverrides.override(forHost: host)?.zoom ?? Preferences.zoomLevel
+    }
+
+    func applySiteZoom(forHost host: String?) {
+        let effectiveZoom = Self.effectiveZoom(forHost: host)
         if abs(Double(webView.pageZoom) - effectiveZoom) > 0.001 {
             webView.pageZoom = CGFloat(effectiveZoom)
         }

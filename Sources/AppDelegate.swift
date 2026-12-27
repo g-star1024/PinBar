@@ -115,8 +115,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                          action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
 
+        // v0.17.17：显示（View）菜单 — Chrome/Edge 风格页面缩放。
+        // 快捷键挂 ⌘=/⌘-/⌘0 仅作展示与兜底：面板为 key 窗口时本地监听先消费事件，
+        // 不会与菜单双重触发。
+        let viewMenuItem = NSMenuItem()
+        mainMenu.addItem(viewMenuItem)
+        let viewMenu = NSMenu(title: L("menu.view"))
+        let zoomInItem = viewMenu.addItem(withTitle: L("menu.zoom_in"),
+                                          action: #selector(viewZoomIn), keyEquivalent: "=")
+        zoomInItem.target = self
+        let zoomOutItem = viewMenu.addItem(withTitle: L("menu.zoom_out"),
+                                           action: #selector(viewZoomOut), keyEquivalent: "-")
+        zoomOutItem.target = self
+        let zoomResetItem = viewMenu.addItem(withTitle: L("menu.zoom_reset"),
+                                             action: #selector(viewZoomReset), keyEquivalent: "0")
+        zoomResetItem.target = self
+        viewMenuItem.submenu = viewMenu
+
         NSApp.mainMenu = mainMenu
     }
+
+    @objc private func viewZoomIn() { PanelManager.shared.activeBrowser?.menuZoomIn() }
+    @objc private func viewZoomOut() { PanelManager.shared.activeBrowser?.menuZoomOut() }
+    @objc private func viewZoomReset() { PanelManager.shared.activeBrowser?.menuZoomReset() }
 
     // MARK: - URL Scheme（pinbar://open?url=...）
 

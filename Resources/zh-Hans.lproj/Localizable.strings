@@ -40,6 +40,7 @@
 "menu.zoom_in" = "放大";
 "menu.zoom_out" = "缩小";
 "menu.zoom_reset" = "实际大小";
+"menu.view" = "显示";
 "menu.opacity" = "面板透明度";
 "menu.home_grid" = "首页站点";
 "menu.bookmark_delete" = "删除书签";

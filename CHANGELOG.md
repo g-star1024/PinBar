@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.17.17 — 2026-12-27
+
+### 新增 / Added
+- **Chrome/Edge 风格页面缩放**：⌘+/⌘−/⌘0 与齿轮菜单新增「− 百分比 +」缩放行，按 Chrome 标准档位表（25/33/50/67/75/80/90/100/110/125/150/175/200/250/300/400/500%）步进；当前值不在档位上时取方向上最近档位，边界自动钳制。缩放**按站点自动记忆**（复用本站覆盖 `SiteOverrides.zoom`，www 归一同键）；首页/错误页等无站点页面写入全局默认缩放。⌘0/点按百分比 = 本站回到 100%（清除本站覆盖），与 Chrome 语义一致。
+- **顶部「显示(View)」主菜单**：新增放大 ⌘=、缩小 ⌘−、实际大小 ⌘0 三项，action 经 `PanelManager.activeBrowser` 转发当前 key 面板（无 key 面板回退主面板）；面板为 key 窗口时本地键盘监听先消费事件，与菜单快捷键不双重触发。
+
+### 修复 / Fixed
+- **切换缓存标签页缩放串台**：`restoreCurrentTab` 走 WKWebView interactionState 缓存恢复时不经过 load() 链路，此前沿用上一个标签的缩放档位；现恢复后按目标 host 重放 `applySiteZoom`。WebView 重建（`setupWebView`）初值同步改为按目标站点的有效缩放（本站覆盖 > 全局档位），不再只看全局。
+- **重复键盘监听泄漏**：`viewDidLoad` 与 `setupToolbar` 各安装一次 local monitor（旧 monitor 被覆盖后永不移除）；`installKeyboardShortcuts` 现幂等，仅安装一次。
+- **⇧⌘= / ⇧⌘− 不再漏响应**：键盘缩放进位从仅 `⌘=`/`⌘-` 扩展到带 Shift 的同键（对齐 Chrome ⌘+ 写法）。
+
+### 改进 / Changed
+- 全局默认缩放 `pinbar.zoomLevel` 有效范围从 0.5–3.0 扩到 0.25–5.0，与新档位表一致（存量值不受影响）。
+- 缩放仅使用 `WKWebView.pageZoom` 原生 API，不复活 body `style.zoom` 注入（保持既有守护测试红线）。
+
+### 验证 / Verification
+- 最终候选源码全量 **465 项 XCTest、0 failures，TEST SUCCEEDED**（Debug x86_64，`CODE_SIGNING_ALLOWED=NO`）；新增 `ZoomFeatureTests` 8 例：档位表步进/最近档位吸附/边界钳制、全局 clamp、本站覆盖优先、`applySiteZoom` 重放、菜单放大写站点覆盖且 ⌘0 清覆盖归一、无站点页写全局、重建 WebView 尊重站点覆盖、齿轮菜单含缩放行。
+- 中英文 Localizable strings `plutil -lint` 通过。
+
+### 限制 / Notes
+- 单元与视图级验证不等于安装版真机 E2E；真机缩放（面板唤出、快捷键、菜单百分比行）验收见本版本 ROADMAP 发布记录。
+
 ## v0.17.16 — 2026-12-27
 
 ### 改进 / Changed

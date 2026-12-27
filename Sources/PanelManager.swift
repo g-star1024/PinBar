@@ -23,6 +23,16 @@ final class PanelManager {
         return panels
     }
 
+    /// 当前 key 窗口对应的浏览器（v0.17.17「显示」菜单转发用）；无面板持有 key 窗口时回退主面板。
+    var activeBrowser: BrowserViewController? {
+        if let keyWindow = NSApp.keyWindow {
+            for panel in allPanels where panel.browser?.view.window === keyWindow {
+                return panel.browser
+            }
+        }
+        return mainPanel?.browser
+    }
+
     func notificationSource(for webView: AnyObject) -> (panelID: String, tabID: UUID?)? {
         for panel in allPanels {
             if let source = panel.notificationSource(for: webView) {

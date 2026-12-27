@@ -44,6 +44,97 @@ final class SwitchMenuItemView: NSView {
     }
 }
 
+/// Chrome/Edge 标准缩放档位（v0.17.17）：⌘+/⌘-/⌘0 与齿轮菜单缩放行都按此档位表
+/// 步进；当前值不在档位上时，取方向上最近的下一档。
+enum ZoomSteps {
+    static let all: [Double] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0,
+                                1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0]
+    static let min: Double = all.first!
+    static let max: Double = all.last!
+
+    /// direction +1 放大 / -1 缩小；已在边界档时保持不变
+    static func next(after value: Double, direction: Int) -> Double {
+        if direction >= 0 {
+            return all.first(where: { $0 > value + 0.001 }) ?? max
+        }
+        return all.last(where: { $0 < value - 0.001 }) ?? min
+    }
+
+    static func canStep(from value: Double, direction: Int) -> Bool {
+        direction >= 0 ? value < max - 0.001 : value > min + 0.001
+    }
+}
+
+/// 齿轮菜单缩放行（v0.17.17，Chrome 样式）：`−  125%  +`，点按百分比回到实际大小。
+final class ZoomRowView: NSView {
+
+    private let minusButton: NSButton
+    private let percentButton: NSButton
+    private let plusButton: NSButton
+    private let onStep: (Int) -> Double
+    private let onReset: () -> Double
+
+    init(percent: Int,
+         onStep: @escaping (Int) -> Double,
+         onReset: @escaping () -> Double) {
+        self.onStep = onStep
+        self.onReset = onReset
+        self.minusButton = NSButton()
+        self.percentButton = NSButton()
+        self.plusButton = NSButton()
+        super.init(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
+
+        configure(minusButton, title: "−", action: #selector(zoomOutPressed),
+                  tooltip: L("menu.zoom_out"), size: 13)
+        configure(plusButton, title: "+", action: #selector(zoomInPressed),
+                  tooltip: L("menu.zoom_in"), size: 13)
+        configure(percentButton, title: "\(percent)%", action: #selector(resetPressed),
+                  tooltip: L("menu.zoom_reset"), size: 12)
+
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 28),
+            minusButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            minusButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            minusButton.widthAnchor.constraint(equalToConstant: 26),
+            minusButton.heightAnchor.constraint(equalToConstant: 20),
+            percentButton.leadingAnchor.constraint(equalTo: minusButton.trailingAnchor, constant: 6),
+            percentButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            percentButton.widthAnchor.constraint(equalToConstant: 56),
+            percentButton.heightAnchor.constraint(equalToConstant: 20),
+            plusButton.leadingAnchor.constraint(equalTo: percentButton.trailingAnchor, constant: 6),
+            plusButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            plusButton.widthAnchor.constraint(equalToConstant: 26),
+            plusButton.heightAnchor.constraint(equalToConstant: 20)
+        ])
+        refresh(value: Double(percent) / 100)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func configure(_ b: NSButton, title: String, action: Selector,
+                           tooltip: String, size: CGFloat) {
+        b.title = title
+        b.target = self
+        b.action = action
+        b.bezelStyle = .roundRect
+        b.setButtonType(.momentaryPushIn)
+        b.font = .systemFont(ofSize: size, weight: .medium)
+        b.toolTip = tooltip
+        b.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(b)
+    }
+
+    @objc private func zoomOutPressed() { refresh(value: onStep(-1)) }
+    @objc private func zoomInPressed() { refresh(value: onStep(1)) }
+    @objc private func resetPressed() { refresh(value: onReset()) }
+
+    private func refresh(value: Double) {
+        percentButton.title = "\(Int((value * 100).rounded()))%"
+        minusButton.isEnabled = ZoomSteps.canStep(from: value, direction: -1)
+        plusButton.isEnabled = ZoomSteps.canStep(from: value, direction: 1)
+    }
+}
+
 /// BrowserViewController 扩展：快捷键、右键菜单（1:1 对齐 MenubarX 菜单树）、
 /// 缩放、透明度、错误页。存储属性在主类。
 
@@ -52,6 +143,8 @@ extension BrowserViewController: NSMenuDelegate {
     // MARK: - 页面快捷键
 
     func installKeyboardShortcuts() {
+        // viewDidLoad 与 setupToolbar 都会调用；重复安装会泄漏旧 monitor，这里保证只装一次。
+        guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.view.window else { return event }
             return self.handleKey(event)
@@ -89,8 +182,8 @@ extension BrowserViewController: NSMenuDelegate {
         switch (key, hasShift) {
         case ("r", false): reloadCurrentPage()
         case ("r", true): reloadWithClearedCache()
-        case ("=", false), ("+", _): zoomBy(1.25)
-        case ("-", false): zoomBy(1 / 1.25)
+        case ("=", _), ("+", _): stepZoom(direction: 1)
+        case ("-", _): stepZoom(direction: -1)
         case ("0", false): resetZoom()
         case ("\u{F702}", false), ("[", false): webView.goBack()
         case ("\u{F703}", false), ("]", false): webView.goForward()
@@ -114,24 +207,33 @@ extension BrowserViewController: NSMenuDelegate {
 
     // MARK: - 通用动作
 
-    private func zoomBy(_ factor: Double) {
-        let next = min(max(webView.pageZoom * factor, 0.5), 3.0)
-        if let host = currentSiteHost {
-            SiteOverrides.setZoom(next, host: host)
-        } else {
-            Preferences.set(next, for: .zoomLevel)
-        }
-        webView.pageZoom = next
+    /// 当前缩放百分比（菜单缩放行与「显示」菜单标题共用）
+    var currentZoomPercent: Int { Int((Double(webView.pageZoom) * 100).rounded()) }
+
+    /// v0.17.17 Chrome/Edge 语义：按标准档位步进缩放。
+    /// 有 host 的页面写入本站覆盖（SiteOverrides），无 host（首页/错误页）写全局默认缩放。
+    private func stepZoom(direction: Int) {
+        applyZoom(ZoomSteps.next(after: Double(webView.pageZoom), direction: direction))
     }
 
+    func applyZoom(_ value: Double) {
+        if let host = currentSiteHost {
+            SiteOverrides.setZoom(value, host: host)
+        } else {
+            Preferences.set(value, for: .zoomLevel)
+        }
+        webView.pageZoom = CGFloat(value)
+    }
+
+    /// ⌘0 = 本站回到 100%（Chrome 语义）：清本站覆盖并直接归一，
+    /// 而不是回到全局默认档位。
     private func resetZoom() {
         if let host = currentSiteHost {
             SiteOverrides.setZoom(nil, host: host)
-            webView.pageZoom = Preferences.zoomLevel
         } else {
             Preferences.set(1.0, for: .zoomLevel)
-            webView.pageZoom = 1.0
         }
+        webView.pageZoom = 1.0
     }
 
     func reloadWithClearedCache() {
@@ -243,6 +345,23 @@ extension BrowserViewController: NSMenuDelegate {
 
         // ① 信息项：尺寸 | 模式
         menu.addItem(item(infoLine(), nil))
+
+        // ①b 缩放行（v0.17.17，Chrome 样式）：− 百分比 +，点按百分比回到实际大小
+        let zoomRow = ZoomRowView(
+            percent: currentZoomPercent,
+            onStep: { [weak self] direction in
+                guard let self else { return 1 }
+                self.stepZoom(direction: direction)
+                return Double(self.webView.pageZoom)
+            },
+            onReset: { [weak self] in
+                guard let self else { return 1 }
+                self.resetZoom()
+                return Double(self.webView.pageZoom)
+            })
+        let zoomItem = NSMenuItem()
+        zoomItem.view = zoomRow
+        menu.addItem(zoomItem)
 
         // ② 用户代理 ›
         refreshDeviceMenuState()
@@ -599,8 +718,8 @@ extension BrowserViewController: NSMenuDelegate {
 
     // MARK: - 保留项（缩放/透明度三档/脚本/设置）
 
-    @objc func menuZoomIn() { zoomBy(1.25) }
-    @objc func menuZoomOut() { zoomBy(1 / 1.25) }
+    @objc func menuZoomIn() { stepZoom(direction: 1) }
+    @objc func menuZoomOut() { stepZoom(direction: -1) }
 
     @objc func menuToggleAdBlock() {
         AdBlocker.shared.isEnabled.toggle()

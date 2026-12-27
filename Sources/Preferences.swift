@@ -146,11 +146,11 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.webOpacity.rawValue) }
     }
 
-    /// 网页缩放倍率（0.5–3.0，默认 1）
+    /// 网页缩放倍率（v0.17.17 对齐 Chrome 档位 0.25–5.0，默认 1）
     static var zoomLevel: Double {
         get {
             let value = defaults.double(forKey: Key.zoomLevel.rawValue)
-            return value == 0 ? 1.0 : min(max(value, 0.5), 3.0)
+            return value == 0 ? 1.0 : min(max(value, 0.25), 5.0)
         }
         set { defaults.set(newValue, forKey: Key.zoomLevel.rawValue) }
     }

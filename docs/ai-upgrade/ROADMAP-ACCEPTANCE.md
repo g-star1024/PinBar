@@ -467,6 +467,13 @@
 - 现有 `BundledSkillCatalogTests`、`BundledSkillTests`、`SkillsTests` 和资源校验只证明目录、解析、安全路径、启用和通用激活机制；云端 benchmark 没有 `skillID`、`skillVersion` 或正文哈希，不能证明某个技能被显式激活并遵循其 `SKILL.md`。
 - 因此 49 项继续保持 `experimental`，7 个上游技能也不视为已转正。后续应先为 `json-transform`（精确输出）、`page-summary`（公开页与引用）、`history-recall`（合成本地索引与来源）建立可归因证据，再按确定性数据任务、公开网页、文本 rubric、授权写入和人工无障碍的顺序逐项审查；只有真实任务证据达标后才逐项修改 maturity。
 
+### v0.17.17 发布候选：Chrome/Edge 风格页面缩放（2026-12-27）
+
+- 版本更新为 `0.17.17 (62)`；发布范围为 `Sources/BrowserMenus.swift`、`Sources/BrowserViewController.swift`、`Sources/AppDelegate.swift`、`Sources/PanelManager.swift`、`Sources/Preferences.swift`、`PinBarTests/ZoomFeatureTests.swift`、中英文 Localizable strings、`CHANGELOG.md`、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及保持未提交的 `debug-cf-pc-challenge-spin.md`。
+- 已实现（按用户确认方案）：①`ZoomSteps` 纯函数承载 Chrome 标准档位表（25–500% 共 17 档），非档位值取方向上最近档位、边界钳制；②`stepZoom/applyZoom/resetZoom` 语义改为「有 host 写 `SiteOverrides.zoom`（www 归同键）、无 host 写全局 `pinbar.zoomLevel`；⌘0 一律回 100% 并清本站覆盖」；③齿轮菜单信息行下新增 `ZoomRowView` 缩放行（− 百分比 +，点按百分比=重置，菜单每次 menuWillOpen 重建故百分比实时）；④App 顶部新增「显示(View)」主菜单（放大 ⌘= / 缩小 ⌘− / 实际大小 ⌘0），action 经新增 `PanelManager.activeBrowser` 转发 key 窗口面板、回退主面板；面板为 key 窗口时本地监听先消费事件，与菜单键等价不双触发；⑤键盘 ⌘+/⌘− 扩展接受 Shift 变体；⑥修 `restoreCurrentTab` interactionState 缓存分支不重放 `applySiteZoom` 的切标签串台，`setupWebView` 初值改按目标站点有效缩放；⑦`installKeyboardShortcuts` 幂等化，消除 viewDidLoad/setupToolbar 双装的 monitor 泄漏；⑧全局缩放 clamp 0.5–3.0 → 0.25–5.0 对齐档位表。缩放仅用 `WKWebView.pageZoom`，未复活 body `style.zoom`（守护测试保持绿色）。
+- 本地验证：最终候选源码全量 **465 项 XCTest、0 failures，TEST SUCCEEDED**（2026-12-27，Debug，`platform=macOS`，日志 `/tmp/pinbar-zoom/fulltest-v01717.log`）；新增 `ZoomFeatureTests` 8 例（档位步进/吸附/钳制、全局 clamp、覆盖优先、applySiteZoom 重放、菜单放大写覆盖+⌘0 清覆盖归一、无站点写全局、重建尊重覆盖、齿轮菜单含缩放行）；`plutil -lint` 中英文 strings 通过；新增测试文件后已 XcodeGen 重新生成 gitignore 的 `PinBar.xcodeproj`。
+- **未完成 / 限制**：发版 CI、DMG 三方校验、全新安装与安装版真机缩放验证见本节后续发布记录（tag 后单独 docs 提交，不移动 tag）。真机验证计划用稳定普通站点断言 pageZoom 与菜单百分比，sis001 仅作补充（其 CF 451 法律页与出口 IP 漂移边界不变）。
+
 ### v0.17.16 发布候选：桌面端环境层与 MenubarX userAgentJs 百分百对齐（2026-12-27）
 
 - 版本更新为 `0.17.16 (61)`；发布范围为 `Sources/WebTweaks.swift`、`Sources/BrowserViewController.swift`、`Sources/AI/AIAssistantTheme.swift`、`PinBarTests/BrowserActionJavaScriptTests.swift`、`PinBarTests/UISnapshotTests.swift`、`CHANGELOG.md`、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及保持未提交的 `debug-cf-pc-challenge-spin.md`。
