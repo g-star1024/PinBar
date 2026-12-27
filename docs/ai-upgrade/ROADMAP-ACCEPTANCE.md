@@ -474,6 +474,16 @@
 - 本地验证：最终候选源码全量 **467 项 XCTest、0 failures，TEST SUCCEEDED**（日志 `/tmp/pinbar-zoom/fulltest-v01718.log`）；新增例覆盖 snap 就近吸附（1.07→1.1、1.04→1.0、2.6→2.5、边界钳制）、pinchValue 连续值与钳制、snap 后按站点落盘。`plutil -lint` 通过；XcodeGen 已重新生成 gitignore 的 `PinBar.xcodeproj`。
 - **未完成 / 限制**：捏合是多指触控板私有事件流，CGEvent 无法可靠合成，真机自动化不覆盖手势识别本身（handler 三分支逻辑除端到端手势外均有单测/代码审查支撑）；需真人双指捏合一次复验「实时缩放 + 结束吸附落盘 + 重访记忆」。发版链结果见后续发布记录。
 
+#### v0.17.18 发布与真机记录（2026-12-28 00:05 补记，tag 冻结后 docs-only）
+
+- 代码：release commit `9839c237fca83d5b2efd42519f5d4b521d68f862`（`feat(browser): trackpad pinch-to-zoom`）；annotated tag `v0.17.18` 解引用 `v0.17.18^{}` 与 HEAD 一致；main 与 tag 均经 `http://127.0.0.1:7890` 代理推送成功。未包含 `debug-cf-pc-challenge-spin.md`（仍未暂存 M）与 `preview/settings-center-redesign.html`（仍未跟踪）；未 amend、未跳 hook。
+- CI 故障与重跑史：tag 触发 [Release run 52119308047](https://github.com/g-star1024/PinBar/actions/runs/52119308047)，attempt 1–3 全部 `cancelled`，每次 startedAt→completedAt 恰好 15 分钟且 steps 为空（macos-15 runner 分配失败）；同日 13:07 UTC 的 v0.17.17 run 52113082760 仅 4.5 分钟 success，判定为 14:00 UTC 起 GitHub macos-15 runner 池故障，非代码问题。按用户指示定时重试，第 4 次 rerun（约 15:49 UTC 发起）结论 **success**，Release 正常发布。
+- DMG：全新下载 `/tmp/pinbar-v01718-install/PinBar-0.17.18.dmg`（未断点续传，首拉 SSL_ERROR_SYSCALL 后 curl --retry 成功），大小 **12,562,379 字节**，SHA-256 `9b14dd3f1e133584fbfb074fee9f1699fca482e5165ae8b12b0cd70ff4bc2e76`，与 Release Asset API `digest` 及 `.sha256` sidecar 三方一致。挂载卷校验：`verify_ai_resources.py` 通过（skills=56、experimental=49、extraction=True、cli_resources_absent=True、version=0.17.18、build=63）；`codesign --verify --deep --strict` 通过；`lipo -archs` = `x86_64 arm64`；Info.plist `0.17.18 (63)`；校验后已 detach。
+- 安装：旧版（PID 92128，0.17.17）经 osascript 正常退出并确认无残留后完整备份至 `/tmp/PinBar-old-pre-v01718.app`；`rm -rf /Applications/PinBar.app` 后从已核验 DMG `ditto` 全新复制；安装副本 Info.plist `0.17.18 (63)` 与 deep strict 签名复验通过；`open -n` 后运行进程 **PID 55407**，可执行路径 `/Applications/PinBar.app/Contents/MacOS/PinBar`，`LSBundlePath` 确认非 Debug 实例。未触碰 Keychain、密码库、浏览器 Profile、Cookie、书签或脚本数据。
+- 安装版功能存在性抽查：`strings` 确认发布二进制含 `pinchBaseZoom`、`handlePageMagnification:` 符号（本次手势代码已进 Release 产物）；中英文 `menu.zoom_*` 文案完整。
+- **真机边界（如实记录）**：捏合缩放依赖真实触控板多指事件流，CGEvent 无法合成，本次自动化不覆盖手势端到端行为（began/changed/ended 三分支逻辑与吸附/钳制/落盘均有单测）；安装版启动正常已确认。**需真人双指捏合一次复验**：实时缩放预览、松手吸附最近档位、按站点落盘与重访记忆。建议顺带复验 v0.17.17 遗留的 ⌘0 清覆盖真机闭环（当时因面板失焦未跑完）。
+- 本发布记录在 tag 后单独 docs 提交，不移动 v0.17.18 tag。
+
 ### v0.17.17 发布候选：Chrome/Edge 风格页面缩放（2026-12-27）
 
 - 版本更新为 `0.17.17 (62)`；发布范围为 `Sources/BrowserMenus.swift`、`Sources/BrowserViewController.swift`、`Sources/AppDelegate.swift`、`Sources/PanelManager.swift`、`Sources/Preferences.swift`、`PinBarTests/ZoomFeatureTests.swift`、中英文 Localizable strings、`CHANGELOG.md`、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及保持未提交的 `debug-cf-pc-challenge-spin.md`。
