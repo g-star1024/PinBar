@@ -474,6 +474,16 @@
 - 本地验证：最终候选源码全量 **465 项 XCTest、0 failures，TEST SUCCEEDED**（2026-12-27，Debug，`platform=macOS`，日志 `/tmp/pinbar-zoom/fulltest-v01717.log`）；新增 `ZoomFeatureTests` 8 例（档位步进/吸附/钳制、全局 clamp、覆盖优先、applySiteZoom 重放、菜单放大写覆盖+⌘0 清覆盖归一、无站点写全局、重建尊重覆盖、齿轮菜单含缩放行）；`plutil -lint` 中英文 strings 通过；新增测试文件后已 XcodeGen 重新生成 gitignore 的 `PinBar.xcodeproj`。
 - **未完成 / 限制**：发版 CI、DMG 三方校验、全新安装与安装版真机缩放验证见本节后续发布记录（tag 后单独 docs 提交，不移动 tag）。真机验证计划用稳定普通站点断言 pageZoom 与菜单百分比，sis001 仅作补充（其 CF 451 法律页与出口 IP 漂移边界不变）。
 
+#### v0.17.17 发布与真机记录（2026-12-27 21:20 补记，tag 冻结后 docs-only）
+
+- 代码：release commit `fb6bcbc`（`feat(browser): add Chrome/Edge-style page zoom with per-site memory`，11 文件 +349/−18）；annotated tag `v0.17.17` 解引用 `v0.17.17^{}` 与 HEAD 同为 `fb6bcbcc1429b70ec7d43973a9afcdd6499032b6`；main 与 tag 均经 `http://127.0.0.1:7890` 代理推送成功。显式 add 11 个目标文件，未包含 `debug-cf-pc-challenge-spin.md`（仍未暂存 M）与 `preview/settings-center-redesign.html`（仍未跟踪）；`git diff --cached --check` 干净，未 amend、未跳 hook。
+- CI：[Release run 52113082760](https://github.com/g-star1024/PinBar/actions/runs/52113082760) conclusion `success`（headSha 与 release commit 一致）；pages build run 52113074020 亦 success。
+- DMG：全新下载 `/tmp/pinbar-v01717-install/PinBar-0.17.17.dmg`（未断点续传），大小 **12,559,344 字节**，SHA-256 `ca439ee6b83ab444aca5aff33f67df94d43bb47bf0bbdd78db246bda2c156f2c`，与 Release Asset API `digest` 及 `.sha256` sidecar 三方一致。挂载卷校验：`verify_ai_resources.py` 通过（skills=56、experimental=49、version=0.17.17、build=62）；`codesign --verify --deep --strict` 通过；`lipo -archs` = `x86_64 arm64`；Info.plist `0.17.17 (62)`。已 detach。
+- 安装：旧版（PID 85936，0.17.16）经 osascript 正常退出并确认无残留后完整备份至 `/tmp/PinBar-old-pre-v01717.app`；`rm -rf /Applications/PinBar.app` 后从已核验 DMG `ditto` 全新复制；安装副本 codesign/AI 资源/0.17.17 复验全部通过；`open -n` 后运行进程 PID `92128`，可执行路径 `/Applications/PinBar.app/Contents/MacOS/PinBar`。未触碰 Keychain、密码库、Profile、Cookie、书签、脚本等用户数据。
+- **真机缩放验证（安装版，example.com / www.iana.org）**：状态栏真实点击唤出面板（GUI 点击共 2 次，预算内）；`nav_url.py` 加载 example.com 基线截图 `panel-01-before.png`；CGEvent ⌘= 后 `pinbar.siteOverrides` 落盘 `{"example.com":{"enabled":true,"zoom":2.5}}`，截图 `panel-02` 与基线 SHA-256 不同、OCR 行宽显著增大（页面确实放大）。受控单步实验（⌃X 全局热键唤出面板，面板 key 状态确认）：www.iana.org 已有覆盖 1.1 时按一次 ⌘= → 精确变为 1.25，**一次按键一档、Chrome 档位表与按站点落盘均正确**。
+- **真机边界（如实记录）**：①首轮「按 2 次到 2.5」的观测与受控单步实验（1 次=1 档）矛盾，最合理解释是该 host 存在早前旧版本 ×1.25 方案遗留的覆盖基线（旧 clamp 0.5–3.0 与新档位表共用 `pinbar.siteOverrides` 键），非多触发缺陷——受控实验已证明单按单档；②「⌘0 清覆盖 + 重访记忆」的真机闭环未跑完：安装版面板在连续 shell 命令间反复失焦自动关闭（accessory 应用 + 前台为 IDE），后续按键落到前台应用；该两条语义已由单测覆盖（`testMenuZoomInWritesSiteOverrideAndResetRestoresHundred` 断言 ⌘0 后覆盖为 nil 且 pageZoom=1.0；`testRebuiltWebViewHonorsSiteOverride`/`testApplySiteZoomReplaysOverride` 覆盖重访/恢复重放）；③齿轮菜单缩放行与顶部「显示」菜单的真机截图未做（GUI 点击预算已尽），由 `testChromeMenuContainsZoomRow` 与代码审查覆盖。建议下次真人操作时顺手复验 ②③。
+- 本发布记录在 tag 后单独 docs 提交，不移动 v0.17.17 tag。
+
 ### v0.17.16 发布候选：桌面端环境层与 MenubarX userAgentJs 百分百对齐（2026-12-27）
 
 - 版本更新为 `0.17.16 (61)`；发布范围为 `Sources/WebTweaks.swift`、`Sources/BrowserViewController.swift`、`Sources/AI/AIAssistantTheme.swift`、`PinBarTests/BrowserActionJavaScriptTests.swift`、`PinBarTests/UISnapshotTests.swift`、`CHANGELOG.md`、`project.yml` 与本验收记录。不包含无关的 `preview/settings-center-redesign.html`、`reports/` 以及保持未提交的 `debug-cf-pc-challenge-spin.md`。
